@@ -5349,8 +5349,16 @@ async function saveWorker(id) {
                 alert('Введите пароль');
                 return;
             }
+            if (pass.length < 8 || pass.length > 1024) {
+                alert('Пароль должен содержать от 8 до 1024 символов');
+                return;
+            }
             data.password = pass;
         } else if (pass) {
+            if (pass.length < 8 || pass.length > 1024) {
+                alert('Пароль должен содержать от 8 до 1024 символов');
+                return;
+            }
             data.password = pass;
         }
     }
