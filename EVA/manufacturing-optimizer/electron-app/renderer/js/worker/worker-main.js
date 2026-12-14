@@ -16,6 +16,22 @@ function workerSessionHeaders(extra = {}) {
   };
 }
 
+// Attach the current Electron session to backend calls without changing UI flows.
+const _workerNativeFetch = window.fetch.bind(window);
+window.fetch = (input, init = {}) => {
+  const requestUrl = typeof input === 'string' ? input : input?.url;
+  if (typeof requestUrl !== 'string' || !requestUrl.startsWith(API + '/')) {
+    return _workerNativeFetch(input, init);
+  }
+  let token = null;
+  try {
+    token = window.electronAPI?.storage?.get?.('auth')?.token || null;
+  } catch (_) {}
+  const headers = new Headers(init.headers || (typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined));
+  if (token) headers.set('Authorization', 'Bearer ' + token);
+  return _workerNativeFetch(input, { ...init, headers });
+};
+
 const WorkerState = {
   userId: null,
   brigadeId: null,
