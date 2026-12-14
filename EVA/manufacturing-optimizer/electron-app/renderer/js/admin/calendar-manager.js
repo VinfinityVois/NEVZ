@@ -454,6 +454,10 @@ export class ProductionCalendarManager {
       const title = node('div', 'calendar-policy-operation');
       title.appendChild(node('strong', '', `№${id}`));
       title.appendChild(node('span', '', op.name || 'Без названия'));
+      const duration = Number(op.duration ?? op.duration_hours);
+      if (Number.isFinite(duration) && duration > 0) {
+        title.appendChild(node('small', 'calendar-policy-duration', `Плановая длительность: ${duration} ч`));
+      }
       row.appendChild(title);
       const select = document.createElement('select');
       select.dataset.policyId = id;
