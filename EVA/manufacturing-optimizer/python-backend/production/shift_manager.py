@@ -157,6 +157,30 @@ class WeeklyShiftCalendar:
     def exceptions(self) -> dict[date, CalendarException]:
         return dict(self._exceptions)
 
+    def shift_windows(
+        self, start_date: date, end_date: date
+    ) -> list[tuple[date, str, str, datetime, datetime]]:
+        """Return full shift windows (including break periods) for shift-level analytics."""
+        if end_date < start_date:
+            raise ShiftCalendarError("Конец периода календаря раньше начала")
+        result = []
+        day = start_date
+        while day <= end_date:
+            override = self._exceptions.get(day)
+            shifts = (override.shifts or ()) if override is not None else self._weekly.get(day.weekday(), ())
+            for shift in shifts:
+                start, end = shift.window_for(day, self._tzinfo)
+                result.append((day, shift.id, shift.name, start, end))
+            day += timedelta(days=1)
+        result.sort(key=lambda item: item[3])
+        for previous, current in zip(result, result[1:]):
+            if current[3] < previous[4]:
+                raise ShiftCalendarError(
+                    f"Смены пересекаются: {previous[3].isoformat()}–{previous[4].isoformat()} "
+                    f"и {current[3].isoformat()}–{current[4].isoformat()}"
+                )
+        return result
+
     def intervals(self, start_date: date, end_date: date) -> list[tuple[datetime, datetime]]:
         if not isinstance(start_date, date) or not isinstance(end_date, date):
             raise ShiftCalendarError("Период календаря должен задаваться датами")
