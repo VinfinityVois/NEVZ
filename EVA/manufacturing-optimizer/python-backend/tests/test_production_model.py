@@ -265,8 +265,8 @@ class SixPostProductionModelTests(unittest.TestCase):
         by_id = {task["id"]: task for task in annotated}
         self.assertTrue(by_id["A"]["is_critical"])
         self.assertTrue(by_id["B"]["is_critical"])
-        self.assertTrue(by_id["C"]["is_critical"])
-        self.assertEqual(["A", "B", "C"], report["critical_task_ids"])
+        self.assertFalse(by_id["C"]["is_critical"])
+        self.assertEqual(["A", "B"], report["critical_task_ids"])
         self.assertEqual(5, report["project_duration_days"])
 
     def test_resource_critical_path_calculates_float_for_noncritical_branch(self):
