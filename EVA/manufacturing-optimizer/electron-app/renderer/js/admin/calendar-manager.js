@@ -306,7 +306,7 @@ export class ProductionCalendarManager {
         shifts.push({
           id: `d${day}-s${shifts.length + 1}`,
           name: shifts.length ? `Смена ${shifts.length + 1}` : 'Смена',
-          start: '08:00', end: '16:00', breaks: []
+          start: '', end: '', breaks: []
         });
         current.shifts_by_weekday[String(day)] = shifts;
         this.renderWeek(current);
@@ -331,8 +331,8 @@ export class ProductionCalendarManager {
     id.className = 'calendar-shift-id';
     top.appendChild(id);
     top.appendChild(input('text', shift.name || '', 'name', 'Название смены'));
-    top.appendChild(input('time', shift.start || '08:00', 'start'));
-    top.appendChild(input('time', shift.end || '16:00', 'end'));
+    top.appendChild(input('time', shift.start || '', 'start'));
+    top.appendChild(input('time', shift.end || '', 'end'));
     top.appendChild(button('Удалить', 'btn btn-ghost btn-sm', () => {
       this.readCurrentProfile();
       const profile = this.getProfile();
@@ -352,12 +352,16 @@ export class ProductionCalendarManager {
     });
     card.appendChild(breaksRoot);
     card.appendChild(button('+ Перерыв', 'btn btn-ghost btn-sm calendar-add-break', () => {
-      const startClock = card.querySelector('[data-field="start"]')?.value || shift.start || '08:00';
-      const endClock = card.querySelector('[data-field="end"]')?.value || shift.end || '16:00';
+      const startClock = card.querySelector('[data-field="start"]')?.value || shift.start || '';
+      const endClock = card.querySelector('[data-field="end"]')?.value || shift.end || '';
+      if (!startClock || !endClock) {
+        this.showStatus('Сначала укажите начало и окончание смены, затем добавляйте перерывы.', 'error');
+        return;
+      }
       const startMinute = clockMinutes(startClock);
       const endMinute = clockMinutes(endClock);
       const shiftDuration = (endMinute - startMinute + 1440) % 1440;
-      if (shiftDuration < 30) {
+      if (shiftDuration <= 30) {
         this.showStatus('Смена короче 30 минут: для неё нельзя добавить стандартный перерыв.', 'error');
         return;
       }
