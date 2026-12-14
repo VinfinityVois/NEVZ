@@ -473,6 +473,7 @@ let graphFilters = {
 
 async function initAdmin() {
   applyAdminTheme(readAdminUiSetting('admin_theme', 'light'));
+  applyAdminDashboardDensity(readAdminUiSetting('admin_dash_density', 'comfortable'));
   document.getElementById('settingsSaveUiBtn')?.addEventListener('click', saveAdminUiSettings);
 
 document.getElementById('avatarChangeBtn')?.addEventListener('click', () => {
@@ -8880,6 +8881,18 @@ function renderChatThreadListAdmin() {
   
 }
 
+function applyAdminDashboardDensity(density) {
+  const dashboard = document.getElementById('dashboard-tab');
+  if (!dashboard) {
+    console.warn('[Settings] Не удалось применить плотность: дашборд не найден');
+    return false;
+  }
+
+  const normalizedDensity = density === 'compact' ? 'compact' : 'comfortable';
+  dashboard.setAttribute('data-density', normalizedDensity);
+  return true;
+}
+
 function applyAdminTheme(theme) {
   const normalizedTheme = theme === 'dark' ? 'dark' : 'light';
   const root = document.documentElement;
@@ -9021,6 +9034,7 @@ function saveAdminUiSettings() {
   }
 
   applyAdminTheme(entries.admin_theme);
+  applyAdminDashboardDensity(entries.admin_dash_density);
   if (typeof initSidebarBehavior === 'function') initSidebarBehavior();
   showNotification?.('Настройки', 'Настройки интерфейса сохранены', 'success');
   return true;
