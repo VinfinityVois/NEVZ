@@ -98,7 +98,7 @@ These tests use an in-memory SQLite database for persistence behavior. A final r
 
 ## 7. Integrity of ordinary operation create/update
 
-The regular `POST /operations` and `PUT /operations/{op_id}` endpoints now use `operation_write_safety.py` and validate the resulting operation state inside a SQLite `BEGIN IMMEDIATE` transaction.
+The regular `POST /operations`, `PUT /operations/{op_id}`, and `DELETE /operations/{op_id}` endpoints now use `operation_write_safety.py` and perform their integrity checks and writes inside a SQLite `BEGIN IMMEDIATE` transaction.
 
 The server checks:
 
@@ -118,12 +118,12 @@ Role restrictions are preserved:
 - Administrators may create and edit operations.
 - Brigadiers remain limited to their own brigade and the existing plan/status fields.
 - Workers remain limited to changing the status of an operation in their own brigade to `in_progress` or `completed`.
-- Operation deletion remains administrator-only.
+- Operation deletion remains administrator-only. Before deletion, references to the deleted operation number are removed from the remaining operations in the same transaction. If stored dependency data is malformed, deletion is rejected rather than silently dropping relationships.
 
 The existing administrator form already sends `start_date` and `end_date`; these fields are now accepted and persisted by the create route as well as the update route.
 
 Regression coverage:
-- `tests/test_operation_write_safety.py` — target-field validation, dependency existence/cycles, update-number conflicts, legacy post compatibility, API transaction wiring, role restrictions, and date persistence.
+- `tests/test_operation_write_safety.py` — target-field validation, dependency existence/cycles, update-number conflicts, legacy post compatibility, safe dependency cleanup on deletion, API transaction wiring, role restrictions, and date persistence.
 - `tests/test_operation_import_safety.py` remains the separate regression suite for bulk imports.
 
 The static API tests do not replace runtime tests. Validate create/update success and rejection paths against a disposable database copy before using the endpoints with operational data.
