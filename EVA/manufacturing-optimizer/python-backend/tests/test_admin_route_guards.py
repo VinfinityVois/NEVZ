@@ -15,6 +15,7 @@ ADMIN_ONLY_ROUTES = {
     ("post", "/workers/transfer"), ("post", "/workers/assign-brigadier"),
     ("post", "/import-excel"), ("get", "/export-operations"),
     ("post", "/import-csv"), ("post", "/import-csv-direct"), ("post", "/seed-test-data"),
+    ("post", "/notifications/send"), ("get", "/admin-requests"),
 }
 
 def route_guards():
