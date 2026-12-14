@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
-from typing import Iterable, Mapping
+from typing import Iterable, Mapping\nfrom zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 class ShiftCalendarError(ValueError):
@@ -115,6 +115,7 @@ class WeeklyShiftCalendar:
         self,
         shifts_by_weekday: Mapping[int, Iterable[ShiftTemplate]],
         exceptions: Mapping[date, CalendarException] | None = None,
+        timezone_name: str | None = None,
     ) -> None:
         if not isinstance(shifts_by_weekday, Mapping):
             raise ShiftCalendarError("График должен быть словарём день недели → смены")
@@ -131,6 +132,13 @@ class WeeklyShiftCalendar:
             normalized[weekday] = items
         self._weekly = normalized
         self._exceptions = dict(exceptions or {})
+        self.timezone_name = timezone_name
+        self._tzinfo = None
+        if timezone_name:
+            try:
+                self._tzinfo = ZoneInfo(timezone_name)
+            except (ZoneInfoNotFoundError, ValueError) as exc:
+                raise ShiftCalendarError(f"Неизвестный часовой пояс: {timezone_name}") from exc
         for day, override in self._exceptions.items():
             if not isinstance(day, date) or not isinstance(override, CalendarException):
                 raise ShiftCalendarError("Исключения должны иметь формат date → CalendarException")
@@ -157,7 +165,7 @@ class WeeklyShiftCalendar:
             else:
                 shifts = self._weekly.get(day.weekday(), ())
             for shift in shifts:
-                result.extend(shift.intervals_for(day))
+                result.extend(shift.intervals_for(day, self._tzinfo))
             day += timedelta(days=1)
         result.sort(key=lambda item: item[0])
         for previous, current in zip(result, result[1:]):
@@ -185,6 +193,7 @@ class WeeklyShiftCalendar:
                 str(day): [serialize_shift(item) for item in shifts]
                 for day, shifts in sorted(self._weekly.items())
             },
+            "timezone": self.timezone_name,
             "exceptions": {
                 day.isoformat(): None if override.shifts is None else [
                     serialize_shift(item) for item in override.shifts
