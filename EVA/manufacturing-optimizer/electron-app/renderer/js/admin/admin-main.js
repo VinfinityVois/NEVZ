@@ -1250,54 +1250,36 @@ function loadOperationsPageFromCache(page) {
 
 function applyFilters() {
   const DOM = getDOM();
-  
-  // Получаем значения фильтров
-  const search = DOM.searchOperations?.value.toLowerCase().trim() || '';
-  const status = DOM.filterStatus?.value || '';
-  const brigade = DOM.filterBrigade?.value || '';
-  
-  // Сохраняем текущие фильтры
+  const search = String(DOM.searchOperations?.value ?? '').trim().toLocaleLowerCase('ru');
+  const status = String(DOM.filterStatus?.value ?? '').trim();
+  const brigade = String(DOM.filterBrigade?.value ?? '').trim();
+
   currentFilters = { search, status, brigade };
-  
-  console.log(`🔍 Применяем фильтры:`, currentFilters);
-  
-  // Начинаем с оригинального кэша
-  let filtered = [...allOperationsCache];
-  
-  // Применяем поиск
-  if (search) {
-      filtered = filtered.filter(op => 
-          (op.name && op.name.toLowerCase().includes(search)) || 
-          (op.op_number && op.op_number.toString().includes(search)) ||
-          (op.drawing && op.drawing.toLowerCase().includes(search)) ||
-          (op.location && op.location.toLowerCase().includes(search))
-      );
-      console.log(`   После поиска "${search}": ${filtered.length} операций`);
-  }
-  
-  // Применяем фильтр по статусу
-  if (status) {
-      filtered = filtered.filter(op => op.status === status);
-      console.log(`   После фильтра по статусу "${status}": ${filtered.length} операций`);
-  }
-  
-  // Применяем фильтр по бригаде
-  if (brigade) {
-      filtered = filtered.filter(op => op.brigade_id == brigade);
-      console.log(`   После фильтра по бригаде "${brigade}": ${filtered.length} операций`);
-  }
-  
-  // Обновляем отфильтрованный кэш
-  filteredOperationsCache = filtered;
+
+  const asText = (value) => String(value ?? '').toLocaleLowerCase('ru').trim();
+  const source = Array.isArray(allOperationsCache) ? allOperationsCache : [];
+
+  filteredOperationsCache = source.filter((op) => {
+    if (!op || typeof op !== 'object') return false;
+
+    if (search) {
+      const searchable = [
+        op.name, op.op_number, op.drawing, op.location,
+        op.room_number, op.post, op.description
+      ].map(asText).join(' ');
+      if (!searchable.includes(search)) return false;
+    }
+
+    if (status && String(op.status ?? '') !== status) return false;
+    if (brigade && String(op.brigade_id ?? '') !== brigade) return false;
+    return true;
+  });
+
+  window.filteredOperationsCache = filteredOperationsCache;
   totalOperations = filteredOperationsCache.length;
-  
-  // Сбрасываем на первую страницу
   currentPage = 1;
-  
-  // Загружаем первую страницу
+
   loadOperationsPageFromCache(1);
-  
-  // Обновляем информацию о количестве
   updateFilterInfo();
 }
 
@@ -1320,16 +1302,60 @@ function updateFilterInfo() {
 
 function populateFilters() {
     const DOM = getDOM();
-    if (DOM.filterBrigade) {
-        DOM.filterBrigade.innerHTML = '<option value="">Все бригады</option>' +
-            AdminState.brigades.map(b => `<option value="${b.id}">${b.name}</option>`).join('');
+    if (!DOM.filterBrigade) return;
+
+    const selected = String(DOM.filterBrigade.value || currentFilters.brigade || '');
+    const brigades = [...(AdminState.brigades || [])]
+      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ru'));
+
+    DOM.filterBrigade.innerHTML = '<option value="">Все бригады</option>' +
+      brigades.map((brigade) => {
+        const id = String(brigade.id ?? '');
+        const name = escapeHtml(brigade.name || `Бригада #${id}`);
+        return `<option value="${escapeHtml(id)}">${name}</option>`;
+      }).join('');
+
+    if (selected && brigades.some((brigade) => String(brigade.id) === selected)) {
+      DOM.filterBrigade.value = selected;
     }
+
+    populateWorkerBrigadeFilter?.();
+}
+
+function updateAdminSidebarSummary() {
+    const host = document.getElementById('adminSidebarSummary');
+    if (!host) return;
+
+    const operations = Array.isArray(allOperationsCache) ? allOperationsCache : [];
+    const brigades = Array.isArray(AdminState.brigades) ? AdminState.brigades : [];
+    const workers = Array.isArray(AdminState.workers) ? AdminState.workers : [];
+    const inProgress = operations.filter((item) => item?.status === 'in_progress').length;
+    const pending = operations.filter((item) => item?.status === 'pending').length;
+    const completed = operations.filter((item) => item?.status === 'completed').length;
+
+    const values = {
+      operations: operations.length,
+      inProgress,
+      pending,
+      completed,
+      brigades: brigades.length,
+      workers: workers.length
+    };
+
+    Object.entries(values).forEach(([key, value]) => {
+      const node = host.querySelector(`[data-summary="${key}"]`);
+      if (node) node.textContent = String(value);
+    });
+
+    const updated = host.querySelector('[data-summary="updated"]');
+    if (updated) updated.textContent = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }
 
 function renderAll() {
     renderOperationsTable();
     renderBrigadesGrid();
     renderWorkersGrid();
+    updateAdminSidebarSummary();
     if (AdminState.currentTab === 'graph') renderGraph();
 }
 
