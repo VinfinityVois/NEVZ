@@ -51,6 +51,11 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("loadPlanHistory()", self.manager)
         self.assertIn("loadPlanVersion(item.id)", self.manager)
 
+    def test_saved_plan_contains_shift_analytics_and_timezone(self):
+        self.assertIn("const scheduleResult = { ...response, plan: updatedPlan }", self.manager)
+        self.assertIn("this.renderResult(scheduleResult)", self.manager)
+        self.assertIn("load_analytics: snapshot.plan.load_analytics || null", self.manager)
+
     def test_api_supports_seven_day_mixed_profiles_and_operation_policies(self):
         self.assertIn("shifts_by_weekday: Dict[int, List[ShiftTemplateIn]]", self.api)
         self.assertIn("post_calendars", self.api)
