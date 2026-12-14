@@ -72,6 +72,24 @@ class UploadSecurityTests(unittest.TestCase):
         with self.assertRaises(UploadValidationError):
             validate_upload_payload("operations.xls", b"not an OLE document")
 
+    def test_api_reads_only_one_byte_over_upload_limit_and_enforces_table_limits(self):
+        from pathlib import Path
+        import ast
+
+        api_source = (Path(__file__).resolve().parents[1] / "api.py").read_text(encoding="utf-8")
+        tree = ast.parse(api_source)
+        handler = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == "import_excel"
+        )
+        segment = ast.get_source_segment(api_source, handler)
+        self.assertIn("await file.read(MAX_UPLOAD_BYTES + 1)", segment)
+        self.assertIn("MAX_IMPORT_ROWS", segment)
+        self.assertIn("MAX_IMPORT_COLUMNS", segment)
+        self.assertIn("except HTTPException:", segment)
+        self.assertIn('status_code=400, detail=str(exc)', segment)
+        self.assertIn('detail="Не удалось обработать файл импорта. Проверьте формат и содержимое."', segment)
+
 
 if __name__ == "__main__":
     unittest.main()
