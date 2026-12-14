@@ -32,6 +32,16 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("os.replace(temp_path, target)", (ROOT / "production" / "config_store.py").read_text(encoding="utf-8"))
         self.assertNotIn("ALTER TABLE", self.api)
 
+    def test_calendar_plan_versions_are_saved_outside_sqlite(self):
+        self.assertIn('@router.post("/calendar/plan/save")', self.api)
+        self.assertIn('@router.get("/calendar/plan/latest")', self.api)
+        self.assertIn('@router.get("/calendar/plan/history")', self.api)
+        self.assertIn("default_plan_path(get_db_path())", self.api)
+        self.assertIn("plan.get(\"calendar_aware\") is not True", self.api)
+        store = (ROOT / "production" / "plan_store.py").read_text(encoding="utf-8")
+        self.assertIn("os.replace(temp_path, path)", store)
+        self.assertIn("MAX_SNAPSHOTS = 20", store)
+
     def test_api_supports_seven_day_mixed_profiles_and_operation_policies(self):
         self.assertIn("shifts_by_weekday: Dict[int, List[ShiftTemplateIn]]", self.api)
         self.assertIn("post_calendars", self.api)
