@@ -4,6 +4,7 @@ import unittest
 from operation_write_safety import (
     OperationWriteValidationError,
     validate_operation_write,
+    remove_operation_dependencies,
 )
 
 
@@ -95,6 +96,28 @@ class OperationWriteValidationTests(unittest.TestCase):
             operation(2, prev_ops=[1]), existing, {10}
         )
 
+    def test_delete_removes_incoming_and_outgoing_dependency_references(self):
+        operations = [
+            {"id": 2, "op_number": 2, "prev_ops": "[1, 9]", "next_ops": "[3]"},
+            {"id": 3, "op_number": 3, "prev_ops": "[2]", "next_ops": "[4, 1]"},
+            {"id": 4, "op_number": 4, "prev_ops": "[]", "next_ops": "[]"},
+        ]
+        updates = remove_operation_dependencies(1, operations)
+        self.assertEqual(
+            updates,
+            [
+                (2, "[9]", "[3]"),
+                (3, "[2]", "[4]"),
+            ],
+        )
+
+    def test_delete_fails_closed_on_corrupt_dependency_data(self):
+        operations = [
+            {"id": 2, "op_number": 2, "prev_ops": "{broken", "next_ops": "[]"},
+        ]
+        with self.assertRaises(OperationWriteValidationError):
+            remove_operation_dependencies(1, operations)
+
     def test_legacy_post_can_be_left_unchanged_during_an_unrelated_edit(self):
         existing = [
             {"id": 1, "op_number": 1, "post": 10, "prev_ops": [], "next_ops": []},
@@ -173,6 +196,24 @@ class OperationWriteApiIntegrationTests(unittest.TestCase):
         self.assertIn("start_date, end_date", segment)
         self.assertIn("op.start_date, op.end_date", segment)
 
+
+
+    def test_delete_cleans_dependency_links_in_an_immediate_transaction(self):
+        import ast
+        from pathlib import Path
+
+        backend = Path(__file__).resolve().parents[1]
+        source = (backend / "api.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        handler = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == "delete_operation"
+        )
+        segment = ast.get_source_segment(source, handler)
+        self.assertIn('conn.execute("BEGIN IMMEDIATE")', segment)
+        self.assertIn("remove_operation_dependencies", segment)
+        self.assertIn("conn.rollback()", segment)
+        self.assertIn("conn.close()", segment)
 
 if __name__ == "__main__":
     unittest.main()
