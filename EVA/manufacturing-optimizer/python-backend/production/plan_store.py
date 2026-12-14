@@ -56,22 +56,26 @@ def _write_store(path: Path, data: dict[str, Any]) -> None:
     encoded = payload.encode("utf-8")
     if len(encoded) > MAX_STORE_BYTES:
         raise CalendarPlanStoreError("Архив производственных планов превышает 25 МиБ")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle = tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", newline="\n",
-        prefix=f".{path.name}.", suffix=".tmp",
-        dir=str(path.parent), delete=False,
-    )
-    temp_path = Path(handle.name)
+    temp_path: Path | None = None
     try:
-        with handle:
-            handle.write(payload)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temp_path, path)
-    finally:
-        if temp_path.exists():
-            temp_path.unlink()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle = tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", newline="\\n",
+            prefix=f".{path.name}.", suffix=".tmp",
+            dir=str(path.parent), delete=False,
+        )
+        temp_path = Path(handle.name)
+        try:
+            with handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp_path, path)
+        finally:
+            if temp_path.exists():
+                temp_path.unlink()
+    except OSError as exc:
+        raise CalendarPlanStoreError("Не удалось атомарно сохранить архив производственных планов") from exc
 
 
 def save_calendar_plan(
@@ -81,7 +85,7 @@ def save_calendar_plan(
 ) -> dict[str, Any]:
     if not isinstance(plan, dict) or not isinstance(plan.get("tasks"), list):
         raise CalendarPlanStoreError("Сохраняемый план должен содержать массив tasks")
-    if not isinstance(metadata or {}, dict):
+    if metadata is not None and not isinstance(metadata, dict):
         raise CalendarPlanStoreError("metadata должна быть объектом")
     target = Path(path)
     with _LOCK:
@@ -89,7 +93,7 @@ def save_calendar_plan(
         snapshot = {
             "id": uuid4().hex,
             "created_at": datetime.now(timezone.utc).isoformat(),
-            "metadata": metadata or {},
+            "metadata": metadata if metadata is not None else {},
             "plan": plan,
         }
         try:
