@@ -73,7 +73,7 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
 
     def test_calendar_manager_normalizes_progress_and_checks_remaining_phases(self):
         self.assertIn("const progressRatio = rawProgress > 1 ? rawProgress / 100 : rawProgress", self.manager)
-        self.assertIn("remaining phases", self.manager)
+        self.assertIn("оставшиеся фазы", self.manager)
         self.assertIn("Math.abs(phaseHours - rawHours)", self.manager)
         self.assertIn("resource_ids: resourceIds.map(String)", self.manager)
 
