@@ -1407,6 +1407,7 @@ async def update_operation(op_id: int, op: OperationUpdate, user: dict = Depends
             all_operations,
             brigade_ids,
             exclude_operation_id=op_id,
+            validate_post=("post" in data),
         )
 
         if data:
