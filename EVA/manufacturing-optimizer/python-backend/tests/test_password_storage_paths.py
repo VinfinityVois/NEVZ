@@ -40,8 +40,10 @@ class PasswordStoragePathTests(unittest.TestCase):
                 segment = ast.get_source_segment(source, functions[name])
                 self.assertIn("hash_password", segment)
         update = ast.get_source_segment(source, functions["update_worker"])
-        self.assertIn("'password'", update)
+        self.assertIn('field == "password"', update)
+        self.assertIn("hash_password(value)", update)
         self.assertIn("len(value) < 8", update)
+        self.assertLess(update.index("hash_password(value)"), update.index("params.append(value)"))
 
     def test_authentication_migrates_legacy_passwords_and_hashes_changes(self):
         source, functions, classes = source_and_functions(AUTH)
