@@ -95,6 +95,26 @@ class OperationWriteValidationTests(unittest.TestCase):
             operation(2, prev_ops=[1]), existing, {10}
         )
 
+    def test_legacy_post_can_be_left_unchanged_during_an_unrelated_edit(self):
+        existing = [
+            {"id": 1, "op_number": 1, "post": 10, "prev_ops": [], "next_ops": []},
+        ]
+        validate_operation_write(
+            operation(1, id=1, post=10, name="Renamed"),
+            existing,
+            {10},
+            exclude_operation_id=1,
+            validate_post=False,
+        )
+        with self.assertRaises(OperationWriteValidationError):
+            validate_operation_write(
+                operation(1, id=1, post=10, name="Renamed"),
+                existing,
+                {10},
+                exclude_operation_id=1,
+                validate_post=True,
+            )
+
 
 
 
