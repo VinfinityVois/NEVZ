@@ -75,6 +75,7 @@ export class ProductionCalendarManager {
       maintenance: [],
       hours_per_day: null,
       planning_horizon_days: 90,
+      inherit_plant_calendar_for_brigades: true,
       operation_policies: {}
     };
   }
@@ -131,6 +132,7 @@ export class ProductionCalendarManager {
     this.config.operation_policies ||= {};
     this.config.maintenance ||= [];
     this.config.planning_horizon_days ||= 90;
+    this.config.inherit_plant_calendar_for_brigades ??= true;
     this.config.plant_calendar ||= emptyProfile();
     this.selectedKey = this.profileKeys()[0] || 'plant';
     this.loaded = true;
@@ -219,6 +221,8 @@ export class ProductionCalendarManager {
     if (timezone) timezone.value = profile.timezone || 'Europe/Moscow';
     const horizon = document.getElementById('calendarHorizonDays');
     if (horizon) horizon.value = this.config.planning_horizon_days || 90;
+    const inherit = document.getElementById('calendarInheritBrigade');
+    if (inherit) inherit.checked = this.config.inherit_plant_calendar_for_brigades !== false;
     this.renderWeek(profile);
     this.renderExceptions(profile);
     this.renderMaintenance();
@@ -477,6 +481,7 @@ export class ProductionCalendarManager {
       this.readCurrentProfile();
       this.readPolicies();
       this.config.planning_horizon_days = Number(document.getElementById('calendarHorizonDays')?.value || 90);
+      this.config.inherit_plant_calendar_for_brigades = document.getElementById('calendarInheritBrigade')?.checked !== false;
       const timezone = document.getElementById('calendarTimezone')?.value || 'Europe/Moscow';
       for (const key of this.profileKeys()) this.getProfile(key).timezone = timezone;
       const result = await this.request('PUT', '/ai/calendar/config', this.config);
@@ -589,6 +594,7 @@ export class ProductionCalendarManager {
       if (!operations.length) throw new Error('Сначала загрузите операции.');
       this.readPolicies();
       this.config.planning_horizon_days = Number(document.getElementById('calendarHorizonDays')?.value || 90);
+      this.config.inherit_plant_calendar_for_brigades = document.getElementById('calendarInheritBrigade')?.checked !== false;
       const timezone = document.getElementById('calendarTimezone')?.value || 'Europe/Moscow';
       for (const key of this.profileKeys()) this.getProfile(key).timezone = timezone;
       await this.request('PUT', '/ai/calendar/config', this.config);
