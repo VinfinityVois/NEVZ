@@ -1,0 +1,179 @@
+"""Validation for ordinary operation create/update API writes.
+
+The module is database-agnostic: callers pass the current operation snapshot and
+valid brigade IDs from the same SQLite transaction used for persistence.
+"""
+from __future__ import annotations
+
+import json
+import math
+from collections import deque
+from datetime import date
+from typing import Any, Dict, Iterable, List, Mapping, Sequence
+
+
+class OperationWriteValidationError(ValueError):
+    """Raised when an operation write would violate data integrity."""
+
+
+def _parse_references(value: Any, label: str, errors: List[str]) -> List[int]:
+    if value is None or value == "":
+        return []
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (TypeError, ValueError):
+            errors.append(f"{label}: повреждённый список зависимостей")
+            return []
+    if not isinstance(value, (list, tuple)):
+        errors.append(f"{label}: зависимости должны быть списком")
+        return []
+
+    references: List[int] = []
+    seen = set()
+    for item in value:
+        if isinstance(item, bool) or not isinstance(item, int) or item <= 0:
+            errors.append(f"{label}: ссылка должна быть положительным целым номером операции")
+            continue
+        if item in seen:
+            errors.append(f"{label}: повторяется ссылка на операцию {item}")
+            continue
+        seen.add(item)
+        references.append(item)
+    return references
+
+
+def _valid_date(value: Any, field: str, errors: List[str]):
+    if value in (None, ""):
+        return None
+    if not isinstance(value, str):
+        errors.append(f"{field}: дата должна иметь формат ГГГГ-ММ-ДД")
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        errors.append(f"{field}: дата должна иметь формат ГГГГ-ММ-ДД")
+        return None
+
+
+def validate_operation_write(
+    operation: Mapping[str, Any],
+    existing_operations: Sequence[Mapping[str, Any]],
+    brigade_ids: Iterable[int],
+    *,
+    exclude_operation_id: int | None = None,
+) -> None:
+    """Validate the target operation and the resulting dependency graph."""
+    errors: List[str] = []
+    valid_brigade_ids = set(brigade_ids)
+
+    number = operation.get("op_number")
+    if isinstance(number, bool) or not isinstance(number, int) or number <= 0:
+        errors.append("Номер операции должен быть положительным целым числом")
+
+    name = operation.get("name")
+    if not isinstance(name, str) or not name.strip():
+        errors.append("Не задано наименование операции")
+
+    post = operation.get("post")
+    if post is not None and (
+        isinstance(post, bool) or not isinstance(post, int) or not 1 <= post <= 6
+    ):
+        errors.append("Пост должен быть целым числом от 1 до 6")
+
+    brigade_id = operation.get("brigade_id")
+    if brigade_id is not None and (
+        isinstance(brigade_id, bool)
+        or not isinstance(brigade_id, int)
+        or brigade_id not in valid_brigade_ids
+    ):
+        errors.append("Указанная бригада не существует")
+
+    people_count = operation.get("people_count", 1)
+    if (
+        isinstance(people_count, bool)
+        or not isinstance(people_count, int)
+        or not 1 <= people_count <= 20
+    ):
+        errors.append("Количество работников должно быть целым числом от 1 до 20")
+
+    for field in ("labor_hours", "duration", "time_reserve"):
+        value = operation.get(field, 0)
+        if isinstance(value, bool):
+            errors.append(f"{field}: требуется конечное неотрицательное число")
+            continue
+        try:
+            numeric = float(value)
+        except (TypeError, ValueError):
+            errors.append(f"{field}: требуется конечное неотрицательное число")
+            continue
+        if not math.isfinite(numeric) or numeric < 0:
+            errors.append(f"{field}: требуется конечное неотрицательное число")
+
+    allowed_statuses = {"pending", "in_progress", "completed", "blocked"}
+    if operation.get("status", "pending") not in allowed_statuses:
+        errors.append("Недопустимый статус операции")
+
+    allowed_priorities = {"low", "medium", "high", "critical"}
+    if operation.get("priority", "medium") not in allowed_priorities:
+        errors.append("Недопустимый приоритет операции")
+
+    start_date = _valid_date(operation.get("start_date"), "Дата начала", errors)
+    end_date = _valid_date(operation.get("end_date"), "Дата окончания", errors)
+    actual_start = _valid_date(operation.get("actual_start"), "Фактическая дата начала", errors)
+    actual_end = _valid_date(operation.get("actual_end"), "Фактическая дата окончания", errors)
+    if start_date and end_date and end_date < start_date:
+        errors.append("Дата окончания не может быть раньше даты начала")
+    if actual_start and actual_end and actual_end < actual_start:
+        errors.append("Фактическая дата окончания не может быть раньше фактической даты начала")
+
+    # Build the resulting graph after replacing the current operation (if any).
+    graph_operations: Dict[int, Mapping[str, Any]] = {}
+    for existing in existing_operations:
+        if exclude_operation_id is not None and existing.get("id") == exclude_operation_id:
+            continue
+        existing_number = existing.get("op_number")
+        if isinstance(existing_number, int) and not isinstance(existing_number, bool):
+            graph_operations[existing_number] = existing
+
+    if isinstance(number, int) and not isinstance(number, bool) and number > 0:
+        if number in graph_operations:
+            errors.append(f"Операция с номером {number} уже существует")
+        graph_operations[number] = operation
+
+    graph = {node: set() for node in graph_operations}
+    for node, item in graph_operations.items():
+        previous = _parse_references(
+            item.get("prev_ops", []), f"Операция {node}, предшественники", errors
+        )
+        following = _parse_references(
+            item.get("next_ops", []), f"Операция {node}, последователи", errors
+        )
+        for reference in previous + following:
+            if reference not in graph_operations:
+                errors.append(f"Операция {node}: ссылка на отсутствующую операцию {reference}")
+        for reference in previous:
+            if reference in graph:
+                graph[reference].add(node)
+        for reference in following:
+            if reference in graph:
+                graph[node].add(reference)
+
+    indegree = {node: 0 for node in graph}
+    for successors in graph.values():
+        for successor in successors:
+            indegree[successor] += 1
+    ready = deque(node for node, degree in indegree.items() if degree == 0)
+    visited = 0
+    while ready:
+        node = ready.popleft()
+        visited += 1
+        for successor in graph[node]:
+            indegree[successor] -= 1
+            if indegree[successor] == 0:
+                ready.append(successor)
+    if visited != len(graph):
+        errors.append("Граф зависимостей операций содержит цикл")
+
+    if errors:
+        raise OperationWriteValidationError(errors[:100])
