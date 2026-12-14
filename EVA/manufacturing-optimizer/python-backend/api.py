@@ -440,8 +440,8 @@ class WorkerCreate(BaseModel):
     position: Optional[str] = "Рабочий"
     brigade_id: Optional[int] = None
     skills: Optional[List[str]] = []
-    login: str
-    password: str
+    login: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=8, max_length=1024)
     is_brigadier: Optional[bool] = False
     phone: Optional[str] = None
     email: Optional[str] = None
@@ -557,9 +557,9 @@ class AuthForgotBody(BaseModel):
 
 
 class AuthResetBody(BaseModel):
-    login: str
-    code: str
-    new_password: str
+    login: str = Field(min_length=1, max_length=128)
+    code: str = Field(min_length=1, max_length=32)
+    new_password: str = Field(min_length=8, max_length=1024)
 
 
 def _auth_user_from_row(row):
