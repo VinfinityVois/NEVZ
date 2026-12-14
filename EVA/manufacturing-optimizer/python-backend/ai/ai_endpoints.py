@@ -225,6 +225,7 @@ class ProductionCalendarConfigIn(BaseModel):
     maintenance: List[MaintenanceIntervalIn] = Field(default_factory=list)
     hours_per_day: Optional[float] = Field(None, gt=0)
     planning_horizon_days: int = Field(90, ge=1, le=730)
+    inherit_plant_calendar_for_brigades: bool = True
     operation_policies: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
 
 
@@ -461,6 +462,11 @@ def build_interval_schedule(req: IntervalScheduleRequest):
             str(key): _calendar_profile_to_intervals(profile, calendar_start, calendar_end)
             for key, profile in req.equipment_calendars.items()
         }
+        if req.inherit_plant_calendar_for_brigades:
+            for task in req.tasks:
+                brigade_id = task.get("brigade_id")
+                if brigade_id is not None and str(brigade_id) not in brigades:
+                    brigades[str(brigade_id)] = list(plant)
 
         valid_resources = (
             {f"post:{key}" for key in posts}
