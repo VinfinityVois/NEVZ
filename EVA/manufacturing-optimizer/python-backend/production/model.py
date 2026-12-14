@@ -413,3 +413,113 @@ def apply_resource_constraints(
         "new_duration_days": round(new_end, 6),
         "extension_days": round(max(0.0, new_end - original_end), 6),
     }
+
+
+def calculate_resource_critical_path(
+    scheduled_tasks: Iterable[dict],
+    source_tasks: Iterable[dict],
+) -> tuple[list[dict], dict]:
+    """Annotate a fixed resource-constrained schedule with its critical path.
+
+    The graph combines technological dependencies with the actual ordering of
+    tasks sharing a post or brigade. Waiting gaps in the resulting schedule are
+    retained as edge lags, so total float is measured against the actual project
+    finish rather than the unconstrained CPM finish.
+    """
+    from copy import deepcopy
+    import networkx as nx
+
+    tasks = [deepcopy(task) for task in scheduled_tasks]
+    by_id = {str(task.get("id")): task for task in tasks}
+    source_by_id = {str(task.get("id")): task for task in source_tasks}
+    graph = nx.DiGraph()
+    graph.add_nodes_from(by_id)
+    edge_lags: dict[tuple[str, str], float] = {}
+
+    def add_edge(before: str, after: str) -> None:
+        if before == after or before not in by_id or after not in by_id:
+            return
+        graph.add_edge(before, after)
+        before_task, after_task = by_id[before], by_id[after]
+        gap = max(
+            0.0,
+            float(after_task.get("es", 0) or 0) - float(before_task.get("ef", 0) or 0),
+        )
+        edge_lags[(before, after)] = max(edge_lags.get((before, after), 0.0), gap)
+
+    for task_id, source in source_by_id.items():
+        dependencies = source.get("dependencies") or source.get("predecessors") or []
+        for dependency in dependencies:
+            add_edge(str(dependency), task_id)
+
+    for resource_field in ("post", "brigade_id"):
+        grouped: dict[str, list[dict]] = {}
+        for task in tasks:
+            resource_id = task.get(resource_field)
+            if resource_id is not None:
+                grouped.setdefault(str(resource_id), []).append(task)
+        for resource_tasks in grouped.values():
+            ordered = sorted(
+                resource_tasks,
+                key=lambda task: (
+                    float(task.get("es", 0) or 0),
+                    float(task.get("ef", 0) or 0),
+                    str(task.get("id")),
+                ),
+            )
+            for previous, current in zip(ordered, ordered[1:]):
+                add_edge(str(previous.get("id")), str(current.get("id")))
+
+    if not nx.is_directed_acyclic_graph(graph):
+        raise ProductionModelError(
+            "Невозможно определить ресурсный критический путь: цикл в графе зависимостей"
+        )
+
+    durations: dict[str, float] = {}
+    starts: dict[str, float] = {}
+    finishes: dict[str, float] = {}
+    for task_id, task in by_id.items():
+        start = float(task.get("es", 0) or 0)
+        finish = float(task.get("ef", start + float(task.get("duration", 0) or 0)))
+        duration = finish - start
+        if duration <= 0:
+            raise ProductionModelError(f"У операции {task_id} некорректная длительность")
+        starts[task_id], finishes[task_id], durations[task_id] = start, finish, duration
+
+    project_end = max(finishes.values(), default=0.0)
+    latest_start: dict[str, float] = {}
+    latest_finish: dict[str, float] = {}
+    for task_id in reversed(list(nx.topological_sort(graph))):
+        successors = list(graph.successors(task_id))
+        if not successors:
+            latest_finish[task_id] = project_end
+        else:
+            latest_finish[task_id] = min(
+                latest_start[successor] - edge_lags.get((task_id, successor), 0.0)
+                for successor in successors
+            )
+        latest_start[task_id] = latest_finish[task_id] - durations[task_id]
+
+    critical_ids = []
+    for task_id, task in by_id.items():
+        total_float = max(0.0, latest_start[task_id] - starts[task_id])
+        is_critical = total_float <= 1e-6
+        task["ls"] = round(latest_start[task_id], 6)
+        task["lf"] = round(latest_finish[task_id], 6)
+        task["total_float"] = round(total_float, 6)
+        task["is_critical"] = is_critical
+        task["resource_critical"] = is_critical
+        if is_critical:
+            critical_ids.append(task_id)
+
+    critical_tasks = sorted(
+        (by_id[task_id] for task_id in critical_ids),
+        key=lambda task: (starts[str(task.get("id"))], str(task.get("id"))),
+    )
+    return tasks, {
+        "basis": "dependencies_posts_brigades_actual_schedule",
+        "project_duration_days": round(project_end, 6),
+        "critical_task_ids": [str(task.get("id")) for task in critical_tasks],
+        "critical_tasks_count": len(critical_tasks),
+        "tasks_with_float": sum(1 for task in tasks if task["total_float"] > 1e-6),
+    }
