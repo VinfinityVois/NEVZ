@@ -14,6 +14,8 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+from production.posts import get_posts, validate_task_posts
+
 # --- Real-data ML pipeline (no synthetic rows) ---
 try:
     from ai.training_data_pipeline import (
@@ -132,6 +134,7 @@ class TaskIn(BaseModel):
     id: str
     name: str
     duration_days: float = Field(..., gt=0)
+    post: Optional[int] = Field(None, ge=1, le=6, description="Номер производственного поста: 1..6")
     dependencies: List[str] = []
     priority: int = 1
     required_skills: List[str] = []
@@ -183,6 +186,12 @@ class DetectReplanRequest(BaseModel):
 
 # ====================== Эндпоинты ======================
 router = APIRouter(prefix="/ai", tags=["AI"])
+@router.get("/posts")
+def production_posts():
+    """Конфигурация шести производственных постов (без изменения БД)."""
+    return {"count": 6, "posts": get_posts()}
+
+
 @router.get("/status")
 def ai_status():
     """Текущий статус ИИ-движка"""
@@ -207,6 +216,7 @@ def build_plan(req: BuildPlanRequest):
 
     try:
         tasks = [t.dict() for t in req.tasks]
+        validate_task_posts(tasks)
         brigades = [b.dict() for b in req.brigades]
         resources = [r.dict() for r in req.resources]
 
