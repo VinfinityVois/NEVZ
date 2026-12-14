@@ -3294,3 +3294,78 @@ body.sidebar-collapsed .main-content {
 #settings-tab.tab-pane.active {
   display: block !important;
 }
+
+
+/* Плотность дашборда — область действия ограничена вкладкой администратора. */
+#dashboard-tab[data-density="compact"] .stats-grid,
+#dashboard-tab[data-density="compact"] .charts-row,
+#dashboard-tab[data-density="compact"] .bottom-row {
+    gap: 12px;
+}
+
+#dashboard-tab[data-density="compact"] .stats-grid,
+#dashboard-tab[data-density="compact"] .charts-row {
+    margin-bottom: 14px;
+}
+
+#dashboard-tab[data-density="compact"] .stat-card {
+    min-height: 92px;
+    padding: 14px 16px;
+    gap: 12px;
+}
+
+#dashboard-tab[data-density="compact"] .stat-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+}
+
+#dashboard-tab[data-density="compact"] .stat-icon svg {
+    width: 23px;
+    height: 23px;
+}
+
+#dashboard-tab[data-density="compact"] .stat-value {
+    font-size: 1.65rem;
+}
+
+#dashboard-tab[data-density="compact"] .stat-label {
+    font-size: 14px;
+}
+
+#dashboard-tab[data-density="compact"] .stat-trend {
+    margin-top: 5px;
+    padding: 2px 8px;
+    font-size: 13px;
+}
+
+#dashboard-tab[data-density="compact"] .chart-card {
+    min-height: 300px;
+    padding: 16px 18px;
+}
+
+#dashboard-tab[data-density="compact"] .chart-header {
+    margin-bottom: 10px;
+}
+
+#dashboard-tab[data-density="compact"] .chart-header h3,
+#dashboard-tab[data-density="compact"] .info-card .card-header h3 {
+    font-size: 17px;
+}
+
+#dashboard-tab[data-density="compact"] .chart-container {
+    min-height: 210px;
+}
+
+#dashboard-tab[data-density="compact"] .info-card {
+    min-height: 200px;
+}
+
+#dashboard-tab[data-density="compact"] .info-card .card-header {
+    padding: 11px 15px;
+}
+
+#dashboard-tab[data-density="compact"] .info-card .card-body {
+    padding: 13px 15px;
+    font-size: 15px;
+}
