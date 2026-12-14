@@ -3,6 +3,7 @@ AI Endpoints — API для работы с ИИ-движком планиров
 """
 
 from typing import List, Dict, Optional, Any
+from dataclasses import asdict
 from datetime import datetime
 from fastapi import APIRouter, HTTPException, Body
 from pydantic import BaseModel, Field
@@ -14,7 +15,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-from production.posts import get_posts, validate_task_posts
+from production.model import SixPostProductionModel, ProductionModelError
 
 # --- Real-data ML pipeline (no synthetic rows) ---
 try:
@@ -189,7 +190,8 @@ router = APIRouter(prefix="/ai", tags=["AI"])
 @router.get("/posts")
 def production_posts():
     """Конфигурация шести производственных постов (без изменения БД)."""
-    return {"count": 6, "posts": get_posts()}
+    model = SixPostProductionModel()
+    return {"count": 6, "posts": [asdict(post) for post in model.posts]}
 
 
 @router.get("/status")
@@ -216,7 +218,9 @@ def build_plan(req: BuildPlanRequest):
 
     try:
         tasks = [t.dict() for t in req.tasks]
-        validate_task_posts(tasks)
+        post_model = SixPostProductionModel()
+        for task in tasks:
+            post_model.validate_assignment(task.get("post"))
         brigades = [b.dict() for b in req.brigades]
         resources = [r.dict() for r in req.resources]
 
