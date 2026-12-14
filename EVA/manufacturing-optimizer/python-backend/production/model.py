@@ -27,17 +27,46 @@ class ProductionPost:
     allowed_operation_types: tuple[str, ...] = field(default_factory=tuple)
 
     def __post_init__(self) -> None:
-        if self.id not in POST_IDS:
+        import math
+
+        if isinstance(self.id, bool) or not isinstance(self.id, int) or self.id not in POST_IDS:
             raise ProductionModelError(
-                f"Номер поста должен быть в диапазоне 1–6, получено: {self.id!r}"
+                f"Номер поста должен быть целым числом в диапазоне 1–6, получено: {self.id!r}"
             )
-        if not self.name or not self.name.strip():
+        if not isinstance(self.name, str) or not self.name.strip():
             raise ProductionModelError("Название поста не может быть пустым")
+        if not isinstance(self.is_active, bool):
+            raise ProductionModelError("Признак активности поста должен быть логическим")
+        if not isinstance(self.description, str):
+            raise ProductionModelError("Описание поста должно быть строкой")
         if self.capacity_hours_per_shift is not None:
-            if self.capacity_hours_per_shift <= 0:
+            if (
+                isinstance(self.capacity_hours_per_shift, bool)
+                or not isinstance(self.capacity_hours_per_shift, (int, float))
+                or not math.isfinite(float(self.capacity_hours_per_shift))
+                or self.capacity_hours_per_shift <= 0
+            ):
                 raise ProductionModelError(
-                    "Мощность поста за смену должна быть положительным числом"
+                    "Мощность поста за смену должна быть конечным положительным числом"
                 )
+            object.__setattr__(
+                self, "capacity_hours_per_shift", float(self.capacity_hours_per_shift)
+            )
+
+        operation_types = self.allowed_operation_types
+        if not isinstance(operation_types, (tuple, list)):
+            raise ProductionModelError("Список типов операций должен быть массивом строк")
+        normalized = []
+        seen = set()
+        for operation_type in operation_types:
+            if not isinstance(operation_type, str) or not operation_type.strip():
+                raise ProductionModelError("Тип операции не может быть пустым")
+            value = operation_type.strip()
+            if value in seen:
+                raise ProductionModelError(f"Тип операции {value!r} указан повторно")
+            seen.add(value)
+            normalized.append(value)
+        object.__setattr__(self, "allowed_operation_types", tuple(normalized))
 
 
 class SixPostProductionModel:
