@@ -80,6 +80,9 @@ def _record_login_failure(keys: tuple[str, str]) -> None:
             limit = _LOGIN_IP_FAILURE_LIMIT if key.startswith("ip:") else _LOGIN_ACCOUNT_FAILURE_LIMIT
             if len(state["failures"]) >= limit:
                 state["blocked_until"] = now + _LOGIN_BLOCK_SECONDS
+                # Start a fresh failure window after the cooldown; otherwise
+                # the first retry would immediately trigger another lockout.
+                state["failures"] = []
 
 
 def _clear_login_failures(keys: tuple[str, str]) -> None:
