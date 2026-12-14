@@ -690,7 +690,17 @@ async def auth_qr_my(
 
 @app.post("/auth/forgot-password")
 async def auth_forgot(body: AuthForgotBody):
-    """Beta: код в лог сервера и в debug_code. Позже — SMTP на вашу почту."""
+    """Password reset is disabled until a real delivery channel is configured.
+
+    The debug-code mode is intentionally opt-in and must never be enabled in production.
+    Set NEVZ_ALLOW_DEBUG_PASSWORD_RESET=1 only for isolated local development.
+    """
+    debug_mode = os.environ.get("NEVZ_ALLOW_DEBUG_PASSWORD_RESET", "").strip().lower() in {"1", "true", "yes"}
+    if not debug_mode:
+        raise HTTPException(
+            status_code=503,
+            detail="Восстановление пароля временно недоступно: канал отправки кода не настроен",
+        )
     login_s = (body.login or "").strip()
     conn = get_db()
     try:
@@ -711,9 +721,10 @@ async def auth_forgot(body: AuthForgotBody):
             "code": code,
             "expires": _time.time() + 900,
             "id": row["id"],
+            "attempts": 0,
         }
         debug_code = code
-        print(f"[RESET] login={row['login']} code={code} email={row['email'] or body.email}")
+        print(f"[RESET][LOCAL-DEBUG] login={row['login']} code={code}")
 
     return {
         "success": True,
@@ -726,7 +737,13 @@ async def auth_forgot(body: AuthForgotBody):
 async def auth_reset(body: AuthResetBody):
     key = (body.login or "").strip().lower()
     rec = _RESET_CODES.get(key)
-    if not rec or _time.time() > rec["expires"] or rec["code"] != (body.code or "").strip():
+    if not rec or _time.time() > rec["expires"]:
+        _RESET_CODES.pop(key, None)
+        raise HTTPException(status_code=400, detail="Неверный или просроченный код")
+    if not secrets.compare_digest(rec["code"], (body.code or "").strip()):
+        rec["attempts"] = int(rec.get("attempts", 0)) + 1
+        if rec["attempts"] >= 5:
+            _RESET_CODES.pop(key, None)
         raise HTTPException(status_code=400, detail="Неверный или просроченный код")
     conn = get_db()
     try:
@@ -1518,7 +1535,7 @@ async def get_brigade_statistics(brigade_id: int, user: dict = Depends(get_curre
 # ГРУППЫ БРИГАД
 # ================================================================
 
-@app.get("/brigade-groups")
+@app.get("/brigade-groups", dependencies=[Depends(require_admin)])
 async def get_brigade_groups():
     """Получить все группы бригад"""
     conn = get_db()
@@ -1600,7 +1617,7 @@ async def remove_brigade_from_group(group_id: int, brigade_id: int):
     conn.close()
     return {"status": "removed", "group_id": group_id, "brigade_id": brigade_id}
 
-@app.get("/brigade-groups/{group_id}/brigades")
+@app.get("/brigade-groups/{group_id}/brigades", dependencies=[Depends(require_admin)])
 async def get_group_brigades(group_id: int):
     """Получить бригады в группе"""
     conn = get_db()
@@ -2284,8 +2301,8 @@ async def get_brigade_load_analysis():
 # AI ЭНДПОИНТЫ (ОБНОВЛЕННЫЕ)
 # ================================================================
 
-@app.post("/optimize")
-@app.post("/optimize/legacy")
+@app.post("/optimize", dependencies=[Depends(require_admin)])
+@app.post("/optimize/legacy", dependencies=[Depends(require_admin)])
 async def optimize():
     """
     Оптимизация производства путем перераспределения бригад между операциями
@@ -2601,7 +2618,7 @@ async def optimize():
         import traceback
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Ошибка оптимизации: {str(e)}")
-@app.post("/ai/chat")
+@app.post("/ai/chat", dependencies=[Depends(require_admin)])
 async def ai_chat(request: ChatRequest):
     """Спросить ИИ о чем угодно"""
     try:
@@ -2621,18 +2638,18 @@ async def ai_chat(request: ChatRequest):
     except Exception as e:
         return {"reply": f"Извините, AI временно недоступен. Ошибка: {str(e)}", "fallback": True}
 
-@app.post("/predict")
+@app.post("/predict", dependencies=[Depends(get_current_user)])
 async def predict(data: Dict):
     labor = data.get("labor_hours", 0)
     people = data.get("people_count", 1)
     return {"predicted_duration": round(labor / people, 2) if people > 0 else 0}
 
-@app.post("/train")
+@app.post("/train", dependencies=[Depends(require_admin)])
 async def train():
     return {"status": "success", "samples_available": 10}
 
 
-@app.post("/ai/sync-training-data")
+@app.post("/ai/sync-training-data", dependencies=[Depends(require_admin)])
 async def sync_training_data():
     """Переносит operation_history в ai_training_data для ML-модели"""
     count = sync_operation_history_to_training()
@@ -2642,7 +2659,7 @@ async def sync_training_data():
         "message": f"Синхронизировано {count} записей для обучения"
     }
 
-@app.post("/ai/scenarios/run-from-db")
+@app.post("/ai/scenarios/run-from-db", dependencies=[Depends(require_admin)])
 async def run_scenario_from_db_endpoint(scenario: dict):
     """
     Запуск сценария на текущем плане из БД.
