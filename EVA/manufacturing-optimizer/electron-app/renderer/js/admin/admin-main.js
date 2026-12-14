@@ -7111,10 +7111,18 @@ function renderReportsCompare() {
         fmt(row.pct_change, '%') + '</td></tr>'
     ).join('');
 
+    const utilizationBar = value => {
+        if (value == null || !Number.isFinite(Number(value))) return '—';
+        const number = Math.max(0, Math.min(100, Number(value)));
+        return '<div style="display:flex;align-items:center;gap:7px;min-width:100px;">' +
+            '<div style="height:7px;flex:1;background:#e2e8f0;border-radius:8px;overflow:hidden;">' +
+            '<span style="display:block;height:100%;width:' + number + '%;background:#2563eb;border-radius:8px;"></span></div>' +
+            '<b style="font-size:11px;min-width:42px;">' + number.toFixed(1) + '%</b></div>';
+    };
     const postRows = (cmp.posts_comparison || []).map(row =>
         '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:7px 6px;font-weight:600;">Пост ' +
-        escapeHtml(row.post) + '</td><td style="padding:7px 6px;">' + fmt(row.before && row.before.utilization_pct, '%') +
-        '</td><td style="padding:7px 6px;">' + fmt(row.after && row.after.utilization_pct, '%') +
+        escapeHtml(row.post) + '</td><td style="padding:7px 6px;">' + utilizationBar(row.before && row.before.utilization_pct) +
+        '</td><td style="padding:7px 6px;">' + utilizationBar(row.after && row.after.utilization_pct) +
         '</td><td style="padding:7px 6px;">' + fmt(row.before && row.before.idle_days, ' дн') +
         '</td><td style="padding:7px 6px;">' + fmt(row.after && row.after.idle_days, ' дн') + '</td></tr>'
     ).join('');
