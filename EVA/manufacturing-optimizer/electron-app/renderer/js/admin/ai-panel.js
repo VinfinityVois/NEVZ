@@ -8,6 +8,29 @@
  */
 
 
+/**
+ * Все запросы AI API подписываются токеном текущей серверной сессии.
+ * Роль и действительность токена повторно проверяются backend-ом.
+ */
+async function authFetch(url, options = {}) {
+    let auth = null;
+    try {
+        auth = window.electronAPI?.storage?.get('auth') || null;
+    } catch (_) {}
+
+    if (!auth?.token) {
+        throw new Error('Нет активной сессии. Выйдите и войдите в систему заново.');
+    }
+
+    return fetch(url, {
+        ...options,
+        headers: {
+            ...(options.headers || {}),
+            Authorization: `Bearer ${auth.token}`
+        }
+    });
+}
+
 async function fetchWithRetry(url, options = {}, retries = 5, delayMs = 1000) {
     const timeout = options.timeout || 5000;
 
@@ -16,7 +39,7 @@ async function fetchWithRetry(url, options = {}, retries = 5, delayMs = 1000) {
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), timeout);
 
-            const response = await fetch(url, {
+            const response = await authFetch(url, {
                 ...options,
                 signal: controller.signal
             });
@@ -139,7 +162,7 @@ export class AIPanel {
 
             console.log('📤 Отправка запроса на /ai/build-plan:', planData);
 
-            const response = await fetch(`${this.API_BASE}/ai/build-plan`, {
+            const response = await authFetch(`${this.API_BASE}/ai/build-plan`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(planData)
@@ -177,7 +200,7 @@ export class AIPanel {
             
             
             try {
-                const bnResponse = await fetch(`${this.API_BASE}/ai/bottlenecks`, {
+                const bnResponse = await authFetch(`${this.API_BASE}/ai/bottlenecks`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -342,7 +365,7 @@ export class AIPanel {
             return { success: false, message: 'Нет плана для оценки риска' };
         }
         try {
-            const response = await fetch(`${this.API_BASE}/ai/predict/project-risk`, {
+            const response = await authFetch(`${this.API_BASE}/ai/predict/project-risk`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(plan)
@@ -439,7 +462,7 @@ export class AIPanel {
 
     async detectAnomalies() {
         try {
-            const response = await fetch(`${this.API_BASE}/ai/anomalies/detect`, {
+            const response = await authFetch(`${this.API_BASE}/ai/anomalies/detect`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' }
             });
@@ -493,7 +516,7 @@ export class AIPanel {
     }
 
     async fallbackOptimize(operations, brigades) {
-        const res = await fetch('http://127.0.0.1:8000/optimize', { method: 'POST' });
+        const res = await authFetch('http://127.0.0.1:8000/optimize', { method: 'POST' });
         return res.json();
     }
 
@@ -514,7 +537,7 @@ export class AIPanel {
 
     async checkDataQuality() {
         try {
-            const res = await fetch(`${this.API_BASE}/ai/data/quality`);
+            const res = await authFetch(`${this.API_BASE}/ai/data/quality`);
             const data = await res.json();
             this.lastDataQuality = data;
             this.renderDataQuality('aiDataQualityPanel', data);
@@ -581,9 +604,9 @@ export class AIPanel {
                 return { success: false, analysis: q };
             }
 
-            await fetch(`${this.API_BASE}/ai/sync-training-data`, { method: 'POST' });
+            await authFetch(`${this.API_BASE}/ai/sync-training-data`, { method: 'POST' });
 
-            const res = await fetch(`${this.API_BASE}/ai/train/delay-model-from-db`, { method: 'POST' });
+            const res = await authFetch(`${this.API_BASE}/ai/train/delay-model-from-db`, { method: 'POST' });
             const data = await res.json().catch(() => ({}));
             if (!res.ok || data.success === false) {
                 const msg = data.detail || data.message || data.error || `HTTP ${res.status}`;
@@ -601,7 +624,7 @@ export class AIPanel {
             }
 
             try {
-                const ex = await fetch(`${this.API_BASE}/ai/explain/feature-importance`);
+                const ex = await authFetch(`${this.API_BASE}/ai/explain/feature-importance`);
                 if (ex.ok) {
                     this.lastExplanation = await ex.json();
                     if (typeof this.renderFeatureImportance === 'function') {
@@ -649,7 +672,7 @@ export class AIPanel {
             const start = Date.now();
             while (Date.now() - start < maxWaitMs) {
                 try {
-                    const res = await fetch(`${this.API_BASE}/health`, {
+                    const res = await authFetch(`${this.API_BASE}/health`, {
                         signal: AbortSignal.timeout(2000)
                     });
                     if (res.ok) {
@@ -1205,7 +1228,7 @@ export class AIPanel {
         statusEl.textContent = 'Загрузка конфигурации…';
         resultEl.textContent = '';
         try {
-            const response = await fetch(`${this.API_BASE}/ai/posts`);
+            const response = await authFetch(`${this.API_BASE}/ai/posts`);
             const payload = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
             editor.value = JSON.stringify(payload.posts || [], null, 2);
@@ -1238,7 +1261,7 @@ export class AIPanel {
 
         statusEl.textContent = 'Проверка конфигурации…';
         try {
-            const response = await fetch(`${this.API_BASE}/ai/posts/validate`, {
+            const response = await authFetch(`${this.API_BASE}/ai/posts/validate`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ posts })
@@ -1294,7 +1317,7 @@ export class AIPanel {
 
         statusEl.textContent = 'Проверка календаря…';
         try {
-            const response = await fetch(`${this.API_BASE}/ai/calendar/preview`, {
+            const response = await authFetch(`${this.API_BASE}/ai/calendar/preview`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -1323,7 +1346,7 @@ export class AIPanel {
 
     async loadFeatureImportance() {
         try {
-            const res = await fetch(`${this.API_BASE}/ai/explain/feature-importance`, {
+            const res = await authFetch(`${this.API_BASE}/ai/explain/feature-importance`, {
                 signal: AbortSignal.timeout(8000)
             });
             if (!res.ok) {
