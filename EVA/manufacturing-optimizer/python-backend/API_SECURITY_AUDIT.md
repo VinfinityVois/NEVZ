@@ -148,6 +148,7 @@ The worker transfer and brigadier assignment routes now validate referenced reco
 - Both routes close the connection on every path and return generic server errors for unexpected failures.
 - Worker update logging records only the worker ID and field names, never request values; this prevents plaintext passwords from entering logs.
 - Unexpected worker-creation errors no longer expose raw database exception text to API clients.
+- Brigade deletion now checks workers, operations, brigade tasks, schedules, and group membership inside the same write transaction. If any linked records exist, it returns HTTP 409 with dependency counts instead of triggering foreign-key actions that could detach workers/operations or cascade-delete tasks and schedules.
 
 Regression coverage:
 - `tests/test_worker_assignment_safety.py` — transaction boundaries, existence checks, assignment ordering, password-safe logging, and generic error responses.
