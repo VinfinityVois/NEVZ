@@ -715,10 +715,18 @@ export class ProductionCalendarManager {
         : this.averageHoursPerDay(this.config.plant_calendar);
       if (!(plantHours > 0)) return {};
       const brigadeHours = {};
+      const inheritBrigadeCalendar = this.config.inherit_plant_calendar_for_brigades !== false;
       for (const brigade of brigades || []) {
         const id = String(brigade.id);
+        const hasOwnProfile = Object.prototype.hasOwnProperty.call(
+          this.config.brigade_calendars || {}, id
+        );
         const profile = this.config.brigade_calendars?.[id];
-        brigadeHours[id] = this.averageHoursPerDay(profile) || plantHours;
+        if (hasOwnProfile) {
+          brigadeHours[id] = this.averageHoursPerDay(profile) ?? 0;
+        } else {
+          brigadeHours[id] = inheritBrigadeCalendar ? plantHours : 0;
+        }
       }
       return { hoursPerDay: plantHours, brigadeHours };
     } catch (error) {
