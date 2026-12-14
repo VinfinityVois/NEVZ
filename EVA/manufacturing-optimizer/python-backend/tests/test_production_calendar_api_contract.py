@@ -134,6 +134,10 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("Number(options.hoursPerDay)", self.ai_panel)
         self.assertIn("brigadeHours[brigadeId]", self.ai_panel)
 
+    def test_calendar_mode_disables_day_based_leveling_before_interval_scheduling(self):
+        self.assertIn("calendarAwareScheduling: true", self.manager)
+        self.assertIn("do_leveling: options.calendarAwareScheduling !== true", self.ai_panel)
+
     def test_explicitly_closed_brigade_calendar_is_not_replaced_by_plant_hours(self):
         self.assertIn("hasOwnProfile", self.manager)
         self.assertIn("this.averageHoursPerDay(profile) ?? 0", self.manager)
