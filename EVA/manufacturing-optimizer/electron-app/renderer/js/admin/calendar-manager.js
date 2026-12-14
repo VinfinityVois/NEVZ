@@ -655,6 +655,14 @@ export class ProductionCalendarManager {
       if (!Array.isArray(resourceIds)) {
         throw new Error(`Операция №${id}: список оборудования должен быть массивом ID.`);
       }
+      const priorityRaw = op.priority ?? plannedTask.priority ?? 3;
+      const priorityNames = { critical: 1, high: 2, medium: 3, normal: 3, low: 4 };
+      const priority = typeof priorityRaw === 'string' && priorityNames[priorityRaw.toLowerCase()]
+        ? priorityNames[priorityRaw.toLowerCase()]
+        : Number(priorityRaw);
+      if (!Number.isInteger(priority) || priority <= 0) {
+        throw new Error(`Операция №${id}: приоритет должен быть положительным целым числом или уровнем low/medium/high/critical.`);
+      }
 
       return {
         id,
@@ -667,7 +675,7 @@ export class ProductionCalendarManager {
         resource_ids: resourceIds.map(String),
         ...(op.actual_hours != null && Number.isFinite(Number(op.actual_hours))
           ? { actual_hours: Number(op.actual_hours) } : {}),
-        priority: Number(op.priority) || 1,
+        priority,
         interruption_policy: policy,
         ...(policy === 'phase_boundary' ? { phases_hours: rule.phases_hours } : {}),
         duration_source: durationSource[0]
