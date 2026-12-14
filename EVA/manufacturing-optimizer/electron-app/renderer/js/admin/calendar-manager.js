@@ -517,7 +517,7 @@ export class ProductionCalendarManager {
       row.appendChild(select);
       const phases = input('text', (rule.phases_hours || []).join(', '), 'phases');
       phases.dataset.phasesId = id;
-      phases.placeholder = 'Оставшиеся этапы, ч: 2, 3, 1.5';
+      phases.placeholder = 'Этапы, ч; для начатой операции — оставшиеся: 2, 3, 1.5';
       phases.hidden = select.value !== 'phase_boundary';
       select.addEventListener('change', () => { phases.hidden = select.value !== 'phase_boundary'; });
       row.appendChild(phases);
