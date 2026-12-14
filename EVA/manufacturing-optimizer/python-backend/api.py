@@ -3372,7 +3372,7 @@ async def notifications_send(body: NotifySendBody):
                 title, body, kind, related_op_id, related_brigade_id)
                VALUES ('admin',?,?,?,?,?,?,?,?,?,?)""",
             (
-                body.sender_id, body.sender_name, body.target_type, body.target_id,
+                0, "Администратор", body.target_type, body.target_id,
                 body.target_role, body.title, body.body, body.kind,
                 body.related_op_id,
                 body.related_brigade_id or (body.target_id if body.target_type == "brigade" else None),
@@ -3715,7 +3715,9 @@ async def chat_delete_thread(
 
 
 @app.post("/admin-requests")
-async def admin_requests_create(body: AdminRequestBody):
+async def admin_requests_create(body: AdminRequestBody, user: dict = Depends(get_current_user)):
+    if user.get("role") == "admin":
+        raise HTTPException(status_code=403, detail="Заявка доступна сотрудникам")
     ensure_messaging_tables()
     conn = get_db()
     try:
@@ -3724,7 +3726,14 @@ async def admin_requests_create(body: AdminRequestBody):
             """INSERT INTO admin_requests
                (worker_id, worker_name, brigade_id, template_key, subject, body)
                VALUES (?,?,?,?,?,?)""",
-            (body.worker_id, body.worker_name, body.brigade_id, body.template_key, body.subject, body.body),
+            (
+                int(user.get("id") or 0),
+                user.get("name") or user.get("login") or "Сотрудник",
+                user.get("brigade_id"),
+                body.template_key,
+                body.subject,
+                body.body,
+            ),
         )
         conn.commit()
         return {"success": True, "id": cur.lastrowid}
