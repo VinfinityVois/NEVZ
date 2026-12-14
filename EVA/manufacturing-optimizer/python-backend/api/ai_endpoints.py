@@ -399,10 +399,11 @@ def _calendar_profile_to_intervals(
                 for item in templates
             ))
     calendar = WeeklyShiftCalendar(shifts, exceptions, timezone_name=profile.timezone)
-    return [
-        WorkingInterval(start, end)
-        for start, end in calendar.intervals(start_date, end_date)
-    ]
+    intervals = calendar.intervals(start_date, end_date)
+    for exception_date in calendar.exceptions:
+        if exception_date < start_date or exception_date > end_date:
+            calendar.intervals(exception_date, exception_date)
+    return [WorkingInterval(start, end) for start, end in intervals]
 
 
 @router.get("/calendar/config")
