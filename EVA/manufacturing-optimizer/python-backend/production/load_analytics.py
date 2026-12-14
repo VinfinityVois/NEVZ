@@ -67,9 +67,10 @@ def calculate_load_analytics(
         booked = sorted(bookings.get(resource, []), key=lambda item: item.start)
         if booked:
             for segment in booked:
-                cursor = segment.start.replace(minute=0, second=0, microsecond=0)
-                epoch_hours = int(cursor.timestamp() // (bucket_hours * 3600))
-                cursor = datetime.fromtimestamp(epoch_hours * bucket_hours * 3600, tz=cursor.tzinfo)
+                midnight = segment.start.replace(hour=0, minute=0, second=0, microsecond=0)
+                elapsed = (segment.start - midnight).total_seconds()
+                bucket_index = int(elapsed // (bucket_hours * 3600))
+                cursor = midnight + bucket_delta * bucket_index
                 while cursor < segment.end:
                     all_buckets.add(cursor)
                     cursor += bucket_delta
