@@ -24,8 +24,9 @@ class WorkerAssignmentSafetyTests(unittest.TestCase):
         source, functions = handlers()
         segment = ast.get_source_segment(source, functions["transfer_worker"])
         self.assertIn('conn.execute("BEGIN IMMEDIATE")', segment)
-        self.assertIn('SELECT id FROM workers WHERE id = ?', segment)
+        self.assertIn('SELECT id, brigade_id, is_brigadier FROM workers WHERE id = ?', segment)
         self.assertIn('SELECT id FROM brigades WHERE id = ?', segment)
+        self.assertIn('ensure_brigade_has_capacity(', segment)
         self.assertIn('raise HTTPException(status_code=404', segment)
         self.assertIn('conn.rollback()', segment)
         self.assertIn('finally:', segment)
@@ -44,7 +45,6 @@ class WorkerAssignmentSafetyTests(unittest.TestCase):
         self.assertIn('worker["role"] == "admin"', segment)
         self.assertIn('conn.rollback()', segment)
         self.assertIn('conn.close()', segment)
-
 
     def test_brigade_delete_blocks_all_records_that_would_be_orphaned_or_cascaded(self):
         source, functions = handlers()
