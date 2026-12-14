@@ -32,7 +32,7 @@ class DestructiveSeedRouteTests(unittest.TestCase):
         decorator = route.decorator_list[0]
         self.assertIsInstance(decorator, ast.Call)
         self.assertEqual(ast.unparse(decorator.func), "app.post")
-        self.assertEqual(ast.unparse(decorator.args[0]), '"/seed-test-data"')
+        self.assertEqual(ast.literal_eval(decorator.args[0]), "/seed-test-data")
         self.assertIn("Depends(require_admin)", ast.unparse(decorator))
 
 
