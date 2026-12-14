@@ -11,7 +11,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-from production.model import analyze_post_conflicts, apply_post_constraints
+from production.model import (analyze_post_conflicts, analyze_brigade_conflicts, apply_resource_constraints)
 
 # Импорты из cpm (настоящий CPM)
 try:
@@ -108,11 +108,12 @@ class Scheduler:
 
        
         # 4. Учитываем занятость постов и сдвигаем операции без потери зависимостей.
-        final_tasks, post_leveling = apply_post_constraints(final_tasks, tasks_with_brigades)
+        final_tasks, post_leveling = apply_resource_constraints(final_tasks, tasks_with_brigades)
 
         # 5. Переводим скорректированные относительные дни в реальные даты.
         scheduled_tasks = self._to_real_dates(final_tasks, start)
         post_conflicts = analyze_post_conflicts(scheduled_tasks)
+        brigade_conflicts = analyze_brigade_conflicts(scheduled_tasks)
 
         # 5. Критический путь в реальных датах
         critical_path = []
@@ -133,7 +134,11 @@ class Scheduler:
             "tasks": scheduled_tasks,
             "post_conflicts": post_conflicts,
             "post_conflicts_count": len(post_conflicts),
+            "brigade_conflicts": brigade_conflicts,
+            "brigade_conflicts_count": len(brigade_conflicts),
+            "resource_conflicts_count": len(post_conflicts) + len(brigade_conflicts),
             "post_leveling": post_leveling,
+            "resource_leveling": post_leveling,
             "critical_path": critical_path,
             "critical_path_ids": [t["id"] for t in critical_path],
             "start_date": start.isoformat(),
@@ -315,9 +320,10 @@ class Scheduler:
             })
             current_day += duration
 
-        adjusted_tasks, post_leveling = apply_post_constraints(relative_tasks, tasks)
+        adjusted_tasks, post_leveling = apply_resource_constraints(relative_tasks, tasks)
         scheduled = self._to_real_dates(adjusted_tasks, start)
         post_conflicts = analyze_post_conflicts(scheduled)
+        brigade_conflicts = analyze_brigade_conflicts(scheduled)
         end_day = max((task.get("ef", 0) for task in adjusted_tasks), default=0.0)
         project_end = start + timedelta(days=end_day)
 
