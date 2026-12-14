@@ -5,7 +5,7 @@ AI Endpoints — API для работы с ИИ-движком планиров
 from typing import List, Dict, Optional, Any
 from dataclasses import asdict
 from datetime import datetime, timedelta
-from fastapi import APIRouter, HTTPException, Body
+from fastapi import APIRouter, HTTPException, Body, Depends
 from pydantic import BaseModel, Field, StrictBool, StrictInt
 import json
 import logging
@@ -15,6 +15,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+from auth_api import require_admin
 from production.model import SixPostProductionModel, ProductionModelError, ProductionPost
 from production.calendar import ProductionCalendar, ProductionCalendarError, WorkingInterval
 
@@ -65,7 +66,7 @@ except ImportError:
         AIEngine = None
         logger.error("AI Engine не найден. Проверьте установку пакета ai.")
 
-# router = APIRouter(prefix="/ai", tags=["AI"])
+# router = APIRouter(prefix="/ai", tags=["AI"], dependencies=[Depends(require_admin)])
 # 
 # Глобальный экземпляр движка (можно заменить на dependency injection)
 _engine: Optional[AIEngine] = None
