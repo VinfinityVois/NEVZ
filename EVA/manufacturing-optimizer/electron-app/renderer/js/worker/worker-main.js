@@ -567,21 +567,23 @@ function saveSettingsLocal() {
 async function changePassword() {
   const p1 = document.getElementById('newPassword')?.value || '';
   const p2 = document.getElementById('newPassword2')?.value || '';
-  if (p1.length < 6) {
-    showNotification('Ошибка', 'Пароль не короче 6 символов', 'error');
+  if (p1.length < 8) {
+    showNotification('Ошибка', 'Пароль не короче 8 символов', 'error');
     return;
   }
   if (p1 !== p2) {
     showNotification('Ошибка', 'Пароли не совпадают', 'error');
     return;
   }
+  const oldPassword = window.prompt('Введите текущий пароль');
+  if (!oldPassword) return;
   const auth = window.electronAPI?.storage?.get('auth');
   const workerId = auth?.user?.id || WorkerState.userId;
   try {
-    const res = await fetch(API + '/auth/change-password', {
+    const res = await fetch(API + '/auth/password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ worker_id: workerId, new_password: p1 })
+      body: JSON.stringify({ worker_id: workerId, old_password: oldPassword, new_password: p1 })
     });
     if (!res.ok) throw new Error('HTTP ' + res.status + ' — эндпоинт может быть ещё не подключён');
     showNotification('Готово', 'Пароль изменён', 'success');
