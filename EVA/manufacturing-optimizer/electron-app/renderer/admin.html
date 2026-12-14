@@ -78,6 +78,14 @@
                     <span>Диаграмма Ганта</span>
                 </a>
                 
+                <a href="#calendar" class="nav-item" data-tab="calendar">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
+                        <rect x="3" y="4" width="18" height="17" rx="2" stroke="currentColor" stroke-width="2"/>
+                        <path d="M8 2V6M16 2V6M3 9H21M7 13H10M14 13H17M7 17H10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <span>Календарь производства</span>
+                </a>
+
                 <a href="#operations" class="nav-item" data-tab="operations">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
                         <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/>
@@ -596,6 +604,118 @@
                     </div>
                 </div>
                 
+                <!-- ===== КАЛЕНДАРЬ ПРОИЗВОДСТВА ===== -->
+                <div class="tab-pane" id="calendar-tab">
+                    <div class="calendar-page-header">
+                        <div>
+                            <h2>Календарь производства</h2>
+                            <p>Настройка графиков предприятия, шести постов, бригад, оборудования и правил выполнения операций.</p>
+                        </div>
+                        <div class="calendar-page-actions">
+                            <button type="button" class="btn btn-secondary" id="calendarSaveBtn">Сохранить календарь</button>
+                            <button type="button" class="btn btn-primary" id="calendarPreviewBtn">Сохранить и построить план</button>
+                        </div>
+                    </div>
+                    <div id="calendarStatus" class="calendar-status is-info" role="status">Загрузка календаря…</div>
+                    <div class="calendar-settings-grid">
+                        <section class="card calendar-profile-panel">
+                            <div class="card-header"><h3 class="card-title">Профиль ресурса</h3></div>
+                            <div class="calendar-panel-body">
+                                <label class="calendar-field">
+                                    <span>Выбранный календарь</span>
+                                    <select id="calendarProfileSelect" class="input"></select>
+                                </label>
+                                <div class="calendar-add-profile">
+                                    <label class="calendar-field">
+                                        <span>Тип ресурса</span>
+                                        <select id="calendarNewProfileType" class="input">
+                                            <option value="post">Пост</option>
+                                            <option value="brigade">Бригада</option>
+                                            <option value="equipment">Оборудование</option>
+                                        </select>
+                                    </label>
+                                    <label class="calendar-field">
+                                        <span>ID ресурса</span>
+                                        <input id="calendarNewProfileId" class="input" type="text" placeholder="Например, 1 или BR-01">
+                                    </label>
+                                    <button type="button" class="btn btn-outline" id="calendarAddProfileBtn">Добавить профиль</button>
+                                </div>
+                                <label class="calendar-field">
+                                    <span>Часовой пояс предприятия</span>
+                                    <select id="calendarTimezone" class="input">
+                                        <option value="Europe/Moscow">Europe/Moscow (UTC+03:00)</option>
+                                        <option value="Europe/Kaliningrad">Europe/Kaliningrad</option>
+                                        <option value="Europe/Samara">Europe/Samara</option>
+                                        <option value="Asia/Yekaterinburg">Asia/Yekaterinburg</option>
+                                        <option value="Asia/Novosibirsk">Asia/Novosibirsk</option>
+                                    </select>
+                                </label>
+                                <label class="calendar-field">
+                                    <span>Горизонт планирования, дней</span>
+                                    <input id="calendarHorizonDays" class="input" type="number" min="1" max="730" value="90">
+                                </label>
+                            </div>
+                        </section>
+                        <section class="card calendar-week-panel">
+                            <div class="card-header">
+                                <h3 class="card-title">Недельный график смен</h3>
+                                <span class="calendar-hint">Пустой день считается нерабочим</span>
+                            </div>
+                            <div class="calendar-panel-body">
+                                <div id="calendarWeekEditor" class="calendar-week-editor"></div>
+                            </div>
+                        </section>
+                    </div>
+                    <div class="calendar-secondary-grid">
+                        <section class="card">
+                            <div class="card-header"><h3 class="card-title">Исключения и особые даты</h3></div>
+                            <div class="calendar-panel-body">
+                                <div class="calendar-inline-fields">
+                                    <label class="calendar-field"><span>Дата</span><input id="calendarExceptionDate" type="date" class="input"></label>
+                                    <label class="calendar-field"><span>Название смены</span><input id="calendarExceptionName" type="text" class="input" value="Особая смена"></label>
+                                    <label class="calendar-field"><span>Начало</span><input id="calendarExceptionStart" type="time" class="input" value="08:00"></label>
+                                    <label class="calendar-field"><span>Окончание</span><input id="calendarExceptionEnd" type="time" class="input" value="16:00"></label>
+                                </div>
+                                <div class="calendar-inline-fields">
+                                    <label class="calendar-field"><span>Перерыв с</span><input id="calendarExceptionBreakStart" type="time" class="input"></label>
+                                    <label class="calendar-field"><span>Перерыв до</span><input id="calendarExceptionBreakEnd" type="time" class="input"></label>
+                                    <label class="calendar-check"><input id="calendarExceptionClosed" type="checkbox"> Сделать выходным</label>
+                                    <button type="button" class="btn btn-outline" id="calendarAddExceptionBtn">Добавить дату</button>
+                                </div>
+                                <div id="calendarExceptionsList" class="calendar-list"></div>
+                            </div>
+                        </section>
+                        <section class="card">
+                            <div class="card-header"><h3 class="card-title">Техническое обслуживание и простои</h3></div>
+                            <div class="calendar-panel-body">
+                                <div class="calendar-inline-fields">
+                                    <label class="calendar-field"><span>Ресурс</span><select id="calendarMaintenanceResource" class="input"></select></label>
+                                    <label class="calendar-field"><span>Начало</span><input id="calendarMaintenanceStart" type="datetime-local" class="input"></label>
+                                    <label class="calendar-field"><span>Окончание</span><input id="calendarMaintenanceEnd" type="datetime-local" class="input"></label>
+                                    <button type="button" class="btn btn-outline" id="calendarAddMaintenanceBtn">Добавить окно</button>
+                                </div>
+                                <div id="calendarMaintenanceList" class="calendar-list"></div>
+                            </div>
+                        </section>
+                    </div>
+                    <section class="card calendar-policies-panel">
+                        <div class="card-header">
+                            <h3 class="card-title">Правила прерывания операций</h3>
+                            <span class="calendar-hint">Настраивается отдельно для каждой операции</span>
+                        </div>
+                        <div class="calendar-panel-body">
+                            <div id="calendarPolicies" class="calendar-policies"></div>
+                        </div>
+                    </section>
+                    <section class="card calendar-result-panel">
+                        <div class="card-header"><h3 class="card-title">Результат расчёта и загрузка ресурсов</h3></div>
+                        <div class="calendar-panel-body">
+                            <div id="calendarResultSummary" class="calendar-result-summary">После расчёта здесь появятся сроки и загрузка постов и бригад.</div>
+                            <div id="calendarLoadTable" class="calendar-load-table"></div>
+                        </div>
+                    </section>
+                </div>
+
                 <!-- ===== ВКЛАДКА ОПЕРАЦИИ ===== -->
                 <!-- ===== ВКЛАДКА ОПЕРАЦИИ ===== -->
                 <div class="tab-pane" id="operations-tab">
