@@ -46,6 +46,11 @@ from upload_security import (
     validate_upload_payload, UploadValidationError,
     MAX_UPLOAD_BYTES, MAX_IMPORT_ROWS, MAX_IMPORT_COLUMNS,
 )
+from operation_import_safety import (
+    OperationImportValidationError,
+    validate_import_batch,
+    persist_operations_atomically,
+)
 
 # from api.ai_endpoints import router as ai_router
 
@@ -2735,6 +2740,7 @@ async def run_scenario_from_db_endpoint(scenario: dict):
 async def import_excel(file: UploadFile = File(...)):
     """Import operations from a size- and format-validated CSV/Excel upload."""
     filename = file.filename or ""
+    conn = None
     try:
         # Read at most one byte over the configured limit; never buffer an
         # unbounded upload into application memory.
@@ -2776,11 +2782,17 @@ async def import_excel(file: UploadFile = File(...)):
         updated = 0
         errors = []
         
-        cursor.execute("SELECT op_number, id FROM operations")
-        existing_ops = {row[0]: row[1] for row in cursor.fetchall()}
-        
+        cursor.execute("SELECT op_number, prev_ops, next_ops FROM operations")
+        existing_operations = {
+            int(row["op_number"]): {
+                "prev_ops": row["prev_ops"] or "[]",
+                "next_ops": row["next_ops"] or "[]",
+            }
+            for row in cursor.fetchall()
+        }
+
         temp_operations = []
-        
+
         cursor.execute("SELECT id, name FROM brigades")
         brigade_map = {row['name'].lower(): row['id'] for row in cursor.fetchall()}
         
@@ -2906,9 +2918,15 @@ async def import_excel(file: UploadFile = File(...)):
                                     break
                             if not brigade_id:
                                 try:
-                                    brigade_id = int(float(val))
-                                except:
+                                    numeric_brigade = float(val)
+                                    if numeric_brigade.is_integer():
+                                        brigade_id = int(numeric_brigade)
+                                except (TypeError, ValueError):
                                     pass
+                            if brigade_id is None:
+                                errors.append(
+                                    f"Row {idx + 2}: Бригада '{str(val).strip()}' не найдена"
+                                )
                             break
                 
                 time_reserve = 0
@@ -2982,69 +3000,27 @@ async def import_excel(file: UploadFile = File(...)):
                 errors.append(f"Row {idx + 2}: {str(e)}")
                 print(f"[API] Error in row {idx + 2}: {e}")
         
-        for op_data in temp_operations:
-            try:
-                op_number = op_data['op_number']
-                
-                cursor.execute("SELECT id FROM operations WHERE op_number = ?", (op_number,))
-                existing = cursor.fetchone()
-                
-                if existing:
-                    cursor.execute("""
-                        UPDATE operations 
-                        SET post = ?, prev_ops = ?, next_ops = ?, name = ?, drawing = ?,
-                            labor_hours = ?, people_count = ?, duration = ?, brigade_id = ?,
-                            location = ?, time_reserve = ?, status = ?, priority = ?,
-                            updated_at = CURRENT_TIMESTAMP
-                        WHERE op_number = ?
-                    """, (
-                        op_data['post'],
-                        json.dumps(op_data['prev_ops']),
-                        json.dumps(op_data['next_ops']),
-                        op_data['name'],
-                        op_data['drawing'],
-                        op_data['labor_hours'],
-                        op_data['people_count'],
-                        op_data['duration'],
-                        op_data['brigade_id'],
-                        op_data['location'],
-                        op_data['time_reserve'],
-                        op_data['status'],
-                        op_data['priority'],
-                        op_number
-                    ))
-                    updated += 1
-                else:
-                    cursor.execute("""
-                        INSERT INTO operations 
-                        (post, op_number, prev_ops, next_ops, name, drawing, labor_hours, 
-                         people_count, duration, brigade_id, location, time_reserve, status, priority)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """, (
-                        op_data['post'],
-                        op_number,
-                        json.dumps(op_data['prev_ops']),
-                        json.dumps(op_data['next_ops']),
-                        op_data['name'],
-                        op_data['drawing'],
-                        op_data['labor_hours'],
-                        op_data['people_count'],
-                        op_data['duration'],
-                        op_data['brigade_id'],
-                        op_data['location'],
-                        op_data['time_reserve'],
-                        op_data['status'],
-                        op_data['priority']
-                    ))
-                    imported += 1
-                    
-            except Exception as e:
-                errors.append(f"Save error for op {op_number}: {str(e)}")
-                print(f"[API] Save error: {e}")
-        
-        conn.commit()
-        conn.close()
-        
+        # Parsing and structural validation finish before the first write.
+        if errors:
+            raise HTTPException(
+                status_code=422,
+                detail="Импорт отменён: " + "; ".join(errors[:30]),
+            )
+
+        try:
+            validate_import_batch(
+                temp_operations,
+                existing_operations,
+                brigade_map.values(),
+            )
+        except OperationImportValidationError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail="Импорт отменён: " + "; ".join(exc.errors),
+            ) from None
+
+        imported, updated = persist_operations_atomically(conn, temp_operations)
+
         print(f"[API] Import complete: +{imported} new, ~{updated} updated")
         
         return {
@@ -3063,6 +3039,9 @@ async def import_excel(file: UploadFile = File(...)):
             status_code=500,
             detail="Не удалось обработать файл импорта. Проверьте формат и содержимое."
         ) from None
+    finally:
+        if conn is not None:
+            conn.close()
 
 # ================================================================
 # ЭКСПОРТ
