@@ -3942,3 +3942,5 @@ body.sidebar-collapsed .main-content {
 .calendar-bucket-table th,.calendar-bucket-table td { padding:8px 10px; text-align:left; border-bottom:1px solid var(--border-color,#e2e8f0); font-size:10px; white-space:nowrap; }
 .calendar-bucket-table th { position:sticky; top:0; z-index:1; background:var(--surface-secondary,#f8fafc); color:var(--text-secondary,#64748b); }
 .calendar-bucket-table tr.is-overloaded td { background:rgba(239,68,68,.08); color:#b91c1c; font-weight:600; }
+
+.calendar-policy-duration { color:var(--text-secondary,#94a3b8); font-size:10px; }
