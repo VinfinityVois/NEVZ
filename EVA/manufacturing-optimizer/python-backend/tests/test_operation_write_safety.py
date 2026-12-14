@@ -96,5 +96,63 @@ class OperationWriteValidationTests(unittest.TestCase):
         )
 
 
+
+
+class OperationWriteApiIntegrationTests(unittest.TestCase):
+    def test_create_and_update_use_validation_inside_immediate_transactions(self):
+        import ast
+        from pathlib import Path
+
+        backend = Path(__file__).resolve().parents[1]
+        source = (backend / "api.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        handlers = {
+            node.name: node
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        for name in ("create_operation", "update_operation"):
+            with self.subTest(handler=name):
+                self.assertIn(name, handlers)
+                segment = ast.get_source_segment(source, handlers[name])
+                self.assertIn('conn.execute("BEGIN IMMEDIATE")', segment)
+                self.assertIn("validate_operation_write", segment)
+                self.assertIn("conn.rollback()", segment)
+                self.assertIn("conn.close()", segment)
+                self.assertIn("finally", segment)
+
+    def test_update_keeps_worker_and_brigadier_field_restrictions(self):
+        import ast
+        from pathlib import Path
+
+        backend = Path(__file__).resolve().parents[1]
+        source = (backend / "api.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        handler = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == "update_operation"
+        )
+        segment = ast.get_source_segment(source, handler)
+        self.assertIn('if role == "worker":', segment)
+        self.assertIn('if role == "brigadier":', segment)
+        self.assertIn('{"status"}', segment)
+        self.assertIn('{"post", "name", "duration", "status", "brigade_id"}', segment)
+
+    def test_create_persists_dates_sent_by_the_existing_admin_form(self):
+        import ast
+        from pathlib import Path
+
+        backend = Path(__file__).resolve().parents[1]
+        source = (backend / "api.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        handler = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == "create_operation"
+        )
+        segment = ast.get_source_segment(source, handler)
+        self.assertIn("start_date, end_date", segment)
+        self.assertIn("op.start_date, op.end_date", segment)
+
+
 if __name__ == "__main__":
     unittest.main()
