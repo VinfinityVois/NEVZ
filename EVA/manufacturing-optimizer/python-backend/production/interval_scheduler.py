@@ -88,9 +88,12 @@ def _topological_order(tasks: Sequence[Mapping[str, Any]]) -> list[Mapping[str, 
         if degree == 0:
             try:
                 priority = int(by_id[task_id].get("priority", 1) or 1)
+                if priority <= 0:
+                    raise ValueError("priority must be positive")
             except (TypeError, ValueError) as exc:
-                raise IntervalSchedulingError(f"Операция {task_id}: приоритет должен быть целым числом") from exc
-            heappush(ready, (-priority, order_index[task_id], task_id))
+                raise IntervalSchedulingError(f"Операция {task_id}: приоритет должен быть положительным целым числом") from exc
+            # Convention: 1 = critical/highest priority; larger values are lower priority.
+            heappush(ready, (priority, order_index[task_id], task_id))
     result: list[Mapping[str, Any]] = []
     while ready:
         _, _, task_id = heappop(ready)
@@ -100,9 +103,11 @@ def _topological_order(tasks: Sequence[Mapping[str, Any]]) -> list[Mapping[str, 
             if indegree[follower] == 0:
                 try:
                     priority = int(by_id[follower].get("priority", 1) or 1)
+                    if priority <= 0:
+                        raise ValueError("priority must be positive")
                 except (TypeError, ValueError) as exc:
-                    raise IntervalSchedulingError(f"Операция {follower}: приоритет должен быть целым числом") from exc
-                heappush(ready, (-priority, order_index[follower], follower))
+                    raise IntervalSchedulingError(f"Операция {follower}: приоритет должен быть положительным целым числом") from exc
+                heappush(ready, (priority, order_index[follower], follower))
     if len(result) != len(tasks):
         cyclic = sorted(task_id for task_id, degree in indegree.items() if degree > 0)
         raise IntervalSchedulingError(f"В графе операций обнаружен цикл: {cyclic}")
