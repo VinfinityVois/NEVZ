@@ -57,6 +57,37 @@ class WorkerAssignmentSafetyTests(unittest.TestCase):
         self.assertIn('conn.rollback()', segment)
         self.assertIn('conn.close()', segment)
 
+    def test_worker_creation_validates_brigade_and_brigadier_uniqueness_atomically(self):
+        source, functions = handlers()
+        segment = ast.get_source_segment(source, functions["create_worker"])
+        self.assertIn('conn.execute("BEGIN IMMEDIATE")', segment)
+        self.assertIn('SELECT id FROM brigades WHERE id = ?', segment)
+        self.assertIn('if worker.is_brigadier and worker.brigade_id is None', segment)
+        self.assertIn('UPDATE workers SET is_brigadier = 0', segment)
+        self.assertIn('hash_password(worker.password)', segment)
+        self.assertIn('conn.rollback()', segment)
+        self.assertIn('conn.close()', segment)
+
+    def test_worker_update_validates_brigade_skills_and_brigadier_uniqueness(self):
+        source, functions = handlers()
+        segment = ast.get_source_segment(source, functions["update_worker"])
+        self.assertIn('conn.execute("BEGIN IMMEDIATE")', segment)
+        self.assertIn('SELECT id FROM brigades WHERE id = ?', segment)
+        self.assertIn('isinstance(value, list)', segment)
+        self.assertIn('isinstance(target_is_brigadier, bool)', segment)
+        self.assertIn('UPDATE workers SET is_brigadier = 0', segment)
+        self.assertIn('conn.rollback()', segment)
+        self.assertIn('conn.close()', segment)
+
+    def test_worker_delete_checks_existence_and_uses_transaction(self):
+        source, functions = handlers()
+        segment = ast.get_source_segment(source, functions["delete_worker"])
+        self.assertIn('conn.execute("BEGIN IMMEDIATE")', segment)
+        self.assertIn('SELECT id FROM workers WHERE id = ?', segment)
+        self.assertIn('conn.rollback()', segment)
+        self.assertIn('conn.close()', segment)
+        self.assertIn('status_code=404', segment)
+
     def test_worker_update_does_not_log_request_values(self):
         source, functions = handlers()
         segment = ast.get_source_segment(source, functions["update_worker"])
