@@ -25,15 +25,22 @@ function button(text, className, action) {
 function emptyProfile(timezone = 'Europe/Moscow') {
   return { timezone, shifts_by_weekday: {}, exceptions: {} };
 }
-function localDateTime(value) {
-  const d = value || new Date();
-  const pad = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function datePartsInZone(value, timezone) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone || 'Europe/Moscow',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).formatToParts(value || new Date());
+  return Object.fromEntries(parts.filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
 }
-function addDaysIso(days) {
-  const d = new Date();
-  d.setDate(d.getDate() + Number(days || 90));
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+function localDateTime(value, timezone = 'Europe/Moscow') {
+  const parts = datePartsInZone(value || new Date(), timezone);
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+function addDaysIso(days, timezone = 'Europe/Moscow') {
+  const parts = datePartsInZone(new Date(), timezone);
+  const date = new Date(Date.UTC(Number(parts.year), Number(parts.month)-1, Number(parts.day) + Number(days || 90)));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth()+1).padStart(2,'0')}-${String(date.getUTCDate()).padStart(2,'0')}`;
 }
 function clockMinutes(value) {
   const match = /^(\d{2}):(\d{2})$/.exec(value || '');
@@ -568,11 +575,12 @@ export class ProductionCalendarManager {
     this.config = loaded.config;
     const tasks = this.buildTasks(operations, plan);
     if (!tasks.length) return null;
-    const startAt = localDateTime(new Date());
+    const plantTimezone = this.config.plant_calendar.timezone || 'Europe/Moscow';
+    const startAt = localDateTime(new Date(), plantTimezone);
     const payload = {
       ...this.config,
       start_at: startAt,
-      end_date: addDaysIso(this.config.planning_horizon_days || 90),
+      end_date: addDaysIso(this.config.planning_horizon_days || 90, plantTimezone),
       tasks,
       include_load_analytics: true
     };
