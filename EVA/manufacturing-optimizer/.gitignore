@@ -1,4 +1,6 @@
-# Python
+# =========================
+# Python / virtual environments
+# =========================
 __pycache__/
 *.py[cod]
 *$py.class
@@ -6,38 +8,112 @@ __pycache__/
 .Python
 env/
 venv/
-.env
-*.pkl
-*.h5
-*.ckpt
+ENV/
+.venv/
+**/.venv/
+**/venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
 
-# Node
+# Python environment and local secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Python build / packaging
+build/
+dist/
+.eggs/
+*.egg-info/
+wheels/
+pip-wheel-metadata/
+
+# ML models and generated artifacts
+*.pkl
+*.pickle
+*.h5
+*.hdf5
+*.ckpt
+*.onnx
+*.joblib
+*.pt
+*.pth
+
+# =========================
+# Node / Electron
+# =========================
 node_modules/
+**/node_modules/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-package-lock.json
+pnpm-debug.log*
+.npm/
+.eslintcache/
+.parcel-cache/
+.vite/
+.electron/
 
-# IDE
+# Keep package-lock.json / yarn.lock / pnpm-lock.yaml tracked.
+
+# Electron build output
+release/
+out/
+**/win-unpacked/
+**/linux-unpacked/
+**/mac/
+
+# =========================
+# Local databases and backups
+# =========================
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+**/backups/
+**/backup/
+**/backup_*/
+**/*_backup_*.db
+**/*-backup-*.db
+
+# Keep directory structure where needed with .gitkeep files.
+!**/.gitkeep
+
+# Generated/imported data
+data/excel_imports/processing/
+data/temp/
+**/temp/
+*.log
+
+# =========================
+# IDE / editor
+# =========================
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
 
-# Данные
-data/database/*.db
-data/database/*.db-*
-data/excel_imports/processing/
-data/temp/
-*.log
-
-# Сборка
-dist/
-build/
-out/
-release/
-
+# =========================
 # OS
+# =========================
 .DS_Store
 Thumbs.db
+desktop.ini
+
+# =========================
+# Temporary files
+# =========================
+*.tmp
+*.bak
+*.orig
+*.rej
