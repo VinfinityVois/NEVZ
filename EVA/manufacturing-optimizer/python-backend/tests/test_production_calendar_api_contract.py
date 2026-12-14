@@ -84,6 +84,16 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn(".calendar-timeline-track", (ROOT.parent / "electron-app" / "renderer" / "css" / "admin.css").read_text(encoding="utf-8"))
         self.assertIn("Показаны первые 7 суток", self.manager)
 
+    def test_calendar_editor_supports_multiple_exception_shifts_and_night_breaks(self):
+        self.assertIn("const existing = profile.exceptions[date]", self.manager)
+        self.assertIn("shifts.push({", self.manager)
+        self.assertIn("const pauseOffset = Math.min(240, Math.max(0, shiftDuration - 30))", self.manager)
+        self.assertIn("clockFromOffset(startClock, pauseOffset)", self.manager)
+
+    def test_phase_duration_input_rejects_invalid_tokens_instead_of_silently_dropping_them(self):
+        self.assertIn("tokens.some(value => !value)", self.manager)
+        self.assertIn("values.some(value => !Number.isFinite(value) || value <= 0)", self.manager)
+
     def test_ai_optimization_uses_configured_shift_capacity_and_updates_gantt(self):
         self.assertIn("getOptimizationOptions", self.main)
         self.assertIn("schedulePlan", self.main)
