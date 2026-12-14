@@ -5,6 +5,17 @@
 
 const API = 'http://127.0.0.1:8000';
 
+function workerSessionHeaders(extra = {}) {
+  let auth = null;
+  try {
+    auth = window.electronAPI?.storage?.get?.('auth') || null;
+  } catch (_) {}
+  return {
+    ...extra,
+    ...(auth?.token ? { Authorization: 'Bearer ' + auth.token } : {})
+  };
+}
+
 const WorkerState = {
   userId: null,
   brigadeId: null,
@@ -1151,7 +1162,7 @@ async function loadChatThreads() {
     params.set('brigade_id', String(WorkerState.brigadeId));
   }
   try {
-    const r = await fetch(API + '/chat/threads?' + params.toString());
+    const r = await fetch(API + '/chat/threads?' + params.toString(), { headers: workerSessionHeaders() });
     if (!r.ok) return;
     const d = await r.json();
     ChatState.threads = d.items || [];
@@ -1194,7 +1205,7 @@ async function sendChatMessage() {
 
       const r = await fetch(API + '/chat/start', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: workerSessionHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           peer_type: peer_id === 0 ? 'worker' : 'worker',
           peer_id: peer_id === 0 ? Number(uid) : peer_id, // диалог «с админом» привязан к себе; админ видит все
@@ -1220,7 +1231,7 @@ async function sendChatMessage() {
     }
     const r = await fetch(API + '/chat/reply', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: workerSessionHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         thread_id: ChatState.activeId,
         body,
@@ -1306,8 +1317,8 @@ async function openChatThread(tid) {
   };
   setT('chatPeerName', t?.subject || t?.peer_name || 'Диалог #' + tid);
   setT('chatPeerMeta', t?.peer_type || '');
-  await fetch(API + '/chat/threads/' + tid + '/read?role=worker', { method: 'POST' });
-  const r = await fetch(API + '/chat/threads/' + tid + '/messages');
+  await fetch(API + '/chat/threads/' + tid + '/read', { method: 'POST', headers: workerSessionHeaders() });
+  const r = await fetch(API + '/chat/threads/' + tid + '/messages', { headers: workerSessionHeaders() });
   const d = r.ok ? await r.json() : { items: [] };
   const box = document.getElementById('chatMessages');
   if (!box) return;
@@ -1513,7 +1524,7 @@ async function deleteChatThread(threadId) {
       threadId +
       '?role=' +
       encodeURIComponent(role),
-    { method: 'DELETE' }
+    { method: 'DELETE', headers: workerSessionHeaders() }
   );
   if (!r.ok) {
     alert('Не удалось удалить: HTTP ' + r.status);
