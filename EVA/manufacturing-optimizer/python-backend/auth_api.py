@@ -48,6 +48,18 @@ def revoke_session(token: str) -> None:
     _AUTH_SESSIONS.pop(token, None)
 
 
+def _require_self_or_admin(user: dict, worker_id: int) -> None:
+    """Allow a user to access their own worker record; admins may access any."""
+    if user.get("role") == "admin":
+        return
+    try:
+        owns_record = int(user.get("id")) == int(worker_id)
+    except (TypeError, ValueError):
+        owns_record = False
+    if not owns_record:
+        raise HTTPException(status_code=403, detail="Нет доступа к профилю другого сотрудника")
+
+
 def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer),
 ) -> dict:
@@ -195,6 +207,7 @@ def qr_create():
         "created": time.time(),
         "expires": time.time() + 180,
         "used": False,
+        "confirmed": False,
         "user": None,
         "token_auth": None,
     }
@@ -210,26 +223,30 @@ def qr_create():
 @router.post("/qr/confirm")
 def qr_confirm(body: QrConfirmRequest):
     sess = _QR_SESSIONS.get(body.token)
-    if not sess or sess["used"] or time.time() > sess["expires"]:
-        raise HTTPException(status_code=400, detail="QR истёк или недействителен")
+    if not sess or sess.get("used") or sess.get("confirmed") or time.time() > sess["expires"]:
+        raise HTTPException(status_code=400, detail="QR истёк, уже подтверждён или недействителен")
     result = login(LoginRequest(login=body.login, password=body.password))
     sess["user"] = result["user"]
     sess["token_auth"] = result["token"]
+    sess["confirmed"] = True
     return {"success": True, "message": "Подтверждено — вернитесь к экрану входа"}
 
 
 @router.get("/qr/poll/{token}")
 def qr_poll(token: str):
     sess = _QR_SESSIONS.get(token)
-    if not sess or time.time() > sess["expires"]:
+    if not sess or sess.get("used") or time.time() > sess["expires"]:
         return {"status": "expired"}
     if sess.get("user"):
-        sess["used"] = True
-        return {
+        # Return the bearer token exactly once, then destroy the QR session.
+        result = {
             "status": "ok",
             "user": sess["user"],
             "token": sess.get("token_auth"),
         }
+        sess["used"] = True
+        _QR_SESSIONS.pop(token, None)
+        return result
     return {"status": "pending"}
 
 
@@ -237,7 +254,9 @@ def qr_poll(token: str):
 def worker_dashboard(
     worker_id: int,
     horizon: str = Query("week", pattern="^(day|week|month|quarter|three_months|half_year|year)$"),
+    user: dict = Depends(get_current_user),
 ):
+    _require_self_or_admin(user, worker_id)
     days = HORIZON_DAYS.get(horizon, 7)
     conn = get_conn()
     try:
@@ -306,7 +325,12 @@ def worker_dashboard(
 
 
 @router.put("/profile/{worker_id}")
-def update_profile(worker_id: int, body: ProfileUpdate):
+def update_profile(
+    worker_id: int,
+    body: ProfileUpdate,
+    user: dict = Depends(get_current_user),
+):
+    _require_self_or_admin(user, worker_id)
     data = body.dict(exclude_unset=True)
     fields, params = [], []
     for k in ("email", "phone", "name"):
@@ -329,7 +353,11 @@ def update_profile(worker_id: int, body: ProfileUpdate):
 
 
 @router.post("/password")
-def change_password(body: PasswordChange):
+def change_password(
+    body: PasswordChange,
+    user: dict = Depends(get_current_user),
+):
+    _require_self_or_admin(user, body.worker_id)
     conn = get_conn()
     try:
         cur = conn.cursor()
