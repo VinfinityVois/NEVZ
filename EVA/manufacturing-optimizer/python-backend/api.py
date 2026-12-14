@@ -826,7 +826,7 @@ async def auth_worker_dashboard(
 # ОПЕРАЦИИ - СПЕЦИФИЧНЫЕ ЭНДПОИНТЫ (ДО /operations/{op_id})
 # ================================================================
 
-@app.get("/operations/by-post" , dependencies=[Depends(get_current_user)])
+@app.get("/operations/by-post" , dependencies=[Depends(require_admin)])
 async def get_operations_by_post():
     """Получить операции, сгруппированные по постам"""
     conn = get_db()
@@ -861,7 +861,7 @@ async def get_operations_by_post():
     conn.close()
     return posts
 
-@app.get("/operations/status-summary" , dependencies=[Depends(get_current_user)])
+@app.get("/operations/status-summary" , dependencies=[Depends(require_admin)])
 async def get_operations_status_summary():
     """Получить сводку по статусам операций"""
     conn = get_db()
@@ -889,7 +889,7 @@ async def get_operations_status_summary():
     conn.close()
     return result
 
-@app.get("/operations/network" , dependencies=[Depends(get_current_user)])
+@app.get("/operations/network" , dependencies=[Depends(require_admin)])
 async def get_operations_network():
     """Получить сетевой граф операций для визуализации"""
     conn = get_db()
@@ -922,7 +922,7 @@ async def get_operations_network():
     
     return {"nodes": nodes, "edges": edges}
 
-@app.get("/operations/network-d3" , dependencies=[Depends(get_current_user)])
+@app.get("/operations/network-d3" , dependencies=[Depends(require_admin)])
 async def get_network_d3():
     """Получить сетевой граф в формате D3.js для визуализации"""
     conn = get_db()
@@ -1011,7 +1011,7 @@ async def get_operations_statistics():
         "completion_rate": round((completed / total * 100), 1) if total > 0 else 0
     }
 
-@app.get("/operations/critical-path" , dependencies=[Depends(get_current_user)])
+@app.get("/operations/critical-path" , dependencies=[Depends(require_admin)])
 async def get_critical_path_analysis():
     """Получить анализ критического пути"""
     conn = get_db()
@@ -1044,7 +1044,7 @@ async def get_critical_path_analysis():
         "optimization_potential": round(cpm_data.get('project_duration', 0) * 0.15, 2)
     }
 
-@app.get("/operations/critical-path-detailed" , dependencies=[Depends(get_current_user)])
+@app.get("/operations/critical-path-detailed" , dependencies=[Depends(require_admin)])
 async def get_critical_path_detailed():
     """Получить детальный анализ критического пути со всеми операциями"""
     conn = get_db()
@@ -1080,7 +1080,7 @@ async def get_critical_path_detailed():
         "total_operations": cpm_data.get('total_operations', 0)
     }
 
-@app.get("/operations/posts" , dependencies=[Depends(get_current_user)])
+@app.get("/operations/posts" , dependencies=[Depends(require_admin)])
 async def get_posts_list():
     """Получить список всех постов"""
     conn = get_db()
@@ -1115,7 +1115,7 @@ async def get_operations_by_brigade(brigade_id: int, user: dict = Depends(get_cu
     conn.close()
     return [row_to_dict(row) for row in rows]
 
-@app.get("/operations/debug-relations" , dependencies=[Depends(get_current_user)])
+@app.get("/operations/debug-relations" , dependencies=[Depends(require_admin)])
 async def debug_relations():
     """Диагностика связей между операциями"""
     conn = get_db()
@@ -2211,7 +2211,7 @@ async def complete_schedule_task(task_id: int, user: dict = Depends(get_current_
 # CPM
 # ================================================================
 
-@app.post("/calculate-cpm" , dependencies=[Depends(get_current_user)])
+@app.post("/calculate-cpm" , dependencies=[Depends(require_admin)])
 async def calculate_cpm_endpoint():
     conn = get_db()
     cursor = conn.cursor()
@@ -3106,7 +3106,7 @@ async def import_csv_direct(file: UploadFile = File(...)):
 # ОПТИМИЗАЦИЯ ОПЕРАЦИИ
 # ================================================================
 
-@app.post("/operations/{op_number}/optimize" , dependencies=[Depends(get_current_user)])
+@app.post("/operations/{op_number}/optimize" , dependencies=[Depends(require_admin)])
 async def optimize_operation(op_number: int):
     """Получить рекомендации по оптимизации конкретной операции"""
     conn = get_db()
