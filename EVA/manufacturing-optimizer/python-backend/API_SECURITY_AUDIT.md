@@ -173,3 +173,24 @@ Administrator brigade creation and updates now validate payloads through `brigad
 - Both create and update use `BEGIN IMMEDIATE`, rollback on failure, and close the connection on every path. Update returns 404 for a missing brigade. Duplicate names return 409.
 
 The validation helper is independent from SQLite and has focused unit coverage in `tests/test_brigade_write_safety.py`. API integration checks verify transaction boundaries and route wiring. These tests do not alter the database schema or migrate existing data.
+
+
+## 11. Brigade-group and membership integrity
+
+Brigade-group administration now validates and persists changes transactionally:
+
+- Group names are required, trimmed, and limited to 120 characters.
+- Descriptions must be strings of at most 2,000 characters; a null description is normalized to an empty string.
+- Unknown fields and empty updates are rejected. Partial updates preserve fields not supplied by the administrator UI.
+- Group names are checked case-insensitively for duplicates while holding `BEGIN IMMEDIATE`; duplicate create/update attempts return HTTP 409.
+- Updates and deletes verify that the target group exists and return HTTP 404 when it does not.
+- Deleting a group explicitly removes only its `brigade_group_members` relations and then the group row. Brigade records and their operational data are not deleted.
+- Adding a brigade to a group verifies that both records exist and rejects an existing membership with HTTP 409 rather than silently reporting success.
+- Removing a brigade verifies both records and the membership; a missing membership returns HTTP 404. The brigade itself is never deleted.
+- Membership writes use transactions, rollback on failure, and close their database connection on every path.
+- The group-brigades read endpoint now returns HTTP 404 for a missing group and always closes its connection.
+
+The admin renderer's existing request URLs and payload shape (`{name, description}`) remain unchanged. No schema migration or database initialization was performed.
+
+Regression coverage:
+- `tests/test_brigade_group_write_safety.py` — payload validation, transaction boundaries, duplicate handling, missing references, and protection of brigade records.
