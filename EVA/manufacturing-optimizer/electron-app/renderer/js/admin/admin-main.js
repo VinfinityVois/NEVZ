@@ -8247,6 +8247,7 @@ function renderGantt() {
     container.innerHTML = '';
     const calendarAwarePlan = Boolean(window.aiPanel?.lastPlan?.calendar_aware);
     const editControl = document.getElementById('ganttEditMode');
+    if (calendarAwarePlan) ganttEditMode = false;
     if (editControl) {
       editControl.disabled = calendarAwarePlan;
       if (calendarAwarePlan) editControl.checked = false;
@@ -8427,7 +8428,7 @@ function renderGantt() {
         persistGanttDates(task._op_number, s, e); // внутри уже renderGantt()
       },
       on_progress_change: function (task, progress) {
-        if (!ganttEditMode) return;
+        if (!ganttEditMode || window.aiPanel?.lastPlan?.calendar_aware) return;
         // прогресс в Frappe часто % — при желании маппить в status
         task.progress = progress;
       }
@@ -8453,6 +8454,10 @@ function renderGantt() {
       if (!wrap) return;
       const num = Number(wrap.getAttribute('data-op'));
       if (!num) return;
+      if (window.aiPanel?.lastPlan?.calendar_aware) {
+        showNotification('Календарный план', 'Редактируйте график во вкладке «Календарь производства».', 'info');
+        return;
+      }
       if (!ganttEditMode) {
         showNotification('Заблокировано', 'Включите «Редактирование»', 'warning');
         return;
