@@ -8,16 +8,57 @@ NEVZ Auth + Worker dashboard + QR session.
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import sqlite3
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+# Токены хранятся на сервере; случайный токен без записи в реестр недействителен.
+_AUTH_SESSIONS: Dict[str, Dict[str, Any]] = {}
+_SESSION_TTL_SECONDS = 8 * 60 * 60
+_bearer = HTTPBearer(auto_error=False)
+
+
+def create_session(user: dict) -> str:
+    token = secrets.token_urlsafe(32)
+    _AUTH_SESSIONS[token] = {
+        "user": dict(user),
+        "created": time.time(),
+        "expires": time.time() + _SESSION_TTL_SECONDS,
+    }
+    return token
+
+
+def revoke_session(token: str) -> None:
+    _AUTH_SESSIONS.pop(token, None)
+
+
+def get_current_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer),
+) -> dict:
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(status_code=401, detail="Требуется авторизация")
+    session = _AUTH_SESSIONS.get(credentials.credentials)
+    if not session or time.time() >= session["expires"]:
+        if session:
+            revoke_session(credentials.credentials)
+        raise HTTPException(status_code=401, detail="Сессия недействительна или истекла")
+    return dict(session["user"])
+
+
+def require_admin(user: dict = Depends(get_current_user)) -> dict:
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Недостаточно прав")
+    return user
+
 
 _QR_SESSIONS: Dict[str, Dict[str, Any]] = {}
 
@@ -95,19 +136,24 @@ def login(body: LoginRequest):
     login_s = (body.login or "").strip()
     password = body.password or ""
 
-    if login_s == "admin" and password == "admin123":
-        return {
-            "success": True,
-            "user": {
-                "id": 0,
-                "name": "Администратор",
-                "role": "admin",
-                "brigade_id": None,
-                "login": "admin",
-                "is_brigadier": 0,
-            },
-            "token": secrets.token_hex(16),
+    if login_s.lower() == "admin":
+        configured_password = os.environ.get("NEVZ_ADMIN_PASSWORD", "")
+        if not configured_password:
+            raise HTTPException(
+                status_code=503,
+                detail="Вход администратора не настроен: задайте NEVZ_ADMIN_PASSWORD",
+            )
+        if not secrets.compare_digest(password, configured_password):
+            raise HTTPException(status_code=401, detail="Неверный логин или пароль")
+        user = {
+            "id": 0,
+            "name": "Администратор",
+            "role": "admin",
+            "brigade_id": None,
+            "login": "admin",
+            "is_brigadier": 0,
         }
+        return {"success": True, "user": user, "token": create_session(user)}
 
     conn = get_conn()
     try:
@@ -126,7 +172,13 @@ def login(body: LoginRequest):
         raise HTTPException(status_code=401, detail="Неверный логин или пароль")
 
     user = row_user(row)
-    return {"success": True, "user": user, "token": secrets.token_hex(16)}
+    return {"success": True, "user": user, "token": create_session(user)}
+
+
+@router.post("/logout")
+def logout(user: dict = Depends(get_current_user), credentials: HTTPAuthorizationCredentials = Depends(_bearer)):
+    revoke_session(credentials.credentials)
+    return {"success": True}
 
 
 @router.post("/qr/create")
