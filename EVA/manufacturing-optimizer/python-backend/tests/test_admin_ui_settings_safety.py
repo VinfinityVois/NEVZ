@@ -1,0 +1,75 @@
+"""Static regression checks for administrator UI preference persistence.
+
+These checks protect the renderer's local preference boundary. They do not
+claim that preferences are server-side production configuration.
+"""
+import unittest
+from pathlib import Path
+
+
+BACKEND = Path(__file__).resolve().parents[1]
+RENDERER = (
+    BACKEND.parent
+    / "electron-app"
+    / "renderer"
+    / "js"
+    / "admin"
+    / "admin-main.js"
+)
+
+
+class AdminUiSettingsSafetyTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = RENDERER.read_text(encoding="utf-8")
+
+    def function(self, name, next_marker):
+        start = self.source.index(f"function {name}(")
+        end = self.source.index(next_marker, start)
+        return self.source[start:end]
+
+    def test_select_settings_have_explicit_allowlists(self):
+        for expected in (
+            "admin_lang: ['ru', 'en']",
+            "sidebarMode: ['click', 'hover', 'both']",
+            "admin_dash_density: ['comfortable', 'compact']",
+            "admin_theme: ['light', 'dark']",
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, self.source)
+
+    def test_invalid_or_unavailable_storage_values_fall_back(self):
+        reader = self.function("readAdminUiSetting", "function readAdminUiFlag")
+        self.assertIn("localStorage.getItem(key)", reader)
+        self.assertIn("allowed.includes(value)", reader)
+        self.assertIn("return fallback", reader)
+        self.assertIn("catch (error)", reader)
+
+    def test_settings_form_restores_saved_checkbox_values(self):
+        fill = self.function("fillAdminSettings", "function saveAdminUiSettings")
+        self.assertIn("readAdminUiFlag('sidebarCollapsed', false)", fill)
+        self.assertIn("readAdminUiFlag('admin_' + id, true)", fill)
+        self.assertIn("readAdminUiFlag('admin_auto_save', true)", fill)
+
+    def test_save_validates_enums_before_writing(self):
+        save = self.function("saveAdminUiSettings", "function applyAvatarFromStorageAdmin")
+        self.assertIn("ADMIN_UI_SETTING_OPTIONS[key]", save)
+        self.assertIn("allowed.includes(value)", save)
+        self.assertIn("Недопустимое значение настройки", save)
+        self.assertLess(save.index("readSelect('settingsLang'"), save.index("localStorage.setItem"))
+
+    def test_save_attempts_rollback_when_storage_write_fails(self):
+        save = self.function("saveAdminUiSettings", "function applyAvatarFromStorageAdmin")
+        self.assertIn("const previous = {}", save)
+        self.assertIn("localStorage.removeItem(key)", save)
+        self.assertIn("localStorage.setItem(key, previous[key])", save)
+        self.assertIn("return false", save)
+
+    def test_sidebar_runtime_uses_validated_persisted_values(self):
+        sidebar = self.function("function initSidebarBehavior", "async function")
+        self.assertIn("readAdminUiSetting('sidebarMode', 'click')", sidebar)
+        self.assertIn("readAdminUiFlag('sidebarCollapsed', false)", sidebar)
+
+
+if __name__ == "__main__":
+    unittest.main()
