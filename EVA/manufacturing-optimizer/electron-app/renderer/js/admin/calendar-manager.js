@@ -47,6 +47,10 @@ function offsetFromShift(clock, shiftStart, duration) {
   if (offset > duration) throw new Error('Перерыв находится за пределами смены');
   return offset;
 }
+function clockFromOffset(shiftStart, offset) {
+  const value = (clockMinutes(shiftStart) + Number(offset || 0)) % 1440;
+  return `${String(Math.floor(value / 60)).padStart(2,'0')}:${String(value % 60).padStart(2,'0')}`;
+}
 
 export class ProductionCalendarManager {
   constructor() {
@@ -79,9 +83,14 @@ export class ProductionCalendarManager {
     if (this.initialized) return;
     this.initialized = true;
     document.getElementById('calendarProfileSelect')?.addEventListener('change', e => {
-      this.readCurrentProfile();
-      this.selectedKey = e.target.value;
-      this.render();
+      try {
+        this.readCurrentProfile();
+        this.selectedKey = e.target.value;
+        this.render();
+      } catch (error) {
+        this.showStatus(error.message, 'error');
+        e.target.value = this.selectedKey;
+      }
     });
     document.getElementById('calendarAddProfileBtn')?.addEventListener('click', () => this.addProfile());
     document.getElementById('calendarSaveBtn')?.addEventListener('click', () => this.save());
@@ -270,8 +279,8 @@ export class ProductionCalendarManager {
     (shift.breaks || []).forEach(pause => {
       const row = node('div', 'calendar-break-row');
       row.appendChild(node('span', 'calendar-break-label', 'Перерыв'));
-      row.appendChild(input('time', pause.start_clock || '', 'break-start'));
-      row.appendChild(input('time', pause.end_clock || '', 'break-end'));
+      row.appendChild(input('time', pause.start_clock || clockFromOffset(shift.start || '00:00', pause.start_minute), 'break-start'));
+      row.appendChild(input('time', pause.end_clock || clockFromOffset(shift.start || '00:00', pause.end_minute), 'break-end'));
       row.appendChild(button('×', 'btn btn-ghost btn-xs', () => row.remove()));
       breaksRoot.appendChild(row);
     });
@@ -469,8 +478,8 @@ export class ProductionCalendarManager {
       const timezone = document.getElementById('calendarTimezone')?.value || 'Europe/Moscow';
       for (const key of this.profileKeys()) this.getProfile(key).timezone = timezone;
       const result = await this.request('PUT', '/ai/calendar/config', this.config);
-      this.showStatus(`Календарь сохранён. Часовой пояс: ${result.timezone}. Постов: ${result.post_calendars}, бригад: ${result.brigade_calendars}.`, 'success');
       await this.load();
+      this.showStatus(`Календарь сохранён. Часовой пояс: ${result.timezone}. Постов: ${result.post_calendars}, бригад: ${result.brigade_calendars}.`, 'success');
     } catch (error) {
       this.showStatus(error.message, 'error');
     }
@@ -528,6 +537,7 @@ export class ProductionCalendarManager {
     };
     this.lastSchedule = response;
     if (window.aiPanel) window.aiPanel.lastPlan = updatedPlan;
+    this.renderResult(response);
     window.dispatchEvent(new CustomEvent('nevz:calendar-plan-updated', { detail: response }));
     return updatedPlan;
   }
@@ -538,6 +548,11 @@ export class ProductionCalendarManager {
       this.readPolicies();
       const operations = window.allOperationsCache || [];
       if (!operations.length) throw new Error('Сначала загрузите операции.');
+      this.readPolicies();
+      this.config.planning_horizon_days = Number(document.getElementById('calendarHorizonDays')?.value || 90);
+      const timezone = document.getElementById('calendarTimezone')?.value || 'Europe/Moscow';
+      for (const key of this.profileKeys()) this.getProfile(key).timezone = timezone;
+      await this.request('PUT', '/ai/calendar/config', this.config);
       const plan = window.aiPanel?.lastPlan || null;
       const scheduled = await this.schedulePlan(plan, operations);
       if (!scheduled) throw new Error('Календарь не сохранён или нет операций для планирования.');
@@ -548,6 +563,29 @@ export class ProductionCalendarManager {
     } catch (error) {
       this.showStatus(error.message, 'error');
     }
+  }
+
+  renderResult(response) {
+    const summary = document.getElementById('calendarResultSummary');
+    const table = document.getElementById('calendarLoadTable');
+    if (!summary || !table) return;
+    const plan = response.plan || {};
+    summary.textContent = `Операций: ${plan.task_count || 0} · Рабочее время: ${plan.total_work_hours || 0} ч · Период: ${plan.start || '—'} — ${plan.end || '—'}`;
+    table.replaceChildren();
+    const rows = response.load_analytics?.resources || [];
+    if (!rows.length) {
+      table.appendChild(node('div', 'calendar-day-empty', 'Нет назначенных постов, бригад или оборудования для расчёта загрузки.'));
+      return;
+    }
+    const grid = node('div', 'calendar-load-grid');
+    ['Ресурс', 'Занято', 'Доступно', 'Загрузка'].forEach(label => grid.appendChild(node('strong', '', label)));
+    rows.forEach(item => {
+      grid.appendChild(node('span', '', this.profileLabel(item.resource)));
+      grid.appendChild(node('span', '', `${item.booked_hours} ч`));
+      grid.appendChild(node('span', '', `${item.available_hours} ч`));
+      grid.appendChild(node('span', item.overloaded ? 'is-overloaded' : '', item.utilization_percent == null ? '—' : `${item.utilization_percent}%`));
+    });
+    table.appendChild(grid);
   }
 
   showStatus(message, kind = 'info') {
