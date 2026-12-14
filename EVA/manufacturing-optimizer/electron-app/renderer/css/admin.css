@@ -3949,3 +3949,5 @@ body.sidebar-collapsed .main-content {
 .calendar-bucket-table tr.is-medium td { background:rgba(59,130,246,.08); }
 .calendar-bucket-table tr.is-low td { background:rgba(34,197,94,.06); }
 .calendar-bucket-table tr.is-overloaded td { background:rgba(239,68,68,.12); color:#b91c1c; font-weight:700; }
+
+.calendar-result-panel .calendar-bucket-table-wrap + .calendar-result-heading { margin-top:16px; }
