@@ -1668,12 +1668,55 @@ async def update_brigade(brigade_id: int, data: Dict):
 
 @app.delete("/brigades/{brigade_id}", dependencies=[Depends(require_admin)])
 async def delete_brigade(brigade_id: int):
+    """Delete only an unused brigade; never cascade-delete its operational records."""
     conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM brigades WHERE id = ?", (brigade_id,))
-    conn.commit()
-    conn.close()
-    return {"status": "deleted", "id": brigade_id}
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.cursor()
+        brigade = cursor.execute(
+            "SELECT id FROM brigades WHERE id = ?", (brigade_id,)
+        ).fetchone()
+        if not brigade:
+            raise HTTPException(status_code=404, detail="Бригада не найдена")
+
+        dependencies = {}
+        for table in (
+            "workers",
+            "operations",
+            "brigade_tasks",
+            "brigade_schedule",
+            "brigade_group_members",
+        ):
+            dependencies[table] = cursor.execute(
+                f"SELECT COUNT(*) FROM {table} WHERE brigade_id = ?",
+                (brigade_id,),
+            ).fetchone()[0]
+
+        active_dependencies = {name: count for name, count in dependencies.items() if count}
+        if active_dependencies:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "message": "Нельзя удалить бригаду: сначала перенесите или удалите связанные записи",
+                    "dependencies": active_dependencies,
+                },
+            )
+
+        cursor.execute("DELETE FROM brigades WHERE id = ?", (brigade_id,))
+        if cursor.rowcount != 1:
+            raise HTTPException(status_code=404, detail="Бригада не найдена")
+        conn.commit()
+        return {"status": "deleted", "id": brigade_id}
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=500, detail="Не удалось удалить бригаду")
+    finally:
+        conn.close()
 
 @app.get("/brigades/{brigade_id}/workers")
 async def get_brigade_workers(brigade_id: int, user: dict = Depends(get_current_user)):
