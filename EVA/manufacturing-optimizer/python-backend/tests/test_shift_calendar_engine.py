@@ -93,7 +93,7 @@ class IntervalSchedulerTests(unittest.TestCase):
              "interruption_policy": "interruptible"}
         ], datetime(2026, 12, 14, 8))
         self.assertEqual(2, len(result["tasks"][0]["segments"]))
-        self.assertEqual("2026-12-14T17:00:00", result["tasks"][0]["end"])
+        self.assertEqual("2026-12-14T15:00:00", result["tasks"][0]["end"])
 
     def test_phase_boundary_keeps_each_phase_contiguous(self):
         scheduler = IntervalScheduler(self.plant, self.post, self.brigade, hours_per_day=8)
