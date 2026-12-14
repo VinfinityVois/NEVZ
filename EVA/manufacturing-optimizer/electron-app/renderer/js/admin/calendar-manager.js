@@ -101,6 +101,7 @@ export class ProductionCalendarManager {
       }
     });
     document.getElementById('calendarAddProfileBtn')?.addEventListener('click', () => this.addProfile());
+    document.getElementById('calendarRemoveProfileBtn')?.addEventListener('click', () => this.removeProfile());
     document.getElementById('calendarCreateAllPostsBtn')?.addEventListener('click', () => this.createAllPostProfiles());
     document.getElementById('calendarSaveBtn')?.addEventListener('click', () => this.save());
     document.getElementById('calendarPreviewBtn')?.addEventListener('click', () => this.preview());
@@ -219,6 +220,18 @@ export class ProductionCalendarManager {
     this.showStatus(`Добавлен календарь: ${this.profileLabel(key)}. Настройте смены и сохраните.`, 'info');
   }
 
+  removeProfile() {
+    if (this.selectedKey === 'plant') return this.showStatus('Календарь предприятия обязателен и не удаляется.', 'error');
+    const [kind, id] = this.selectedKey.split(':');
+    const map = kind === 'post' ? this.config.post_calendars
+      : kind === 'brigade' ? this.config.brigade_calendars : this.config.equipment_calendars;
+    delete map[id];
+    this.config.maintenance = (this.config.maintenance || []).filter(item => item.resource_key !== this.selectedKey);
+    this.selectedKey = 'plant';
+    this.render();
+    this.showStatus('Профиль удалён из черновика. Нажмите «Сохранить календарь», чтобы применить изменение.', 'info');
+  }
+
   createAllPostProfiles() {
     try { this.readCurrentProfile(); }
     catch (error) { return this.showStatus(error.message, 'error'); }
@@ -251,6 +264,8 @@ export class ProductionCalendarManager {
     }
     if (!keys.includes(this.selectedKey)) this.selectedKey = keys[0] || 'plant';
     selector.value = this.selectedKey;
+    const removeButton = document.getElementById('calendarRemoveProfileBtn');
+    if (removeButton) removeButton.disabled = this.selectedKey === 'plant';
     const profile = this.getProfile() || emptyProfile();
     const timezone = document.getElementById('calendarTimezone');
     if (timezone) timezone.value = profile.timezone || 'Europe/Moscow';
