@@ -2926,21 +2926,40 @@ async def import_excel(file: UploadFile = File(...)):
                     if 'бригад' in col_lower or 'brigade' in col_lower:
                         val = row[col]
                         if pd.notna(val):
-                            brigade_name = str(val).strip().upper()
-                            for b_name, b_id in brigade_map.items():
-                                if brigade_name in b_name.upper() or b_name.upper() in brigade_name:
-                                    brigade_id = b_id
-                                    break
-                            if not brigade_id:
-                                try:
-                                    numeric_brigade = float(val)
-                                    if numeric_brigade.is_integer():
-                                        brigade_id = int(numeric_brigade)
-                                except (TypeError, ValueError):
-                                    pass
+                            brigade_name = str(val).strip()
+                            normalized_brigade = brigade_name.casefold()
+                            brigade_id = brigade_map.get(normalized_brigade)
+
+                            # Numeric values are treated as brigade IDs before fuzzy
+                            # name matching, preventing "1" from matching "Бригада 10".
                             if brigade_id is None:
+                                try:
+                                    numeric_brigade = float(brigade_name.replace(",", "."))
+                                    if numeric_brigade.is_integer():
+                                        candidate_id = int(numeric_brigade)
+                                        if candidate_id in brigade_map.values():
+                                            brigade_id = candidate_id
+                                except (TypeError, ValueError, OverflowError):
+                                    pass
+
+                            if brigade_id is None:
+                                matches = [
+                                    b_id for b_name, b_id in brigade_map.items()
+                                    if normalized_brigade in b_name or b_name in normalized_brigade
+                                ]
+                                if len(matches) == 1:
+                                    brigade_id = matches[0]
+                                elif len(matches) > 1:
+                                    errors.append(
+                                        f"Row {idx + 2}: название бригады '{brigade_name}' неоднозначно"
+                                    )
+
+                            if brigade_id is None and not any(
+                                f"Row {idx + 2}:" in error and "неоднозначно" in error
+                                for error in errors
+                            ):
                                 errors.append(
-                                    f"Row {idx + 2}: Бригада '{str(val).strip()}' не найдена"
+                                    f"Row {idx + 2}: Бригада '{brigade_name}' не найдена"
                                 )
                             break
                 
@@ -3011,8 +3030,10 @@ async def import_excel(file: UploadFile = File(...)):
                 })
                 
             except Exception as e:
-                errors.append(f"Row {idx + 2}: {str(e)}")
-                print(f"[API] Error in row {idx + 2}: {e}")
+                errors.append(f"Row {idx + 2}: не удалось обработать строку")
+                logging.getLogger("nevz.api").warning(
+                    "Operation import row %s failed: %s", idx + 2, e, exc_info=True
+                )
         
         # Parsing finishes before the database write lock is acquired.
         if errors:
