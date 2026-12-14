@@ -128,7 +128,7 @@ if str(_here) not in sys.path:
 
 # ===== AUTH — всегда, даже если AI упал =====
 try:
-    from auth_api import router as auth_router, login as authenticate_login, LoginRequest
+    from auth_api import router as auth_router, login as authenticate_login, LoginRequest, require_admin
     app.include_router(auth_router)
     print("[OK] Auth endpoints loaded")
     for r in auth_router.routes:
@@ -1328,7 +1328,7 @@ async def get_brigade(brigade_id: int):
     conn.close()
     return brigade
 
-@app.post("/brigades")
+@app.post("/brigades", dependencies=[Depends(require_admin)])
 async def create_brigade(brigade: BrigadeCreate):
     conn = get_db()
     cursor = conn.cursor()
@@ -1347,7 +1347,7 @@ async def create_brigade(brigade: BrigadeCreate):
         conn.close()
         raise HTTPException(status_code=400, detail="Бригада с таким названием уже существует")
 
-@app.put("/brigades/{brigade_id}")
+@app.put("/brigades/{brigade_id}", dependencies=[Depends(require_admin)])
 async def update_brigade(brigade_id: int, data: Dict):
     conn = get_db()
     cursor = conn.cursor()
@@ -1370,7 +1370,7 @@ async def update_brigade(brigade_id: int, data: Dict):
     conn.close()
     return dict(row) if row else None
 
-@app.delete("/brigades/{brigade_id}")
+@app.delete("/brigades/{brigade_id}", dependencies=[Depends(require_admin)])
 async def delete_brigade(brigade_id: int):
     conn = get_db()
     cursor = conn.cursor()
@@ -1453,7 +1453,7 @@ async def get_brigade_groups():
     conn.close()
     return [dict(row) for row in rows]
 
-@app.post("/brigade-groups")
+@app.post("/brigade-groups", dependencies=[Depends(require_admin)])
 async def create_brigade_group(data: Dict):
     """Создать группу бригад"""
     conn = get_db()
@@ -1467,7 +1467,7 @@ async def create_brigade_group(data: Dict):
     conn.close()
     return {"id": group_id, **data}
 
-@app.put("/brigade-groups/{group_id}")
+@app.put("/brigade-groups/{group_id}", dependencies=[Depends(require_admin)])
 async def update_brigade_group(group_id: int, data: Dict):
     """Обновить группу бригад"""
     conn = get_db()
@@ -1480,7 +1480,7 @@ async def update_brigade_group(group_id: int, data: Dict):
     conn.close()
     return {"status": "updated"}
 
-@app.delete("/brigade-groups/{group_id}")
+@app.delete("/brigade-groups/{group_id}", dependencies=[Depends(require_admin)])
 async def delete_brigade_group(group_id: int):
     """Удалить группу бригад"""
     conn = get_db()
@@ -1490,7 +1490,7 @@ async def delete_brigade_group(group_id: int):
     conn.close()
     return {"status": "deleted"}
 
-@app.post("/brigade-groups/{group_id}/add-brigade")
+@app.post("/brigade-groups/{group_id}/add-brigade", dependencies=[Depends(require_admin)])
 async def add_brigade_to_group(group_id: int, brigade_id: int):
     """Добавить бригаду в группу"""
     conn = get_db()
@@ -1506,7 +1506,7 @@ async def add_brigade_to_group(group_id: int, brigade_id: int):
     conn.close()
     return {"status": "added", "group_id": group_id, "brigade_id": brigade_id}
 
-@app.post("/brigade-groups/{group_id}/remove-brigade")
+@app.post("/brigade-groups/{group_id}/remove-brigade", dependencies=[Depends(require_admin)])
 async def remove_brigade_from_group(group_id: int, brigade_id: int):
     """Убрать бригаду из группы"""
     conn = get_db()
@@ -1581,7 +1581,7 @@ async def get_worker(worker_id: int):
     conn.close()
     return row_to_dict(row)
 
-@app.post("/workers")
+@app.post("/workers", dependencies=[Depends(require_admin)])
 async def create_worker(worker: WorkerCreate):
     """Create worker"""
     print(f"[API] Creating worker: {worker.login}")
@@ -1628,7 +1628,7 @@ async def create_worker(worker: WorkerCreate):
         print(f"[API] Error creating worker: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.put("/workers/{worker_id}")
+@app.put("/workers/{worker_id}", dependencies=[Depends(require_admin)])
 async def update_worker(worker_id: int, data: Dict):
     """Обновить рабочего"""
     print(f"[API] Updating worker {worker_id}: {data}")
@@ -1679,7 +1679,7 @@ async def update_worker(worker_id: int, data: Dict):
     
     return row_to_dict(row)
 
-@app.delete("/workers/{worker_id}")
+@app.delete("/workers/{worker_id}", dependencies=[Depends(require_admin)])
 async def delete_worker(worker_id: int):
     conn = get_db()
     cursor = conn.cursor()
@@ -1688,7 +1688,7 @@ async def delete_worker(worker_id: int):
     conn.close()
     return {"status": "deleted", "id": worker_id}
 
-@app.post("/workers/transfer")
+@app.post("/workers/transfer", dependencies=[Depends(require_admin)])
 async def transfer_worker(request: TransferWorkerRequest):
     """Перевод рабочего в другую бригаду"""
     conn = get_db()
@@ -1701,7 +1701,7 @@ async def transfer_worker(request: TransferWorkerRequest):
     conn.close()
     return {"status": "transferred", "worker_id": request.worker_id, "new_brigade_id": request.new_brigade_id}
 
-@app.post("/workers/assign-brigadier")
+@app.post("/workers/assign-brigadier", dependencies=[Depends(require_admin)])
 async def assign_brigadier(request: AssignBrigadierRequest):
     """Назначить рабочего бригадиром"""
     conn = get_db()
@@ -2460,7 +2460,7 @@ async def run_scenario_from_db_endpoint(scenario: dict):
 # ИМПОРТ EXCEL
 # ================================================================
 
-@app.post("/import-excel")
+@app.post("/import-excel", dependencies=[Depends(require_admin)])
 async def import_excel(file: UploadFile = File(...)):
     """Import operations from Excel file with proper duration and relations"""
     print(f"[API] Received file: {file.filename}")
@@ -2782,7 +2782,7 @@ async def import_excel(file: UploadFile = File(...)):
 # ЭКСПОРТ
 # ================================================================
 
-@app.get("/export-operations")
+@app.get("/export-operations", dependencies=[Depends(require_admin)])
 async def export_operations(format: str = "xlsx"):
     conn = get_db()
     cursor = conn.cursor()
@@ -2828,7 +2828,7 @@ async def export_operations(format: str = "xlsx"):
 # ИМПОРТ CSV ЧЕРЕЗ API
 # ================================================================
 
-@app.post("/import-csv")
+@app.post("/import-csv", dependencies=[Depends(require_admin)])
 async def import_csv_api():
     """Импорт данных из CSV файла через API"""
     try:
@@ -2842,7 +2842,7 @@ async def import_csv_api():
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.post("/import-csv-direct")
+@app.post("/import-csv-direct", dependencies=[Depends(require_admin)])
 async def import_csv_direct(file: UploadFile = File(...)):
     """Импорт CSV файла напрямую через загрузку"""
     try:
@@ -2992,7 +2992,7 @@ async def get_brigades_operations_distribution():
 # ТЕСТОВЫЕ ДАННЫЕ
 # ================================================================
 
-@app.post("/seed-test-data")
+@app.post("/seed-test-data", dependencies=[Depends(require_admin)])
 async def seed_test_data():
     """Создать тестовые данные для демонстрации оптимизации"""
     conn = get_db()
