@@ -260,3 +260,28 @@ No arbitrary daily-hour limit or schedule-overlap prohibition was introduced. Th
 
 Regression coverage:
 - `tests/test_brigade_capacity_safety.py` — capacity checks, moving-worker exclusions, full brigade rejection, capacity reduction protection, transaction placement, brigadier uniqueness, and strict input validation.
+
+## 15. Administrator UI preference validation and persistence
+
+The administrator settings audit confirmed that the visible interface preferences are stored in renderer-local localStorage; they are not server-side production configuration and do not alter the SQLite database.
+
+The active administrator renderer now applies these controls when loading/saving preferences:
+
+- Enumerated values are allowlisted: language (ru, en), sidebar mode (click, hover, both), dashboard density (comfortable, compact), and theme (light, dark).
+- Invalid, stale, or unavailable stored values fall back to known defaults instead of being copied into controls.
+- Sidebar behavior reads its persisted mode and collapsed state through the validated readers.
+- Notification checkboxes and the auto-save checkbox are restored from storage and included in the settings save operation.
+- Saving first validates the complete set of select values. If a storage write fails, the renderer attempts to restore the previous values and reports failure instead of reporting a successful save.
+- Profile display remains read-only. Password changes continue to use the authenticated backend password-change endpoint and are not stored as UI preferences.
+
+Scope and limitations identified during the audit:
+
+- These preferences are local to the current Electron renderer profile; they are not synchronized between machines or users and are not a system-wide administrator configuration.
+- The current renderer does not apply all displayed preferences to runtime behavior: theme, language, dashboard density, notification category toggles, and the auto-save checkbox require separate integration with the corresponding UI/notification subsystems. Persisting a preference is not proof that its feature is active.
+- The standalone SettingsManager module is not loaded by the current administrator HTML. Its app_settings object is therefore not the source of truth for the visible administrator settings form.
+- No new backend settings endpoint, SQLite table, or schema migration was introduced. Production scheduling, optimization, and AI parameters remain outside this local UI-preference store.
+
+Regression coverage:
+- tests/test_admin_ui_settings_safety.py — allowlisted values, fallback behavior, checkbox restoration, validation-before-write, rollback attempt, and validated sidebar reads.
+
+These tests inspect renderer source wiring. A runtime Electron check is still required to verify persistence across application restarts and behavior when browser storage is unavailable or full.
