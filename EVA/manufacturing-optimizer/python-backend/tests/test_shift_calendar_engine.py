@@ -142,6 +142,53 @@ class IntervalSchedulerTests(unittest.TestCase):
         self.assertEqual("2026-12-14T08:00:00", by_id["CRITICAL"]["start"])
         self.assertEqual("2026-12-14T10:00:00", by_id["NORMAL"]["start"])
 
+    def test_auto_balancer_reassigns_to_a_brigade_with_a_feasible_shift(self):
+        plant = [WorkingInterval(datetime(2026, 12, 14, 8), datetime(2026, 12, 14, 17))]
+        brigades = {
+            "b1": [WorkingInterval(datetime(2026, 12, 14, 8), datetime(2026, 12, 14, 10))],
+            "b2": [WorkingInterval(datetime(2026, 12, 14, 8), datetime(2026, 12, 14, 17))],
+        }
+        scheduler = IntervalScheduler(
+            plant, brigade_calendars=brigades, allow_brigade_reassignment=True
+        )
+        result = scheduler.build([{
+            "id": "A", "brigade_id": "b1", "brigade_candidates": ["b1", "b2"],
+            "people_count": 2, "duration_hours": 3,
+        }], datetime(2026, 12, 14, 8))
+        task = result["tasks"][0]
+        self.assertEqual("b2", task["brigade_id"])
+        self.assertEqual(["brigade:b2"], task["resource_keys"])
+
+    def test_auto_balancer_spreads_sequential_tasks_across_less_loaded_brigades(self):
+        plant = [WorkingInterval(datetime(2026, 12, 14, 8), datetime(2026, 12, 14, 17))]
+        brigade = [WorkingInterval(datetime(2026, 12, 14, 8), datetime(2026, 12, 14, 17))]
+        scheduler = IntervalScheduler(
+            plant,
+            brigade_calendars={"b1": brigade, "b2": brigade},
+            allow_brigade_reassignment=True,
+        )
+        result = scheduler.build([
+            {"id": "A", "brigade_id": "b1", "brigade_candidates": ["b1", "b2"], "duration_hours": 2, "priority": 1},
+            {"id": "B", "brigade_id": "b1", "brigade_candidates": ["b1", "b2"], "duration_hours": 2, "priority": 2},
+        ], datetime(2026, 12, 14, 8))
+        by_id = {item["id"]: item for item in result["tasks"]}
+        self.assertEqual("b1", by_id["A"]["brigade_id"])
+        self.assertEqual("b2", by_id["B"]["brigade_id"])
+        self.assertEqual("2026-12-14T08:00:00", by_id["B"]["start"])
+
+    def test_brigade_reassignment_is_disabled_by_default(self):
+        plant = [WorkingInterval(datetime(2026, 12, 14, 8), datetime(2026, 12, 14, 17))]
+        brigades = {
+            "b1": [WorkingInterval(datetime(2026, 12, 14, 8), datetime(2026, 12, 14, 10))],
+            "b2": [WorkingInterval(datetime(2026, 12, 14, 8), datetime(2026, 12, 14, 17))],
+        }
+        scheduler = IntervalScheduler(plant, brigade_calendars=brigades)
+        with self.assertRaises(IntervalSchedulingError):
+            scheduler.build([{
+                "id": "A", "brigade_id": "b1", "brigade_candidates": ["b1", "b2"],
+                "duration_hours": 3,
+            }], datetime(2026, 12, 14, 8))
+
     def test_non_positive_priority_is_rejected(self):
         scheduler = IntervalScheduler(self.plant)
         with self.assertRaises(IntervalSchedulingError):
