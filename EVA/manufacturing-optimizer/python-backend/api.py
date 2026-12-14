@@ -3097,34 +3097,20 @@ async def export_operations(format: str = "xlsx"):
 
 @app.post("/import-csv", dependencies=[Depends(require_admin)])
 async def import_csv_api():
-    """Импорт данных из CSV файла через API"""
-    try:
-        from db_unified import import_from_csv
-        import_from_csv()
-        return {
-            "status": "success",
-            "message": "Data imported successfully"
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    """Legacy full-database replacement import is disabled for data safety."""
+    raise HTTPException(
+        status_code=410,
+        detail="Полная замена базы через устаревший CSV-импорт отключена. Используйте безопасный импорт операций."
+    )
 
 
 @app.post("/import-csv-direct", dependencies=[Depends(require_admin)])
 async def import_csv_direct(file: UploadFile = File(...)):
-    """Импорт CSV файла напрямую через загрузку"""
-    try:
-        contents = await file.read()
-        csv_path = Path(__file__).parent / "data.csv"
-        with open(csv_path, 'w', encoding='utf-8') as f:
-            f.write(contents.decode('utf-8'))
-        from db_unified import import_from_csv
-        import_from_csv()
-        return {
-            "status": "success",
-            "message": "Data imported successfully"
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    """Legacy full-database replacement upload is disabled for data safety."""
+    raise HTTPException(
+        status_code=410,
+        detail="Полная замена базы через устаревший CSV-импорт отключена. Используйте безопасный импорт операций."
+    )
 # ================================================================
 # ОПТИМИЗАЦИЯ ОПЕРАЦИИ
 # ================================================================
