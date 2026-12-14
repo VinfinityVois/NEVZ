@@ -230,7 +230,7 @@ def login(body: LoginRequest, request: Request):
         valid = (
             verify_password(password, configured_hash)
             if configured_hash
-            else secrets.compare_digest(password, configured_password)
+            else secrets.compare_digest(password.encode("utf-8"), configured_password.encode("utf-8"))
         )
         if not valid:
             _record_login_failure(rate_keys)
@@ -262,7 +262,7 @@ def login(body: LoginRequest, request: Request):
         if is_password_hash(stored_password):
             valid = verify_password(password, stored_password)
         else:
-            valid = secrets.compare_digest(stored_password, password)
+            valid = secrets.compare_digest(stored_password.encode("utf-8"), password.encode("utf-8"))
 
         if not valid:
             _record_login_failure(rate_keys)
@@ -456,7 +456,7 @@ def change_password(
         valid_old_password = (
             verify_password(body.old_password, stored_password)
             if is_password_hash(stored_password)
-            else bool(row) and secrets.compare_digest(stored_password, body.old_password)
+            else bool(row) and secrets.compare_digest(stored_password.encode("utf-8"), body.old_password.encode("utf-8"))
         )
         if not valid_old_password:
             raise HTTPException(status_code=400, detail="Неверный текущий пароль")
