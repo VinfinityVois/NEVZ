@@ -285,3 +285,12 @@ Regression coverage:
 - tests/test_admin_ui_settings_safety.py — allowlisted values, fallback behavior, checkbox restoration, validation-before-write, rollback attempt, and validated sidebar reads.
 
 These tests inspect renderer source wiring. A runtime Electron check is still required to verify persistence across application restarts and behavior when browser storage is unavailable or full.
+
+Additional profile-image safeguards:
+- Administrator avatar uploads accept only PNG, JPEG, and WebP files; SVG and other active/document formats are rejected.
+- The selected image must be non-empty and no larger than 2 MiB. The renderer verifies the resulting data URL prefix before storing it.
+- FileReader failures and localStorage quota/write failures are handled without reporting a successful update.
+- Avatar deletion handles storage failures and does not clear the visible image until storage removal succeeds.
+- The HTML file picker advertises the same raster formats, but server-independent JavaScript validation remains authoritative within the renderer.
+
+Regression coverage also checks avatar type/size limits and storage error handling in tests/test_admin_ui_settings_safety.py.
