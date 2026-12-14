@@ -18,7 +18,7 @@ _MAX_ACCEPTED_ITERATIONS = 1_000_000
 
 
 def is_password_hash(value: str | None) -> bool:
-    return isinstance(value, str) and value.startswith(f"${ALGORITHM}$")
+    return isinstance(value, str) and value.startswith(f"{ALGORITHM}$")
 
 
 def hash_password(password: str) -> str:
@@ -30,7 +30,7 @@ def hash_password(password: str) -> str:
     digest = hashlib.pbkdf2_hmac(
         "sha256", password.encode("utf-8"), salt, ITERATIONS
     )
-    return f"${ALGORITHM}${ITERATIONS}${salt.hex()}${digest.hex()}"
+    return f"{ALGORITHM}${ITERATIONS}${salt.hex()}${digest.hex()}"
 
 
 def verify_password(password: str, encoded: str | None) -> bool:
