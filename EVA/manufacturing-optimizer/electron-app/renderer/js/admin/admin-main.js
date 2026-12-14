@@ -1303,7 +1303,9 @@ function applyFilters() {
         op.people_count, op.status, op.start_date, op.end_date,
         brigadeInfo.id, brigadeInfo.name, brigadeInfo.number,
         operationBrigadeId ? `бригада ${operationBrigadeId}` : '',
-        operationBrigadeId ? `№ ${operationBrigadeId}` : ''
+        operationBrigadeId ? `№${operationBrigadeId}` : '',
+        brigadeInfo.number ? `бригада ${brigadeInfo.number}` : '',
+        brigadeInfo.number ? `№${brigadeInfo.number}` : ''
       ].map(normalizeOperationFilterText).join(' ');
       if (!searchTokens.every((token) => searchable.includes(token))) return false;
     }
@@ -8217,9 +8219,10 @@ function renderGantt() {
     if (!ganttOrder.length) {
       ganttOrder = ops.map(o => o.op_number).sort((a, b) => a - b);
     }
-    const byNum = Object.fromEntries(ops.map(o => [o.op_number, o]));
-    const ordered = ganttOrder.map(n => byNum[n]).filter(Boolean)
-        .concat(ops.filter(o => !ganttOrder.includes(o.op_number)));
+    const byNum = new Map(ops.map((operation) => [String(operation.op_number), operation]));
+    const orderedNumbers = new Set(ganttOrder.map((number) => String(number)));
+    const ordered = ganttOrder.map((number) => byNum.get(String(number))).filter(Boolean)
+        .concat(ops.filter((operation) => !orderedNumbers.has(String(operation.op_number))));
   
     const isValidGanttDate = (value) => {
       if (!value) return false;
