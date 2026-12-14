@@ -11,7 +11,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-from production.model import (analyze_post_conflicts, analyze_brigade_conflicts, apply_resource_constraints)
+from production.model import (analyze_post_conflicts, analyze_brigade_conflicts, apply_resource_constraints, calculate_resource_critical_path)
 
 # Импорты из cpm (настоящий CPM)
 try:
@@ -109,6 +109,7 @@ class Scheduler:
        
         # 4. Учитываем совместную занятость постов и бригад, сохраняя зависимости.
         final_tasks, post_leveling = apply_resource_constraints(final_tasks, tasks_with_brigades)
+        final_tasks, critical_path_info = calculate_resource_critical_path(final_tasks, tasks_with_brigades)
 
         # 5. Переводим скорректированные относительные дни в реальные даты.
         scheduled_tasks = self._to_real_dates(final_tasks, start)
@@ -139,9 +140,11 @@ class Scheduler:
             "resource_conflicts_count": len(post_conflicts) + len(brigade_conflicts),
             "post_leveling": post_leveling,
             "resource_leveling": post_leveling,
-            "critical_path_basis": "cpm_before_resource_constraints",
-            "critical_path": critical_path,
-            "critical_path_ids": [t["id"] for t in critical_path],
+            "critical_path_basis": critical_path_info["basis"],
+            "resource_critical_path": critical_path_info,
+            "resource_critical_path_ids": critical_path_info["critical_task_ids"],
+            "critical_path": [t for t in scheduled_tasks if t.get("is_critical")],
+            "critical_path_ids": critical_path_info["critical_task_ids"],
             "start_date": start.isoformat(),
             "end_date": project_end if isinstance(project_end, str) else project_end,
             "horizon": horizon,
@@ -151,7 +154,8 @@ class Scheduler:
                         "leveled": bool(leveling_info.get("leveled", False)),
             "cpm_stats": {
                 "total_tasks": cpm_result["total_tasks"],
-                "critical_tasks_count": cpm_result["critical_tasks_count"]
+                "critical_tasks_count": critical_path_info["critical_tasks_count"],
+                "cpm_critical_tasks_count": cpm_result["critical_tasks_count"]
             },
             "generated_at": datetime.now().isoformat()
         }
@@ -322,6 +326,7 @@ class Scheduler:
             current_day += duration
 
         adjusted_tasks, post_leveling = apply_resource_constraints(relative_tasks, tasks)
+        adjusted_tasks, critical_path_info = calculate_resource_critical_path(adjusted_tasks, tasks)
         scheduled = self._to_real_dates(adjusted_tasks, start)
         post_conflicts = analyze_post_conflicts(scheduled)
         brigade_conflicts = analyze_brigade_conflicts(scheduled)
@@ -338,9 +343,11 @@ class Scheduler:
             "resource_conflicts_count": len(post_conflicts) + len(brigade_conflicts),
             "post_leveling": post_leveling,
             "resource_leveling": post_leveling,
-            "critical_path_basis": "sequential_fallback",
-            "critical_path": scheduled,
-            "critical_path_ids": [t["id"] for t in scheduled],
+            "critical_path_basis": critical_path_info["basis"],
+            "resource_critical_path": critical_path_info,
+            "resource_critical_path_ids": critical_path_info["critical_task_ids"],
+            "critical_path": [t for t in scheduled if t.get("is_critical")],
+            "critical_path_ids": critical_path_info["critical_task_ids"],
             "start_date": start.isoformat(),
             "end_date": project_end.isoformat(),
             "horizon": horizon,
