@@ -7461,8 +7461,8 @@ async function runOptimization() {
                     op_number: op.op_number ?? null,
                     post: op.post ?? null,
                     brigade_id: op.brigade_id ?? null,
-                    start: startDate ? (String(startDate).length === 10 ? String(startDate) + 'T00:00:00' : startDate) : null,
-                    end: endDate ? (String(endDate).length === 10 ? String(endDate) + 'T00:00:00' : endDate) : null,
+                    start: startDate,
+                    end: endDate,
                     duration: rawHours != null ? rawHours / 8 : null,
                     duration_days: rawHours != null ? rawHours / 8 : null
                 };
