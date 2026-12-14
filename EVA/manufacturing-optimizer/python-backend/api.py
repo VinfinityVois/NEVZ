@@ -42,6 +42,9 @@ from password_security import hash_password
 import pandas as pd
 import numpy as np
 import io
+import zipfile
+import csv
+from upload_security import validate_upload_payload, MAX_UPLOAD_BYTES, MAX_IMPORT_ROWS, MAX_IMPORT_COLUMNS
 
 # from api.ai_endpoints import router as ai_router
 
@@ -2729,28 +2732,35 @@ async def run_scenario_from_db_endpoint(scenario: dict):
 
 @app.post("/import-excel", dependencies=[Depends(require_admin)])
 async def import_excel(file: UploadFile = File(...)):
-    """Import operations from Excel file with proper duration and relations"""
-    print(f"[API] Received file: {file.filename}")
-    
+    """Import operations from a size- and format-validated CSV/Excel upload."""
+    filename = file.filename or ""
     try:
-        contents = await file.read()
-        filename = file.filename.lower()
-        
-        if filename.endswith('.csv'):
+        # Read at most one byte over the configured limit; never buffer an
+        # unbounded upload into application memory.
+        contents = await file.read(MAX_UPLOAD_BYTES + 1)
+        extension = validate_upload_payload(filename, contents)
+        if extension == '.csv':
             df = pd.read_csv(io.BytesIO(contents), encoding='utf-8')
-        elif filename.endswith('.xlsb'):
+        elif extension == '.xlsb':
             try:
                 df = pd.read_excel(io.BytesIO(contents), engine='pyxlsb')
             except ImportError:
                 raise HTTPException(
-                    status_code=500, 
-                    detail="Missing optional dependency 'pyxlsb'. Run: pip install pyxlsb"
+                    status_code=500,
+                    detail="Не установлен компонент для чтения XLSB."
                 )
-        elif filename.endswith('.xls'):
+        elif extension == '.xls':
             df = pd.read_excel(io.BytesIO(contents), engine='xlrd')
         else:
             df = pd.read_excel(io.BytesIO(contents), engine='openpyxl')
-        
+
+        if len(df) > MAX_IMPORT_ROWS:
+            raise HTTPException(status_code=413, detail=f"В файле слишком много строк. Максимум: {MAX_IMPORT_ROWS}.")
+        if len(df.columns) > MAX_IMPORT_COLUMNS:
+            raise HTTPException(status_code=413, detail=f"В файле слишком много столбцов. Максимум: {MAX_IMPORT_COLUMNS}.")
+        if df.empty or len(df.columns) == 0:
+            raise HTTPException(status_code=422, detail="Файл не содержит данных для импорта.")
+
         print(f"[API] Read {len(df)} rows")
         print(f"[API] Columns: {list(df.columns)}")
         
