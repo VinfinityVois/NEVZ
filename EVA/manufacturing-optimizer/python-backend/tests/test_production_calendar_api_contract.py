@@ -42,6 +42,15 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("os.replace(temp_path, path)", store)
         self.assertIn("MAX_SNAPSHOTS = 20", store)
 
+    def test_admin_can_save_and_restore_plan_snapshots(self):
+        self.assertIn('id="calendarSavePlanBtn"', self.html)
+        self.assertIn('id="calendarPlanHistoryBtn"', self.html)
+        self.assertIn('id="calendarPlanHistory"', self.html)
+        self.assertIn("savePlan()", self.manager)
+        self.assertIn("loadLatestPlan()", self.manager)
+        self.assertIn("loadPlanHistory()", self.manager)
+        self.assertIn("loadPlanVersion(item.id)", self.manager)
+
     def test_api_supports_seven_day_mixed_profiles_and_operation_policies(self):
         self.assertIn("shifts_by_weekday: Dict[int, List[ShiftTemplateIn]]", self.api)
         self.assertIn("post_calendars", self.api)
