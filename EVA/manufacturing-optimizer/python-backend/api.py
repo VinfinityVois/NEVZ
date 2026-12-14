@@ -128,7 +128,7 @@ if str(_here) not in sys.path:
 
 # ===== AUTH — всегда, даже если AI упал =====
 try:
-    from auth_api import router as auth_router, login as authenticate_login, LoginRequest, require_admin
+    from auth_api import router as auth_router, login as authenticate_login, LoginRequest, require_admin, get_current_user
     app.include_router(auth_router)
     print("[OK] Auth endpoints loaded")
     for r in auth_router.routes:
@@ -3384,13 +3384,58 @@ async def notifications_send(body: NotifySendBody):
         conn.close()
 
 
+def _chat_thread_for_user(cur, thread_id: int, user: dict):
+    cur.execute(
+        "SELECT id, peer_type, peer_id, brigade_id FROM chat_threads WHERE id = ?",
+        (thread_id,),
+    )
+    thread = cur.fetchone()
+    if not thread:
+        raise HTTPException(status_code=404, detail="thread not found")
+    if user.get("role") == "admin":
+        return thread
+
+    user_id = int(user.get("id") or 0)
+    brigade_id = user.get("brigade_id")
+    allowed = (
+        (thread["peer_type"] == "worker" and int(thread["peer_id"] or 0) == user_id)
+        or (
+            brigade_id is not None
+            and thread["brigade_id"] is not None
+            and int(thread["brigade_id"]) == int(brigade_id)
+        )
+    )
+    if not allowed:
+        cur.execute(
+            "SELECT 1 FROM chat_messages WHERE thread_id = ? AND sender_id = ? LIMIT 1",
+            (thread_id, user_id),
+        )
+        allowed = cur.fetchone() is not None
+    if not allowed:
+        raise HTTPException(status_code=403, detail="Нет доступа к диалогу")
+    return thread
+
+
+def _chat_sender(user: dict):
+    return {
+        "sender_role": user.get("role") or "worker",
+        "sender_id": int(user.get("id") or 0),
+        "sender_name": user.get("name") or user.get("full_name") or user.get("login") or "Пользователь",
+    }
+
+
 @app.get("/notifications/inbox")
 async def notifications_inbox(
-    worker_id: int = Query(...),
+    worker_id: Optional[int] = None,
     brigade_id: Optional[int] = None,
     unread_only: bool = False,
-    limit: int = 50,
+    limit: int = Query(50, ge=1, le=100),
+    user: dict = Depends(get_current_user),
 ):
+    if user.get("role") == "admin":
+        raise HTTPException(status_code=403, detail="Личный ящик доступен сотрудникам")
+    wid = int(user.get("id") or 0)
+    bid = user.get("brigade_id")
     ensure_messaging_tables()
     conn = get_db()
     try:
@@ -3400,7 +3445,7 @@ async def notifications_inbox(
         WHERE (target_type = 'worker' AND target_id = ?)
            OR (target_type = 'brigade' AND target_id = ?)
         """
-        params = [worker_id, brigade_id if brigade_id is not None else -1]
+        params = [wid, int(bid) if bid is not None else -1]
         if unread_only:
             sql += " AND read_at IS NULL"
         sql += " ORDER BY id DESC LIMIT ?"
@@ -3413,77 +3458,78 @@ async def notifications_inbox(
 
 
 @app.post("/notifications/{nid}/read")
-async def notifications_read(nid: int):
+async def notifications_read(nid: int, user: dict = Depends(get_current_user)):
+    if user.get("role") == "admin":
+        raise HTTPException(status_code=403, detail="Личный ящик доступен сотрудникам")
+    wid = int(user.get("id") or 0)
+    bid = user.get("brigade_id")
     conn = get_db()
     try:
         cur = conn.cursor()
         cur.execute(
-            "UPDATE notifications SET read_at = datetime('now','localtime') WHERE id = ?",
-            (nid,),
+            """
+            UPDATE notifications
+            SET read_at = datetime('now','localtime')
+            WHERE id = ? AND (
+                (target_type = 'worker' AND target_id = ?)
+                OR (target_type = 'brigade' AND target_id = ?)
+            )
+            """,
+            (nid, wid, int(bid) if bid is not None else -1),
         )
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Уведомление не найдено")
         conn.commit()
         return {"success": True}
     finally:
         conn.close()
 
-# class ChatStartBody(BaseModel):
-#     peer_type: str  # worker | brigade
-#     peer_id: int
-#     peer_name: Optional[str] = None
-#     brigade_id: Optional[int] = None
-#     subject: str = ""
-#     body: str
-#     sender_role: str = "admin"
-#     sender_id: Optional[int] = 0
-#     sender_name: str = "Администратор"
-#     template_key: Optional[str] = None
 
 class ChatReplyBody(BaseModel):
     thread_id: int
-    body: str
-    sender_role: str
+    body: str = Field(..., min_length=1, max_length=10000)
+    sender_role: Optional[str] = None
     sender_id: Optional[int] = None
     sender_name: Optional[str] = None
     template_key: Optional[str] = None
 
+
 @app.get("/chat/threads")
 async def chat_threads(
-    role: str = Query("admin"),  # admin | worker | brigadier
+    role: Optional[str] = None,
     worker_id: Optional[int] = None,
     brigade_id: Optional[int] = None,
-    limit: int = 100,
+    limit: int = Query(100, ge=1, le=100),
+    user: dict = Depends(get_current_user),
 ):
     ensure_messaging_tables()
     conn = get_db()
     try:
         cur = conn.cursor()
-        if role == "admin":
+        if user.get("role") == "admin":
             cur.execute(
                 "SELECT * FROM chat_threads ORDER BY updated_at DESC, id DESC LIMIT ?",
                 (limit,),
             )
         else:
-            wid = worker_id or 0
-            bid = brigade_id
+            wid = int(user.get("id") or 0)
+            bid = user.get("brigade_id")
             cur.execute(
                 """
                 SELECT DISTINCT t.*
                 FROM chat_threads t
                 LEFT JOIN chat_messages m ON m.thread_id = t.id
-                WHERE
-                      (t.peer_type = 'worker' AND t.peer_id = ?)
-                   OR (t.peer_type = 'admin' AND m.sender_id = ?)
-                   OR (m.sender_id = ?)
-                   OR (t.brigade_id IS NOT NULL AND t.brigade_id = ? AND ? IS NOT NULL)
+                WHERE (t.peer_type = 'worker' AND t.peer_id = ?)
+                   OR m.sender_id = ?
+                   OR (? IS NOT NULL AND t.brigade_id = ?)
                 ORDER BY t.updated_at DESC, t.id DESC
                 LIMIT ?
                 """,
-                (wid, wid, wid, bid, bid, limit),
+                (wid, wid, bid, bid, limit),
             )
         rows = [dict(r) for r in cur.fetchall()]
-        # непрочитанные для текущего
         for row in rows:
-            if role == "admin":
+            if user.get("role") == "admin":
                 cur.execute(
                     "SELECT COUNT(*) AS c FROM chat_messages WHERE thread_id=? AND sender_role!='admin' AND is_read=0",
                     (row["id"],),
@@ -3498,12 +3544,18 @@ async def chat_threads(
     finally:
         conn.close()
 
+
 @app.get("/chat/threads/{thread_id}/messages")
-async def chat_messages(thread_id: int, limit: int = 200):
+async def chat_messages(
+    thread_id: int,
+    limit: int = Query(200, ge=1, le=500),
+    user: dict = Depends(get_current_user),
+):
     ensure_messaging_tables()
     conn = get_db()
     try:
         cur = conn.cursor()
+        _chat_thread_for_user(cur, thread_id, user)
         cur.execute(
             "SELECT * FROM chat_messages WHERE thread_id = ? ORDER BY id ASC LIMIT ?",
             (thread_id, limit),
@@ -3512,105 +3564,116 @@ async def chat_messages(thread_id: int, limit: int = 200):
     finally:
         conn.close()
 
+
 @app.post("/chat/start")
-async def chat_start(body: ChatStartBody):
+async def chat_start(body: ChatStartBody, user: dict = Depends(get_current_user)):
     ensure_messaging_tables()
+    sender = _chat_sender(user)
+    peer_type = body.peer_type
+    peer_id = int(body.peer_id)
+    brigade_id = body.brigade_id
+
+    if user.get("role") != "admin":
+        own_id = int(user.get("id") or 0)
+        own_brigade = user.get("brigade_id")
+        if peer_type == "worker":
+            if peer_id != own_id:
+                raise HTTPException(status_code=403, detail="Сотрудник может открыть только свой диалог с администратором")
+            brigade_id = own_brigade
+        elif peer_type == "brigade":
+            if own_brigade is None or peer_id != int(own_brigade):
+                raise HTTPException(status_code=403, detail="Нет доступа к выбранной бригаде")
+            brigade_id = own_brigade
+        else:
+            raise HTTPException(status_code=422, detail="Недопустимый тип диалога")
+    elif peer_type not in ("worker", "brigade"):
+        raise HTTPException(status_code=422, detail="Недопустимый тип получателя")
+
+    text = (body.body or "").strip()
     conn = get_db()
     try:
         cur = conn.cursor()
-        text = (body.body or "").strip()
-
-        # Ищем открытый тред с этим peer
         cur.execute(
             """SELECT id FROM chat_threads
                WHERE peer_type=? AND peer_id=? AND status='open'
                ORDER BY id DESC LIMIT 1""",
-            (body.peer_type, body.peer_id),
+            (peer_type, peer_id),
         )
         row = cur.fetchone()
         if row:
             tid = row["id"]
         else:
             subject = (body.subject or text or body.peer_name or "Диалог")[:80]
+            peer_name = body.peer_name if user.get("role") == "admin" else sender["sender_name"] + " → Администратор"
             cur.execute(
                 """INSERT INTO chat_threads
                    (subject, peer_type, peer_id, peer_name, brigade_id, last_preview, last_sender_role)
                    VALUES (?,?,?,?,?,?,?)""",
                 (
-                    subject,
-                    body.peer_type,
-                    body.peer_id,
-                    body.peer_name,
-                    body.brigade_id,
-                    (text[:120] if text else ""),
-                    body.sender_role if text else None,
+                    subject, peer_type, peer_id, peer_name, brigade_id,
+                    text[:120] if text else "", sender["sender_role"] if text else None,
                 ),
             )
             tid = cur.lastrowid
 
-        # Сообщение — ТОЛЬКО если есть непустой текст (не при «Написать»)
         if text:
             cur.execute(
                 """INSERT INTO chat_messages
                    (thread_id, sender_role, sender_id, sender_name, body, template_key)
                    VALUES (?,?,?,?,?,?)""",
-                (
-                    tid,
-                    body.sender_role,
-                    body.sender_id,
-                    body.sender_name,
-                    text,
-                    body.template_key,
-                ),
+                (tid, sender["sender_role"], sender["sender_id"], sender["sender_name"], text, body.template_key),
             )
             cur.execute(
                 """UPDATE chat_threads
                    SET last_preview=?, last_sender_role=?, updated_at=CURRENT_TIMESTAMP
                    WHERE id=?""",
-                (text[:120], body.sender_role, tid),
+                (text[:120], sender["sender_role"], tid),
             )
-
         conn.commit()
         return {"success": True, "thread_id": tid, "created_message": bool(text)}
     finally:
         conn.close()
-        
+
+
 @app.post("/chat/reply")
-async def chat_reply(body: ChatReplyBody):
+async def chat_reply(body: ChatReplyBody, user: dict = Depends(get_current_user)):
     ensure_messaging_tables()
+    sender = _chat_sender(user)
     conn = get_db()
     try:
         cur = conn.cursor()
+        _chat_thread_for_user(cur, body.thread_id, user)
+        text = body.body.strip()
+        if not text:
+            raise HTTPException(status_code=422, detail="Сообщение не может быть пустым")
         cur.execute(
             """INSERT INTO chat_messages
                (thread_id, sender_role, sender_id, sender_name, body, template_key)
                VALUES (?,?,?,?,?,?)""",
-            (
-                body.thread_id,
-                body.sender_role,
-                body.sender_id,
-                body.sender_name,
-                body.body,
-                body.template_key,
-            ),
+            (body.thread_id, sender["sender_role"], sender["sender_id"], sender["sender_name"], text, body.template_key),
         )
         cur.execute(
             """UPDATE chat_threads SET updated_at=datetime('now','localtime'),
                last_preview=?, last_sender_role=? WHERE id=?""",
-            (body.body[:120], body.sender_role, body.thread_id),
+            (text[:120], sender["sender_role"], body.thread_id),
         )
         conn.commit()
         return {"success": True, "id": cur.lastrowid}
     finally:
         conn.close()
 
+
 @app.post("/chat/threads/{thread_id}/read")
-async def chat_mark_read(thread_id: int, role: str = Query("admin")):
-    """role = кто читает: admin читает чужие; worker читает admin."""
+async def chat_mark_read(
+    thread_id: int,
+    role: Optional[str] = None,
+    user: dict = Depends(get_current_user),
+):
     conn = get_db()
     try:
         cur = conn.cursor()
-        if role == "admin":
+        _chat_thread_for_user(cur, thread_id, user)
+        if user.get("role") == "admin":
             cur.execute(
                 "UPDATE chat_messages SET is_read=1 WHERE thread_id=? AND sender_role!='admin'",
                 (thread_id,),
@@ -3627,21 +3690,29 @@ async def chat_mark_read(thread_id: int, role: str = Query("admin")):
 
 
 @app.delete("/chat/threads/{thread_id}")
-async def chat_delete_thread(thread_id: int, role: str = "worker", user_id: int = 0):
-    """Удалить диалог и все сообщения."""
+async def chat_delete_thread(
+    thread_id: int,
+    role: Optional[str] = None,
+    user_id: Optional[int] = None,
+    user: dict = Depends(get_current_user),
+):
     ensure_messaging_tables()
     conn = get_db()
     try:
         cur = conn.cursor()
-        cur.execute("SELECT id FROM chat_threads WHERE id = ?", (thread_id,))
-        if not cur.fetchone():
-            raise HTTPException(status_code=404, detail="thread not found")
+        thread = _chat_thread_for_user(cur, thread_id, user)
+        if user.get("role") != "admin" and not (
+            thread["peer_type"] == "worker"
+            and int(thread["peer_id"] or 0) == int(user.get("id") or 0)
+        ):
+            raise HTTPException(status_code=403, detail="Удалять этот диалог может только администратор")
         cur.execute("DELETE FROM chat_messages WHERE thread_id = ?", (thread_id,))
         cur.execute("DELETE FROM chat_threads WHERE id = ?", (thread_id,))
         conn.commit()
         return {"success": True, "deleted": thread_id}
     finally:
         conn.close()
+
 
 @app.post("/admin-requests")
 async def admin_requests_create(body: AdminRequestBody):
