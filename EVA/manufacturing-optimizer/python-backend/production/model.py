@@ -187,6 +187,7 @@ def analyze_post_conflicts(
 def apply_post_constraints(
     scheduled_tasks: Iterable[dict],
     source_tasks: Iterable[dict],
+    model: Optional[SixPostProductionModel] = None,
 ) -> tuple[list[dict], dict]:
     """Shift tasks to respect single-capacity post occupancy and dependencies.
 
@@ -217,6 +218,7 @@ def apply_post_constraints(
     if not nx.is_directed_acyclic_graph(graph):
         raise ProductionModelError("Невозможно учесть посты: обнаружен цикл зависимостей")
 
+    registry = model or SixPostProductionModel()
     post_available: dict[int, float] = {}
     finish_by_id: dict[str, float] = {}
     shifts: list[dict] = []
@@ -236,7 +238,7 @@ def apply_post_constraints(
         start = max(original_start, predecessor_finish)
         raw_post = source.get("post", task.get("post"))
         if raw_post is not None:
-            post = SixPostProductionModel().validate_assignment(raw_post)
+            post = registry.validate_assignment(raw_post)
             start = max(start, post_available.get(post.id, 0.0))
             post_available[post.id] = start + duration
             task["post"] = post.id
