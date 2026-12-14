@@ -3040,13 +3040,7 @@ async def import_excel(file: UploadFile = File(...)):
         cursor.execute("SELECT id FROM brigades")
         valid_brigade_ids = {row["id"] for row in cursor.fetchall()}
 
-        # Parsing and structural validation finish before the first write.
-        if errors:
-            raise HTTPException(
-                status_code=422,
-                detail="Импорт отменён: " + "; ".join(errors[:30]),
-            )
-
+        # Validate against the locked, current database snapshot before writing.
         try:
             validate_import_batch(
                 temp_operations,
