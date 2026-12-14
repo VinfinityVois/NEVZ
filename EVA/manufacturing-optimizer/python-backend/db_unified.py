@@ -454,7 +454,7 @@ def import_from_csv():
     cursor.execute("""
         INSERT INTO workers (id, name, position, role, login, password, status, is_brigadier)
         VALUES (0, 'Администратор Системы', 'Админ', 'admin', 'admin', ?, 'online', 0)
-    """, (hash_password("admin123"),))
+    """, (hash_password(secrets.token_urlsafe(24)),))
 
     # Рабочие
     wid = 1
@@ -735,7 +735,7 @@ def generate_test_data(brigades_count=500, workers_count=1000, groups_count=10, 
     cursor.execute("""
         INSERT OR REPLACE INTO workers (id,name,position,role,login,password,status,is_brigadier)
         VALUES (0,'Администратор Системы','Админ','admin','admin',?,'online',0)
-    """, (hash_password("admin123"),))
+    """, (hash_password(secrets.token_urlsafe(24)),))
 
     conn.commit()
     conn.close()
