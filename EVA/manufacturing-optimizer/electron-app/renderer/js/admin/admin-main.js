@@ -8311,7 +8311,9 @@ function renderGantt() {
     const unscheduledCount = ganttRows.length - scheduledOperations.length;
     const info = document.getElementById('ganttScheduleInfo');
     if (info) {
-      const sourceLabel = hasAiPlanDates ? 'Источник: последний AI-план' : 'Источник: даты операций';
+      const sourceLabel = calendarAwarePlan
+        ? 'Источник: AI-план с учётом смен и ресурсов'
+        : hasAiPlanDates ? 'Источник: последний AI-план' : 'Источник: даты операций';
       info.textContent = unscheduledCount
         ? `${sourceLabel} · В расписании: ${scheduledOperations.length} · Без дат: ${unscheduledCount}`
         : `${sourceLabel} · В расписании: ${scheduledOperations.length} операций`;
