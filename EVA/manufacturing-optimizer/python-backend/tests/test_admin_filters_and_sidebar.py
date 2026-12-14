@@ -18,7 +18,7 @@ class AdminFiltersAndSidebarTests(unittest.TestCase):
         cls.css = ADMIN_CSS.read_text(encoding="utf-8")
 
     def function_body(self, name):
-        match = re.search(rf"function\\s+{re.escape(name)}\\s*\\(\\)\\s*\\{{", self.js)
+        match = re.search(rf"function\s+{re.escape(name)}\s*\(\)\s*\{{", self.js)
         self.assertIsNotNone(match, f"Missing function: {name}")
         start = match.end()
         depth = 1
