@@ -224,6 +224,8 @@ class ProductionCalendarConfigIn(BaseModel):
     equipment_calendars: Dict[str, WeeklyCalendarIn] = Field(default_factory=dict)
     maintenance: List[MaintenanceIntervalIn] = Field(default_factory=list)
     hours_per_day: Optional[float] = Field(None, gt=0)
+    planning_horizon_days: int = Field(90, ge=1, le=730)
+    operation_policies: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
 
 
 class IntervalScheduleRequest(ProductionCalendarConfigIn):
@@ -373,6 +375,17 @@ def save_production_calendar_config(req: ProductionCalendarConfigIn):
         validation_end = validation_start + timedelta(days=20)
         for profile in profiles:
             _calendar_profile_to_intervals(profile, validation_start, validation_end)
+        for operation_id, rule in req.operation_policies.items():
+            policy = rule.get("interruption_policy", "continuous")
+            if policy not in ("continuous", "interruptible", "phase_boundary"):
+                raise ShiftCalendarError(f"Операция {operation_id}: неизвестная политика прерывания {policy}")
+            if policy == "phase_boundary":
+                phases = rule.get("phases_hours")
+                if not isinstance(phases, list) or not phases or any(
+                    not isinstance(value, (int, float)) or isinstance(value, bool)
+                    or value <= 0 for value in phases
+                ):
+                    raise ShiftCalendarError(f"Операция {operation_id}: задайте положительные phases_hours")
         valid_resources = (
             {f"post:{key}" for key in req.post_calendars}
             | {f"brigade:{key}" for key in req.brigade_calendars}
@@ -466,6 +479,17 @@ def build_interval_schedule(req: IntervalScheduleRequest):
                 WorkingInterval(block_start, block_end)
             )
 
+        scheduled_tasks = []
+        for raw_task in req.tasks:
+            task = dict(raw_task)
+            operation_id = str(task.get("id", ""))
+            rule = req.operation_policies.get(operation_id)
+            if rule:
+                task["interruption_policy"] = rule.get("interruption_policy", "continuous")
+                if task["interruption_policy"] == "phase_boundary":
+                    task["phases_hours"] = rule.get("phases_hours", [])
+            scheduled_tasks.append(task)
+
         scheduler = IntervalScheduler(
             plant_calendar=plant,
             post_calendars=posts,
@@ -474,7 +498,7 @@ def build_interval_schedule(req: IntervalScheduleRequest):
             maintenance=maintenance,
             hours_per_day=req.hours_per_day,
         )
-        result = scheduler.build([dict(task) for task in req.tasks], start_at)
+        result = scheduler.build(scheduled_tasks, start_at)
         response = {
             "success": True,
             "plan": result,
