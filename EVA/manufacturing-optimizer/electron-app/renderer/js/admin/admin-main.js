@@ -292,6 +292,7 @@ const api = {
             options.body = data;
         }
 
+        options.headers = adminSessionHeaders(options.headers || {});
         const response = await fetch(`${API_BASE}${endpoint}`, options);
         if (!response.ok) {
             const error = await response.json().catch(() => ({}));
