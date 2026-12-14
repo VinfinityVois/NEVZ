@@ -340,9 +340,10 @@ export class ProductionCalendarManager {
     });
     card.appendChild(breaksRoot);
     card.appendChild(button('+ Перерыв', 'btn btn-ghost btn-sm calendar-add-break', () => {
-      const startClock = shift.start || '08:00';
+      const startClock = card.querySelector('[data-field="start"]')?.value || shift.start || '08:00';
+      const endClock = card.querySelector('[data-field="end"]')?.value || shift.end || '16:00';
       const startMinute = clockMinutes(startClock);
-      const endMinute = clockMinutes(shift.end || '16:00');
+      const endMinute = clockMinutes(endClock);
       const shiftDuration = (endMinute - startMinute + 1440) % 1440;
       if (shiftDuration < 30) {
         this.showStatus('Смена короче 30 минут: для неё нельзя добавить стандартный перерыв.', 'error');
