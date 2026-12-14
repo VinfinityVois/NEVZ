@@ -77,6 +77,13 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("Math.abs(phaseHours - rawHours)", self.manager)
         self.assertIn("resource_ids: resourceIds.map(String)", self.manager)
 
+    def test_calendar_results_include_an_hourly_resource_timeline(self):
+        self.assertIn('id="calendarTimeline"', self.html)
+        self.assertIn("renderTimeline(plan)", self.manager)
+        self.assertIn("calendar-timeline-bar", self.manager)
+        self.assertIn(".calendar-timeline-track", (ROOT.parent / "electron-app" / "renderer" / "css" / "admin.css").read_text(encoding="utf-8"))
+        self.assertIn("Показаны первые 7 суток", self.manager)
+
     def test_ai_optimization_uses_configured_shift_capacity_and_updates_gantt(self):
         self.assertIn("getOptimizationOptions", self.main)
         self.assertIn("schedulePlan", self.main)
