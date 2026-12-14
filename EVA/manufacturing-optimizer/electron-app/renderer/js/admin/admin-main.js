@@ -8215,29 +8215,58 @@ function renderGantt() {
       return;
     }
   
-    // порядок строк
+    // Порядок операций и индекс исходных записей.
     if (!ganttOrder.length) {
-      ganttOrder = ops.map(o => o.op_number).sort((a, b) => a - b);
+      ganttOrder = ops.map((operation) => operation.op_number)
+        .sort((a, b) => Number(a) - Number(b));
     }
     const byNum = new Map(ops.map((operation) => [String(operation.op_number), operation]));
     const orderedNumbers = new Set(ganttOrder.map((number) => String(number)));
     const ordered = ganttOrder.map((number) => byNum.get(String(number))).filter(Boolean)
-        .concat(ops.filter((operation) => !orderedNumbers.has(String(operation.op_number))));
-  
+      .concat(ops.filter((operation) => !orderedNumbers.has(String(operation.op_number))));
+
     const isValidGanttDate = (value) => {
       if (!value) return false;
       const date = new Date(value);
       return Number.isFinite(date.getTime());
     };
-    const scheduledOperations = ordered.filter((op) =>
-      isValidGanttDate(op.start_date) && isValidGanttDate(op.end_date)
+
+    // Приоритет у последнего реально рассчитанного AI-плана:
+    // Scheduler возвращает tasks[].start/end, а не поля операций start_date/end_date.
+    const planTasks = Array.isArray(window.aiPanel?.lastPlan?.tasks)
+      ? window.aiPanel.lastPlan.tasks
+      : [];
+    const hasAiPlanDates = planTasks.some((task) =>
+      isValidGanttDate(task?.start ?? task?.start_date)
+      && isValidGanttDate(task?.end ?? task?.end_date)
     );
-    const unscheduledCount = ordered.length - scheduledOperations.length;
+    const ganttRows = hasAiPlanDates
+      ? planTasks.map((task) => {
+          const number = task.op_number ?? task.id;
+          const sourceOperation = byNum.get(String(number)) || {};
+          return {
+            ...sourceOperation,
+            ...task,
+            op_number: number ?? sourceOperation.op_number,
+            start_date: task.start ?? task.start_date ?? sourceOperation.start_date,
+            end_date: task.end ?? task.end_date ?? sourceOperation.end_date,
+            brigade_id: task.brigade_id ?? sourceOperation.brigade_id,
+            prev_ops: task.prev_ops ?? task.dependencies ?? sourceOperation.prev_ops,
+            _sourceOperation: sourceOperation
+          };
+        })
+      : ordered;
+
+    const scheduledOperations = ganttRows.filter((operation) =>
+      isValidGanttDate(operation.start_date) && isValidGanttDate(operation.end_date)
+    );
+    const unscheduledCount = ganttRows.length - scheduledOperations.length;
     const info = document.getElementById('ganttScheduleInfo');
     if (info) {
+      const sourceLabel = hasAiPlanDates ? 'Источник: последний AI-план' : 'Источник: даты операций';
       info.textContent = unscheduledCount
-        ? `В расписании: ${scheduledOperations.length} · Без плановых дат: ${unscheduledCount}`
-        : `В расписании: ${scheduledOperations.length} операций`;
+        ? `${sourceLabel} · В расписании: ${scheduledOperations.length} · Без дат: ${unscheduledCount}`
+        : `${sourceLabel} · В расписании: ${scheduledOperations.length} операций`;
       info.classList.toggle('has-unscheduled', unscheduledCount > 0);
     }
 
@@ -8245,36 +8274,50 @@ function renderGantt() {
       container.innerHTML = `
         <div class="gantt-empty-state">
           <strong>Плановые даты пока не заданы</strong>
-          <span>Диаграмма строится по фактическим start_date и end_date. У операций без дат полосы не создаются, чтобы не показывать вымышленное расписание.</span>
+          <span>Сначала запустите AI-оптимизацию, чтобы получить рассчитанные интервалы, либо заполните плановые даты операций. Диаграмма не подставляет условные даты.</span>
           <small>Операций без плановых дат: ${unscheduledCount}</small>
         </div>`;
       return;
     }
 
-    const tasks = scheduledOperations.map(op => {
-      const start = String(op.start_date).slice(0, 10);
-      const end = String(op.end_date).slice(0, 10);
-      let progress = 0;
-      if (op.status === 'completed') progress = 100;
-      else if (op.status === 'in_progress') progress = Number(op.progress ?? 50);
+    const tasks = scheduledOperations.map((operation) => {
+      const sourceOperation = operation._sourceOperation || operation;
+      const number = operation.op_number ?? operation.id;
+      const start = String(operation.start_date).slice(0, 10);
+      const end = String(operation.end_date).slice(0, 10);
+      const status = sourceOperation.status || operation.status || 'pending';
+      const progress = status === 'completed' ? 100
+        : status === 'in_progress' ? Number(sourceOperation.progress ?? 50)
+        : Number(sourceOperation.progress ?? 0);
 
-      const isCritical = (AdminState.criticalPath || []).some(
-        (number) => String(number) === String(op.op_number)
-      );
+      const isCritical = Boolean(operation.is_critical)
+        || (AdminState.criticalPath || []).some(
+          (criticalNumber) => String(criticalNumber) === String(number)
+        );
       const showDeps = document.getElementById('ganttShowDeps')?.checked !== false;
-      const prev = showDeps ? (Array.isArray(op.prev_ops) ? op.prev_ops : []).slice(-2) : [];
-      const deps = prev.map((number) => `op${number}`).join(', ');
+      const rawPrev = operation.prev_ops ?? operation.dependencies ?? [];
+      const prev = showDeps
+        ? (Array.isArray(rawPrev) ? rawPrev : String(rawPrev).split(',').map((item) => item.trim()).filter(Boolean)).slice(-2)
+        : [];
+      const deps = prev.map((previousNumber) => `op${String(previousNumber).replace(/^T/i, '')}`).join(', ');
+      const durationHours = Number(
+        sourceOperation.duration
+        ?? sourceOperation.duration_hours
+        ?? ((operation.duration_days ?? operation.duration ?? 0) * 8)
+      ) || 0;
 
       return {
-        id: `op${op.op_number}`,
-        name: truncate(op.name || ('#' + op.op_number), 28),
+        id: `op${number}`,
+        name: truncate(operation.name || sourceOperation.name || ('#' + number), 28),
         start, end, progress, dependencies: deps,
-        custom_class: isCritical ? 'gantt-critical' : `gantt-${op.status || 'pending'}`,
-        _op_number: op.op_number,
-        _op_id: op.id,
-        _brigade: typeof getBrigadeName === 'function' ? getBrigadeName(getOperationBrigadeId(op)) : '—',
-        _duration: op.duration || 0,
-        _status: op.status || 'pending'
+        custom_class: isCritical ? 'gantt-critical' : `gantt-${status === 'planned' ? 'pending' : status}`,
+        _op_number: number,
+        _op_id: sourceOperation.id ?? operation.id,
+        _brigade: typeof getBrigadeName === 'function'
+          ? getBrigadeName(operation.brigade_id ?? getOperationBrigadeId(sourceOperation))
+          : '—',
+        _duration: durationHours,
+        _status: status
       };
     });
   
