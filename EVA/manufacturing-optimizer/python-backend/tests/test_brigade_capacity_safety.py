@@ -15,7 +15,7 @@ class BrigadeCapacityHelperTests(unittest.TestCase):
         self.conn.executescript("""
             CREATE TABLE brigades (id INTEGER PRIMARY KEY, max_capacity INTEGER);
             CREATE TABLE workers (id INTEGER PRIMARY KEY, brigade_id INTEGER);
-            INSERT INTO brigades VALUES (1, 2), (2, 1);
+            INSERT INTO brigades VALUES (1, 2), (2, 2);
             INSERT INTO workers VALUES (10, 1), (11, 1), (12, 2);
         """)
         self.cursor = self.conn.cursor()
