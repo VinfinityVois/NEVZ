@@ -1248,36 +1248,77 @@ function loadOperationsPageFromCache(page) {
   console.log(`📄 Страница ${page}: операции ${startIndex + 1}-${endIndex} из ${filteredOperationsCache.length} (фильтровано)`);
 }
 
+function normalizeOperationFilterText(value) {
+  return String(value ?? '')
+    .normalize('NFKC')
+    .toLocaleLowerCase('ru')
+    .replace(/ё/g, 'е')
+    .replace(/\\s+/g, ' ')
+    .trim();
+}
+
+function getOperationBrigadeId(operation) {
+  return operation?.brigade_id
+    ?? operation?.brigadeId
+    ?? operation?.brigade?.id
+    ?? operation?.team_id
+    ?? null;
+}
+
+function getOperationBrigade(operation) {
+  const brigadeId = getOperationBrigadeId(operation);
+  const brigade = (AdminState.brigades || []).find(
+    (item) => String(item?.id ?? '').trim() === String(brigadeId ?? '').trim()
+  );
+  return {
+    id: brigadeId,
+    name: brigade?.name ?? operation?.brigade_name ?? operation?.brigade?.name ?? '',
+    number: brigade?.number ?? brigade?.brigade_number ?? brigade?.code
+      ?? operation?.brigade_number ?? operation?.brigade_no ?? ''
+  };
+}
+
 function applyFilters() {
   const DOM = getDOM();
-  const search = String(DOM.searchOperations?.value ?? '').trim().toLocaleLowerCase('ru');
+  const search = normalizeOperationFilterText(DOM.searchOperations?.value);
   const status = String(DOM.filterStatus?.value ?? '').trim();
   const brigade = String(DOM.filterBrigade?.value ?? '').trim();
 
   currentFilters = { search, status, brigade };
 
-  const asText = (value) => String(value ?? '').toLocaleLowerCase('ru').trim();
   const source = Array.isArray(allOperationsCache) ? allOperationsCache : [];
+  const searchTokens = search ? search.split(' ').filter(Boolean) : [];
 
   filteredOperationsCache = source.filter((op) => {
     if (!op || typeof op !== 'object') return false;
 
-    if (search) {
+    const brigadeInfo = getOperationBrigade(op);
+    const operationBrigadeId = String(brigadeInfo.id ?? '').trim();
+
+    if (searchTokens.length) {
       const searchable = [
-        op.name, op.op_number, op.drawing, op.location,
-        op.room_number, op.post, op.description
-      ].map(asText).join(' ');
-      if (!searchable.includes(search)) return false;
+        op.id, op.op_number, op.operation_number, op.name, op.drawing,
+        op.location, op.room_number, op.post, op.description,
+        op.prev_ops, op.next_ops, op.duration, op.labor_hours,
+        op.people_count, op.status, op.start_date, op.end_date,
+        brigadeInfo.id, brigadeInfo.name, brigadeInfo.number,
+        operationBrigadeId ? `бригада ${operationBrigadeId}` : '',
+        operationBrigadeId ? `№ ${operationBrigadeId}` : ''
+      ].map(normalizeOperationFilterText).join(' ');
+      if (!searchTokens.every((token) => searchable.includes(token))) return false;
     }
 
-    if (status && String(op.status ?? '') !== status) return false;
-    if (brigade && String(op.brigade_id ?? '') !== brigade) return false;
+    if (status && String(op.status ?? '').trim() !== status) return false;
+    if (brigade && operationBrigadeId !== brigade) return false;
     return true;
   });
 
   window.filteredOperationsCache = filteredOperationsCache;
   totalOperations = filteredOperationsCache.length;
   currentPage = 1;
+  AdminState.selectedOperation = null;
+  if (DOM.editOperationBtn) DOM.editOperationBtn.disabled = true;
+  if (DOM.deleteOperationBtn) DOM.deleteOperationBtn.disabled = true;
 
   loadOperationsPageFromCache(1);
   updateFilterInfo();
@@ -1286,8 +1327,8 @@ function applyFilters() {
 function updateFilterInfo() {
   const filterInfo = document.getElementById('filterInfo');
   if (filterInfo) {
-      const total = allOperationsCache.length;
-      const filtered = filteredOperationsCache.length;
+      const total = Array.isArray(allOperationsCache) ? allOperationsCache.length : 0;
+      const filtered = Array.isArray(filteredOperationsCache) ? filteredOperationsCache.length : 0;
       
       if (filtered === total) {
           filterInfo.textContent = `Всего: ${total} операций`;
@@ -1304,19 +1345,32 @@ function populateFilters() {
     const DOM = getDOM();
     if (!DOM.filterBrigade) return;
 
-    const selected = String(DOM.filterBrigade.value || currentFilters.brigade || '');
+    const selected = String(DOM.filterBrigade.value || currentFilters.brigade || '').trim();
     const brigades = [...(AdminState.brigades || [])]
-      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ru'));
+      .filter((brigade) => brigade && brigade.id != null)
+      .sort((a, b) => {
+        const aNumber = Number(a.number ?? a.brigade_number ?? a.id);
+        const bNumber = Number(b.number ?? b.brigade_number ?? b.id);
+        if (Number.isFinite(aNumber) && Number.isFinite(bNumber) && aNumber !== bNumber) {
+          return aNumber - bNumber;
+        }
+        return String(a.name || '').localeCompare(String(b.name || ''), 'ru');
+      });
 
     DOM.filterBrigade.innerHTML = '<option value="">Все бригады</option>' +
       brigades.map((brigade) => {
-        const id = String(brigade.id ?? '');
-        const name = escapeHtml(brigade.name || `Бригада #${id}`);
-        return `<option value="${escapeHtml(id)}">${name}</option>`;
+        const id = String(brigade.id).trim();
+        const number = brigade.number ?? brigade.brigade_number ?? brigade.code ?? id;
+        const name = String(brigade.name || 'Без названия');
+        const label = `№${number} — ${name}`;
+        return `<option value="${escapeHtml(id)}">${escapeHtml(label)}</option>`;
       }).join('');
 
-    if (selected && brigades.some((brigade) => String(brigade.id) === selected)) {
+    if (selected && brigades.some((brigade) => String(brigade.id).trim() === selected)) {
       DOM.filterBrigade.value = selected;
+    } else {
+      DOM.filterBrigade.value = '';
+      currentFilters.brigade = '';
     }
 
     populateWorkerBrigadeFilter?.();
@@ -2186,9 +2240,14 @@ async function deleteSelectedOperation() {
 }
 
 function getBrigadeName(id) {
-    if (!id) return '-';
-    const b = AdminState.brigades.find(b => b.id === id);
-    return b?.name || `Бригада ${id}`;
+    if (id == null || id === '') return '—';
+    const key = String(id).trim();
+    const brigade = (AdminState.brigades || []).find(
+        (item) => String(item?.id ?? '').trim() === key
+    );
+    if (!brigade) return `Бригада №${key}`;
+    const number = brigade.number ?? brigade.brigade_number ?? brigade.code ?? brigade.id;
+    return `№${number} · ${brigade.name || 'Бригада'}`;
 }
 
 // ================================================================
@@ -8162,28 +8221,47 @@ function renderGantt() {
     const ordered = ganttOrder.map(n => byNum[n]).filter(Boolean)
         .concat(ops.filter(o => !ganttOrder.includes(o.op_number)));
   
-    const tasks = ordered.map(op => {
-      let start = op.start_date;
-      let end = op.end_date;
-      if (!start) {
-        const base = new Date();
-        base.setDate(base.getDate() + Math.floor((op.op_number || 0) * 0.2));
-        start = base.toISOString().slice(0, 10);
-      }
-      if (!end) {
-        const s = new Date(start);
-        s.setDate(s.getDate() + Math.max(1, Math.ceil((op.duration || 8) / 8)));
-        end = s.toISOString().slice(0, 10);
-      }
+    const isValidGanttDate = (value) => {
+      if (!value) return false;
+      const date = new Date(value);
+      return Number.isFinite(date.getTime());
+    };
+    const scheduledOperations = ordered.filter((op) =>
+      isValidGanttDate(op.start_date) && isValidGanttDate(op.end_date)
+    );
+    const unscheduledCount = ordered.length - scheduledOperations.length;
+    const info = document.getElementById('ganttScheduleInfo');
+    if (info) {
+      info.textContent = unscheduledCount
+        ? `В расписании: ${scheduledOperations.length} · Без плановых дат: ${unscheduledCount}`
+        : `В расписании: ${scheduledOperations.length} операций`;
+      info.classList.toggle('has-unscheduled', unscheduledCount > 0);
+    }
+
+    if (!scheduledOperations.length) {
+      container.innerHTML = `
+        <div class="gantt-empty-state">
+          <strong>Плановые даты пока не заданы</strong>
+          <span>Диаграмма строится по фактическим start_date и end_date. У операций без дат полосы не создаются, чтобы не показывать вымышленное расписание.</span>
+          <small>Операций без плановых дат: ${unscheduledCount}</small>
+        </div>`;
+      return;
+    }
+
+    const tasks = scheduledOperations.map(op => {
+      const start = String(op.start_date).slice(0, 10);
+      const end = String(op.end_date).slice(0, 10);
       let progress = 0;
       if (op.status === 'completed') progress = 100;
-      else if (op.status === 'in_progress') progress = 50;
-  
-      const isCritical = (AdminState.criticalPath || []).includes(op.op_number);
+      else if (op.status === 'in_progress') progress = Number(op.progress ?? 50);
+
+      const isCritical = (AdminState.criticalPath || []).some(
+        (number) => String(number) === String(op.op_number)
+      );
       const showDeps = document.getElementById('ganttShowDeps')?.checked !== false;
-      const prev = showDeps ? (op.prev_ops || []).slice(-2) : [];
-      const deps = prev.map(p => `op${p}`).join(', ');
-  
+      const prev = showDeps ? (Array.isArray(op.prev_ops) ? op.prev_ops : []).slice(-2) : [];
+      const deps = prev.map((number) => `op${number}`).join(', ');
+
       return {
         id: `op${op.op_number}`,
         name: truncate(op.name || ('#' + op.op_number), 28),
@@ -8191,7 +8269,7 @@ function renderGantt() {
         custom_class: isCritical ? 'gantt-critical' : `gantt-${op.status || 'pending'}`,
         _op_number: op.op_number,
         _op_id: op.id,
-        _brigade: typeof getBrigadeName === 'function' ? getBrigadeName(op.brigade_id) : '—',
+        _brigade: typeof getBrigadeName === 'function' ? getBrigadeName(getOperationBrigadeId(op)) : '—',
         _duration: op.duration || 0,
         _status: op.status || 'pending'
       };
@@ -8201,10 +8279,10 @@ function renderGantt() {
       view_mode: document.getElementById('ganttViewMode')?.value || 'Week',
       date_format: 'YYYY-MM-DD',
       language: 'ru',
-      bar_height: 28,
+      bar_height: 19,
       bar_corner_radius: 4,
       arrow_curve: 5,
-      padding: 18,
+      padding: 7,
       // в 0.6.x нет полноценного readonly — блокируем CSS + игнор в колбэках
       custom_popup_html: function (task) {
         const cache = window.allOperationsCache || [];
