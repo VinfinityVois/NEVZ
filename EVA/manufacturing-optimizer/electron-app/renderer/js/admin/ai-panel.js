@@ -270,7 +270,8 @@ export class AIPanel {
                         ?? result?.total_duration_days
                         ?? 0
                       ) || 0,
-                      criticalPath: (() => {
+                      criticalPathBasis: plan?.critical_path_basis || null,
+                    criticalPath: (() => {
                         const raw =
                           plan?.critical_path_ids ||
                           result?.critical_path_ids ||
@@ -973,6 +974,7 @@ export class AIPanel {
               <div style="font-size:18px;font-weight:700;color:#22c55e;">${hasDuration ? pd.toFixed(1) : '—'}</div>
               <div style="font-size:11px;color:#6b7280;">Дней проект</div>
             </div>
+            <div style="width:100%;font-size:10px;color:#64748b;margin-top:6px;">Критичность: ${summary.criticalPathBasis === 'dependencies_posts_brigades_actual_schedule' ? 'с учётом зависимостей, постов и бригад' : 'по исходному CPM / fallback'}</div>
             <div style="flex:1;min-width:80px;background:#fffbeb;border-radius:8px;padding:10px;text-align:center;">
               <div style="font-size:18px;font-weight:700;color:#f59e0b;">${summary.leveled ? 'Да' : 'Нет'}</div>
               <div style="font-size:11px;color:#6b7280;">Leveling</div>
