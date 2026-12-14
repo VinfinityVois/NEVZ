@@ -35,7 +35,7 @@ class AdminFiltersAndSidebarTests(unittest.TestCase):
     def test_operations_filter_uses_full_source_cache_and_combines_conditions(self):
         body = self.function_body("applyFilters")
         self.assertIn("allOperationsCache", body)
-        self.assertIn("searchable.includes(search)", body)
+        self.assertIn("searchable.includes(token)", body)
         self.assertIn("op.status", body)
         self.assertIn("getOperationBrigade(op)", body)
         self.assertIn("searchTokens.every", body)
