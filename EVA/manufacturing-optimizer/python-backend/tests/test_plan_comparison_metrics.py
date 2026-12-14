@@ -77,6 +77,19 @@ class PlanComparisonMetricsTests(unittest.TestCase):
         self.assertIsNone(post["utilization_pct"])
         self.assertFalse(post["intervals_known"])
 
+    def test_partial_schedule_does_not_publish_incomplete_post_utilization(self):
+        metrics = extract_plan_metrics({
+            "tasks": [
+                {"id": "scheduled", "post": 1, "start_day": 0, "end_day": 2, "duration": 2},
+                {"id": "unscheduled", "post": 2, "duration": 1},
+            ],
+        })
+
+        self.assertIsNone(metrics["posts"][0]["utilization_pct"])
+        self.assertIsNone(metrics["posts"][0]["idle_days"])
+        self.assertFalse(metrics["posts"][0]["intervals_known"])
+        self.assertIsNone(metrics["posts"][1]["utilization_pct"])
+
     def test_zero_duration_is_not_replaced_by_another_metric(self):
         metrics = extract_plan_metrics({
             "total_duration_days": 0,
