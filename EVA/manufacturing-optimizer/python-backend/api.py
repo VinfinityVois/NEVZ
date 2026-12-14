@@ -1952,15 +1952,16 @@ async def create_worker(worker: WorkerCreate):
         if 'UNIQUE constraint failed: workers.login' in str(e):
             raise HTTPException(status_code=400, detail="Login already exists")
         raise HTTPException(status_code=400, detail=f"DB Error: {e}")
-    except Exception as e:
+    except Exception:
         conn.close()
-        print(f"[API] Error creating worker: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        print(f"[API] Error creating worker {worker.login}")
+        raise HTTPException(status_code=500, detail="Не удалось создать сотрудника")
 
 @app.put("/workers/{worker_id}", dependencies=[Depends(require_admin)])
 async def update_worker(worker_id: int, data: Dict):
     """Обновить рабочего"""
-    print(f"[API] Updating worker {worker_id}: {data}")
+    # Never write request values to logs: the payload may contain a plaintext password.
+    print(f"[API] Updating worker {worker_id}; fields={sorted(data.keys())}")
     
     conn = get_db()
     cursor = conn.cursor()
@@ -2025,32 +2026,81 @@ async def delete_worker(worker_id: int):
 
 @app.post("/workers/transfer", dependencies=[Depends(require_admin)])
 async def transfer_worker(request: TransferWorkerRequest):
-    """Перевод рабочего в другую бригаду"""
+    """Перевод рабочего в другую бригаду с проверкой обеих записей."""
     conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "UPDATE workers SET brigade_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-        (request.new_brigade_id, request.worker_id)
-    )
-    conn.commit()
-    conn.close()
-    return {"status": "transferred", "worker_id": request.worker_id, "new_brigade_id": request.new_brigade_id}
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.cursor()
+        worker = cursor.execute(
+            "SELECT id FROM workers WHERE id = ?", (request.worker_id,)
+        ).fetchone()
+        if not worker:
+            raise HTTPException(status_code=404, detail="Работник не найден")
+        if request.new_brigade_id is not None:
+            brigade = cursor.execute(
+                "SELECT id FROM brigades WHERE id = ?", (request.new_brigade_id,)
+            ).fetchone()
+            if not brigade:
+                raise HTTPException(status_code=404, detail="Целевая бригада не найдена")
+        cursor.execute(
+            "UPDATE workers SET brigade_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (request.new_brigade_id, request.worker_id)
+        )
+        conn.commit()
+        return {"status": "transferred", "worker_id": request.worker_id, "new_brigade_id": request.new_brigade_id}
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=500, detail="Не удалось перевести сотрудника")
+    finally:
+        conn.close()
+
 
 @app.post("/workers/assign-brigadier", dependencies=[Depends(require_admin)])
 async def assign_brigadier(request: AssignBrigadierRequest):
-    """Назначить рабочего бригадиром"""
+    """Назначить существующего сотрудника бригадиром выбранной бригады."""
     conn = get_db()
-    cursor = conn.cursor()
-    
-    cursor.execute("UPDATE workers SET is_brigadier = 0 WHERE brigade_id = ?", (request.brigade_id,))
-    cursor.execute(
-        "UPDATE workers SET is_brigadier = 1, brigade_id = ? WHERE id = ?",
-        (request.brigade_id, request.worker_id)
-    )
-    
-    conn.commit()
-    conn.close()
-    return {"status": "assigned", "worker_id": request.worker_id, "brigade_id": request.brigade_id}
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.cursor()
+        brigade = cursor.execute(
+            "SELECT id FROM brigades WHERE id = ?", (request.brigade_id,)
+        ).fetchone()
+        if not brigade:
+            raise HTTPException(status_code=404, detail="Бригада не найдена")
+        worker = cursor.execute(
+            "SELECT id, role FROM workers WHERE id = ?", (request.worker_id,)
+        ).fetchone()
+        if not worker:
+            raise HTTPException(status_code=404, detail="Работник не найден")
+        if worker["role"] == "admin":
+            raise HTTPException(status_code=422, detail="Нельзя назначить администратора бригадиром")
+
+        # Both changes are atomic: a failed assignment cannot clear the current brigadier.
+        cursor.execute(
+            "UPDATE workers SET is_brigadier = 0, updated_at = CURRENT_TIMESTAMP WHERE brigade_id = ?",
+            (request.brigade_id,)
+        )
+        cursor.execute(
+            "UPDATE workers SET is_brigadier = 1, brigade_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (request.brigade_id, request.worker_id)
+        )
+        conn.commit()
+        return {"status": "assigned", "worker_id": request.worker_id, "brigade_id": request.brigade_id}
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=500, detail="Не удалось назначить бригадира")
+    finally:
+        conn.close()
 
 # ================================================================
 # ЗАДАЧИ БРИГАД
