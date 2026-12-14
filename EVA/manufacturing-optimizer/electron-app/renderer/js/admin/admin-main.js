@@ -7286,10 +7286,9 @@ async function runOptimization() {
         // If an administrator has saved shift calendars, replace the abstract
         // day-based dates with a resource- and shift-aware interval plan.
         try {
-          const calendarPlan = await productionCalendarManager.schedulePlan(
-            result?.plan,
-            ops2
-          );
+          const calendarPlan = result?.success !== false && result?.plan?.tasks?.length
+            ? await productionCalendarManager.schedulePlan(result.plan, ops2)
+            : null;
           if (calendarPlan) result.plan = calendarPlan;
         } catch (calendarError) {
           console.warn('Календарное планирование не выполнено:', calendarError);
