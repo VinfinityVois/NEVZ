@@ -3792,3 +3792,38 @@ body.sidebar-collapsed .main-content {
         min-height: 180px;
     }
 }
+
+/* Keep the operations register compact while preserving readable details. */
+#operations-tab #operationsTableContainer .table {
+    min-width: 1500px;
+    table-layout: auto;
+}
+#operations-tab #operationsTableContainer th,
+#operations-tab #operationsTableContainer td {
+    padding-left: 8px;
+    padding-right: 8px;
+}
+#operations-tab #operationsTableContainer td:nth-child(4),
+#operations-tab #operationsTableContainer td:nth-child(5) {
+    max-width: 92px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+#operations-tab #operationsTableContainer td:nth-child(6) {
+    max-width: 210px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#operations-tab #operationsTableContainer td:nth-child(7),
+#operations-tab #operationsTableContainer td:nth-child(12) {
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#operations-tab #operationsTableContainer td:nth-child(10),
+#operations-tab #operationsTableContainer td:nth-child(13),
+#operations-tab #operationsTableContainer td:nth-child(14) {
+    white-space: nowrap;
+}
