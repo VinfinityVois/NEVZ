@@ -60,7 +60,7 @@ def _write_store(path: Path, data: dict[str, Any]) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         handle = tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", newline="\\n",
+            mode="w", encoding="utf-8", newline="\n",
             prefix=f".{path.name}.", suffix=".tmp",
             dir=str(path.parent), delete=False,
         )
