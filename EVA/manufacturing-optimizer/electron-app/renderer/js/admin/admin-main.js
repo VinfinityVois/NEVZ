@@ -8769,7 +8769,7 @@ function fillChatTemplatesAdmin() {
 }
 
 async function loadChatThreadsAdmin() {
-  const r = await fetch(API_CHAT + '/chat/threads?role=admin&limit=100');
+  const r = await fetch(API_CHAT + '/chat/threads?limit=100', { headers: adminSessionHeaders() });
   if (!r.ok) return;
   const d = await r.json();
   ChatState.threads = d.items || [];
@@ -8907,8 +8907,8 @@ async function openChatThreadAdmin(tid) {
   const metaEl = document.getElementById('chatPeerMeta');
   if (nameEl) nameEl.textContent = t?.peer_name || t?.subject || ('#' + tid);
   if (metaEl) metaEl.textContent = (t?.peer_type || '') + (t?.brigade_id != null ? ' · бр. ' + t.brigade_id : '');
-  await fetch(API_CHAT + '/chat/threads/' + tid + '/read?role=admin', { method: 'POST' });
-  const r = await fetch(API_CHAT + '/chat/threads/' + tid + '/messages');
+  await fetch(API_CHAT + '/chat/threads/' + tid + '/read', { method: 'POST', headers: adminSessionHeaders() });
+  const r = await fetch(API_CHAT + '/chat/threads/' + tid + '/messages', { headers: adminSessionHeaders() });
   const d = r.ok ? await r.json() : { items: [] };
   const box = document.getElementById('chatMessages');
   if (!box) return;
@@ -8953,7 +8953,7 @@ async function adminStartChatFromSelect() {
         '/chat/start',
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminSessionHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           peer_type: peer_type === 'admin' ? 'worker' : peer_type,
           peer_id: peer_type === 'admin' ? 0 : peer_id,
@@ -9030,7 +9030,7 @@ async function deleteChatThread(threadId) {
       threadId +
       '?role=' +
       encodeURIComponent(role),
-    { method: 'DELETE' }
+    { method: 'DELETE', headers: adminSessionHeaders() }
   );
   if (!r.ok) {
     alert('Не удалось удалить: HTTP ' + r.status);
@@ -9061,7 +9061,7 @@ async function sendChatMessageAdmin() {
   try {
     const r = await fetch(API_CHAT + '/chat/reply', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: adminSessionHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         thread_id: ChatState.activeId,
         body,
