@@ -410,7 +410,7 @@ def save_production_calendar_config(req: ProductionCalendarConfigIn):
                 "start": start.isoformat(),
                 "end": end.isoformat(),
             })
-        payload = json.loads(req.json(ensure_ascii=False))
+        payload = req.model_dump(mode="json")
         payload["maintenance"] = maintenance
         save_calendar_config(default_config_path(get_db_path()), payload)
         return {
