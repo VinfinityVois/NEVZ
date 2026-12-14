@@ -129,7 +129,7 @@ if str(_here) not in sys.path:
 
 # ===== AUTH — всегда, даже если AI упал =====
 try:
-    from auth_api import router as auth_router, login as authenticate_login, LoginRequest, require_admin, get_current_user
+    from auth_api import router as auth_router, login as authenticate_login, LoginRequest, require_admin, get_current_user, revoke_user_sessions
     app.include_router(auth_router)
     print("[OK] Auth endpoints loaded")
     for r in auth_router.routes:
@@ -758,8 +758,9 @@ async def auth_reset(body: AuthResetBody):
         conn.commit()
     finally:
         conn.close()
+    revoke_user_sessions(rec["id"])
     del _RESET_CODES[key]
-    return {"success": True, "message": "Пароль обновлён"}
+    return {"success": True, "message": "Пароль обновлён. Выполнен выход из активных сессий"}
 
 
 @app.get("/auth/worker/{worker_id}/dashboard")
