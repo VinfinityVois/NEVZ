@@ -65,6 +65,11 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("requested_horizon_days > req.planning_horizon_days", self.api)
         self.assertIn("Максимальный горизонт календарного планирования — 730 дней", self.api)
 
+    def test_calendar_config_validates_exception_shifts_on_neighboring_dates(self):
+        self.assertIn("exception_date - timedelta(days=1)", self.api)
+        self.assertIn("exception_date + timedelta(days=1)", self.api)
+        self.assertIn("night shift that overlaps the next day's", self.api)
+
     def test_calendar_manager_never_invents_missing_operation_duration(self):
         self.assertIn("missingDurations", self.manager)
         self.assertIn("duration_source", self.manager)
