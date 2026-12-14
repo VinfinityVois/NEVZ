@@ -213,7 +213,18 @@ def _plan_duration_days(plan: Dict[str, Any], tasks: List[Dict[str, Any]]) -> Op
 
 
 def _post_metrics(tasks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Шесть строк постов; неизвестные интервальные метрики остаются None."""
+    """Шесть постов в пределах общего временного окна сравниваемого плана."""
+    all_intervals = [
+        interval for task in tasks if isinstance(task, dict)
+        for interval in [_task_interval(task)] if interval is not None
+    ]
+    project_start = min((item[0] for item in all_intervals), default=None)
+    project_end = max((item[1] for item in all_intervals), default=None)
+    project_span = (
+        max(0.0, project_end - project_start)
+        if project_start is not None and project_end is not None else None
+    )
+
     result = []
     for post_id in range(1, 7):
         post_tasks = [
@@ -221,51 +232,52 @@ def _post_metrics(tasks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             if isinstance(task, dict)
             and str(task.get("post", task.get("post_id", ""))) == str(post_id)
         ]
-        intervals = [_task_interval(task) for task in post_tasks]
-        intervals = [item for item in intervals if item is not None]
+        intervals = [
+            interval for task in post_tasks
+            for interval in [_task_interval(task)] if interval is not None
+        ]
         work_days = 0.0
         for task in post_tasks:
             raw = _first_present(task, ["duration_days", "duration"])
             if raw is not None:
                 work_days += max(_num(raw), 0.0)
+            else:
+                interval = _task_interval(task)
+                if interval is not None:
+                    work_days += max(0.0, interval[1] - interval[0])
 
-        span = None
-        idle = None
-        utilization = None
+        covered = 0.0
         overlap_days = 0.0
         if intervals:
             ordered = sorted(intervals, key=lambda item: (item[0], item[1]))
-            span = max(item[1] for item in ordered) - min(item[0] for item in ordered)
-            covered = 0.0
-            union_start = union_end = None
-            for start, end in ordered:
-                if union_start is None:
-                    union_start, union_end = start, end
-                elif start <= union_end:
-                    overlap_days += max(0.0, min(union_end, end) - start)
+            union_start, union_end = ordered[0]
+            for start, end in ordered[1:]:
+                if start <= union_end:
                     union_end = max(union_end, end)
                 else:
                     covered += union_end - union_start
                     union_start, union_end = start, end
-            if union_start is not None:
-                covered += union_end - union_start
+            covered += union_end - union_start
             interval_work = sum(max(0.0, end - start) for start, end in ordered)
             overlap_days = max(0.0, interval_work - covered)
-            idle = max(0.0, span - covered)
-            utilization = (covered / span * 100.0) if span > 1e-12 else (100.0 if covered > 0 else 0.0)
 
+        idle = max(0.0, project_span - covered) if project_span is not None else None
+        utilization = (
+            covered / project_span * 100.0
+            if project_span is not None and project_span > 1e-12
+            else (0.0 if project_span == 0 else None)
+        )
         result.append({
             "post": post_id,
             "operations_count": len(post_tasks),
             "scheduled_work_days": round(work_days, 4),
-            "span_days": round(span, 4) if span is not None else None,
+            "span_days": round(project_span, 4) if project_span is not None else None,
             "idle_days": round(idle, 4) if idle is not None else None,
             "utilization_pct": round(utilization, 2) if utilization is not None else None,
-            "overlap_days": round(overlap_days, 4) if intervals else None,
+            "overlap_days": round(overlap_days, 4) if intervals else (0.0 if project_span is not None else None),
             "intervals_known": len(intervals) == len(post_tasks),
         })
     return result
-
 
 def extract_plan_metrics(plan: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """Единая сводка из ответа build_plan / CPM без подмены отсутствующих данных нулями."""
@@ -392,8 +404,8 @@ def extract_plan_metrics(plan: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "formula_note": {
             "total_float": "TF = LS - ES = LF - EF",
             "critical": "is_critical ⇔ |TF| ≈ 0",
-            "post_utilization": "covered scheduled interval / post schedule span × 100%",
-            "post_idle": "post schedule span - covered scheduled intervals",
+            "post_utilization": "covered post intervals / overall plan time window × 100%",
+            "post_idle": "overall plan time window - covered post intervals",
         },
     }
 
