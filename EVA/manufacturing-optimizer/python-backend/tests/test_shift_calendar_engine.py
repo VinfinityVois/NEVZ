@@ -122,6 +122,23 @@ class IntervalSchedulerTests(unittest.TestCase):
         self.assertEqual("2026-12-14T08:00:00", by_id["A"]["start"])
         self.assertEqual("2026-12-14T10:00:00", by_id["B"]["start"])
 
+    def test_critical_priority_is_scheduled_before_normal_priority(self):
+        scheduler = IntervalScheduler(self.plant, self.post, self.brigade, hours_per_day=8)
+        result = scheduler.build([
+            {"id": "NORMAL", "post": 1, "brigade_id": "b1", "duration_hours": 2, "priority": 3},
+            {"id": "CRITICAL", "post": 1, "brigade_id": "b1", "duration_hours": 2, "priority": 1},
+        ], datetime(2026, 12, 14, 8))
+        by_id = {item["id"]: item for item in result["tasks"]}
+        self.assertEqual("2026-12-14T08:00:00", by_id["CRITICAL"]["start"])
+        self.assertEqual("2026-12-14T10:00:00", by_id["NORMAL"]["start"])
+
+    def test_non_positive_priority_is_rejected(self):
+        scheduler = IntervalScheduler(self.plant)
+        with self.assertRaises(IntervalSchedulingError):
+            scheduler.build([
+                {"id": "A", "duration_hours": 1, "priority": 0}
+            ], datetime(2026, 12, 14, 8))
+
     def test_maintenance_window_blocks_only_the_selected_resource(self):
         working = [WorkingInterval(datetime(2026, 12, 14, 8), datetime(2026, 12, 14, 17))]
         scheduler = IntervalScheduler(
