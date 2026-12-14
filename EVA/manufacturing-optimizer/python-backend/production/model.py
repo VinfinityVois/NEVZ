@@ -210,6 +210,8 @@ def apply_post_constraints(
         if task_id not in scheduled_by_id:
             continue
         dependencies = source.get("dependencies") or source.get("predecessors") or []
+        if isinstance(dependencies, (str, int)):
+            dependencies = [dependencies]
         for dependency in dependencies:
             predecessor_id = str(dependency)
             if predecessor_id in scheduled_by_id:
