@@ -23,6 +23,7 @@ import sqlite3
 import csv
 import json
 import random
+import secrets
 import argparse
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -340,11 +341,11 @@ def seed_database():
         )
 
     workers = [
-        (1, 'Иванов И.И.', 'Раскройщик', 'worker', 2, '["раскрой"]', 'online', 'ivanov', hash_password('123'), 0),
-        (2, 'Петров П.П.', 'Швея', 'worker', 3, '["пошив"]', 'online', 'petrov', hash_password('123'), 0),
-        (3, 'Сидорова А.В.', 'Раскройщик', 'worker', 2, '["раскрой"]', 'busy', 'sidorova', hash_password('123'), 0),
-        (4, 'Кузнецов Н.С.', 'Бригадир', 'brigadier', 2, '["управление"]', 'online', 'kuznetsov', hash_password('123'), 1),
-        (5, 'Администратор', 'Админ', 'admin', None, '[]', 'online', 'admin', hash_password('admin123'), 0),
+        (1, 'Иванов И.И.', 'Раскройщик', 'worker', 2, '["раскрой"]', 'online', 'ivanov', hash_password(secrets.token_urlsafe(24)), 0),
+        (2, 'Петров П.П.', 'Швея', 'worker', 3, '["пошив"]', 'online', 'petrov', hash_password(secrets.token_urlsafe(24)), 0),
+        (3, 'Сидорова А.В.', 'Раскройщик', 'worker', 2, '["раскрой"]', 'busy', 'sidorova', hash_password(secrets.token_urlsafe(24)), 0),
+        (4, 'Кузнецов Н.С.', 'Бригадир', 'brigadier', 2, '["управление"]', 'online', 'kuznetsov', hash_password(secrets.token_urlsafe(24)), 1),
+        (5, 'Администратор', 'Админ', 'admin', None, '[]', 'online', 'admin', hash_password(secrets.token_urlsafe(24)), 0),
     ]
     for w in workers:
         cursor.execute(
@@ -462,7 +463,7 @@ def import_from_csv():
             cursor.execute("""
                 INSERT INTO workers (id, name, position, role, brigade_id, skills, status, login, password, is_brigadier)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (wid, f'Рабочий {wid}', 'Рабочий', 'worker', brigade_id, '[]', 'online', f'worker_{wid}', hash_password('123456'), 1 if i == 1 else 0))
+            """, (wid, f'Рабочий {wid}', 'Рабочий', 'worker', brigade_id, '[]', 'online', f'worker_{wid}', hash_password(secrets.token_urlsafe(24)), 1 if i == 1 else 0))
             wid += 1
 
     # Операции
@@ -607,7 +608,7 @@ def generate_test_data(brigades_count=500, workers_count=1000, groups_count=10, 
             INSERT INTO workers (id,name,position,role,brigade_id,skills,status,login,password,is_brigadier,phone,email)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
         """, (wid, full, random.choice(positions), 'worker', brigade_id, skills,
-              random.choice(['online','offline','busy']), login, hash_password('123456'),
+              random.choice(['online','offline','busy']), login, hash_password(secrets.token_urlsafe(24)),
               1 if random.random() < 0.05 else 0, f"+79{random.randint(100000000,999999999)}", f"{login}@company.ru"))
         wid += 1
 
