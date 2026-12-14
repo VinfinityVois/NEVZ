@@ -87,9 +87,14 @@ def _topological_order(tasks: Sequence[Mapping[str, Any]]) -> list[Mapping[str, 
     for task_id, degree in indegree.items():
         if degree == 0:
             try:
-                priority = int(by_id[task_id].get("priority", 1) or 1)
-                if priority <= 0:
-                    raise ValueError("priority must be positive")
+                raw_priority = by_id[task_id].get("priority", 1)
+                if raw_priority is None:
+                    raw_priority = 1
+                if isinstance(raw_priority, bool):
+                    raise ValueError("priority must be an integer")
+                priority = int(raw_priority)
+                if priority <= 0 or float(raw_priority) != priority:
+                    raise ValueError("priority must be a positive integer")
             except (TypeError, ValueError) as exc:
                 raise IntervalSchedulingError(f"Операция {task_id}: приоритет должен быть положительным целым числом") from exc
             # Convention: 1 = critical/highest priority; larger values are lower priority.
@@ -102,9 +107,14 @@ def _topological_order(tasks: Sequence[Mapping[str, Any]]) -> list[Mapping[str, 
             indegree[follower] -= 1
             if indegree[follower] == 0:
                 try:
-                    priority = int(by_id[follower].get("priority", 1) or 1)
-                    if priority <= 0:
-                        raise ValueError("priority must be positive")
+                    raw_priority = by_id[follower].get("priority", 1)
+                    if raw_priority is None:
+                        raw_priority = 1
+                    if isinstance(raw_priority, bool):
+                        raise ValueError("priority must be an integer")
+                    priority = int(raw_priority)
+                    if priority <= 0 or float(raw_priority) != priority:
+                        raise ValueError("priority must be a positive integer")
                 except (TypeError, ValueError) as exc:
                     raise IntervalSchedulingError(f"Операция {follower}: приоритет должен быть положительным целым числом") from exc
                 heappush(ready, (priority, order_index[follower], follower))
