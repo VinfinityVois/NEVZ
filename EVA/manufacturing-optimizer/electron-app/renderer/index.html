@@ -567,8 +567,8 @@ document.getElementById('forgotPassword').addEventListener('click', async (e) =>
       data.debug_code || ''
     );
     if (!code) return;
-    const np = prompt('Новый пароль (минимум 4 символа):');
-    if (!np || np.length < 4) return;
+    const np = prompt('Новый пароль (минимум 8 символов):');
+    if (!np || np.length < 8) return;
     const r2 = await fetch('http://127.0.0.1:8000/auth/reset-password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
