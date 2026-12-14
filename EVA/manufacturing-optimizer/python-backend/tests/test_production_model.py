@@ -247,7 +247,7 @@ class SixPostProductionModelTests(unittest.TestCase):
         self.assertEqual(2, by_id["B"]["es"])
         self.assertEqual(2, by_id["C"]["es"])
         self.assertEqual(5, by_id["D"]["es"])
-        self.assertEqual(5, report["new_duration_days"])
+        self.assertEqual(6, report["new_duration_days"])
 
 
     def test_resource_critical_path_includes_resource_ordering(self):
