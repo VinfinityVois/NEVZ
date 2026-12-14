@@ -292,7 +292,8 @@ export class AIPanel {
                         || plan?.leveling?.leveled
                         || plan?.stats?.leveling_applied),
                     postConflicts: Array.isArray(plan?.post_conflicts) ? plan.post_conflicts : [],
-                    postLeveling: plan?.post_leveling || null
+                    brigadeConflicts: Array.isArray(plan?.brigade_conflicts) ? plan.brigade_conflicts : [],
+                    postLeveling: plan?.resource_leveling || plan?.post_leveling || null
                 }
             };
             
@@ -952,6 +953,8 @@ export class AIPanel {
         const skipped = summary.skippedOperations ?? Math.max(0, loaded - inPlan);
         const fr = summary.filterReport?.reasons || {};
         const postConflicts = Array.isArray(summary.postConflicts) ? summary.postConflicts : [];
+        const brigadeConflicts = Array.isArray(summary.brigadeConflicts) ? summary.brigadeConflicts : [];
+        const resourceConflicts = postConflicts.length + brigadeConflicts.length;
         const postLeveling = summary.postLeveling || {};
         const postShifted = Number(postLeveling.shifted_tasks_count || 0);
         const postExtension = Number(postLeveling.extension_days || 0);
@@ -974,9 +977,9 @@ export class AIPanel {
               <div style="font-size:18px;font-weight:700;color:#f59e0b;">${summary.leveled ? 'Да' : 'Нет'}</div>
               <div style="font-size:11px;color:#6b7280;">Leveling</div>
             </div>
-            <div style="flex:1;min-width:80px;background:${postConflicts.length ? '#fef2f2' : '#f0fdf4'};border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:${postConflicts.length ? '#dc2626' : '#16a34a'};">${postConflicts.length}</div>
-              <div style="font-size:11px;color:#6b7280;">Конфликтов постов</div>
+            <div style="flex:1;min-width:80px;background:${resourceConflicts ? '#fef2f2' : '#f0fdf4'};border-radius:8px;padding:10px;text-align:center;">
+              <div style="font-size:18px;font-weight:700;color:${resourceConflicts ? '#dc2626' : '#16a34a'};">${resourceConflicts}</div>
+              <div style="font-size:11px;color:#6b7280;">Ресурсных конфликтов</div>
             </div>
             <div style="flex:1;min-width:80px;background:#eff6ff;border-radius:8px;padding:10px;text-align:center;">
               <div style="font-size:18px;font-weight:700;color:#1d4ed8;">${postShifted}</div>
@@ -990,7 +993,7 @@ export class AIPanel {
               завершено: ${fr.completed ?? '—'} · без номера: ${fr.noNumber ?? '—'} · без длительности: ${fr.noDuration ?? '—'}
             </div>` : ''}
           </div>
-          ${postConflicts.length ? '<div style="margin-top:10px;padding:10px 12px;border:1px solid #fecaca;background:#fff7f7;border-radius:8px;color:#991b1b;font-size:12px;">После расчёта остались пересечения операций на одном производственном посту. Требуется проверка расписания.</div>' : '<div style="margin-top:8px;font-size:11px;color:#64748b;">Пересечений по производственным постам не обнаружено.</div>'}
+          ${resourceConflicts ? '<div style="margin-top:10px;padding:10px 12px;border:1px solid #fecaca;background:#fff7f7;border-radius:8px;color:#991b1b;font-size:12px;">После расчёта остались пересечения по постам или бригадам. Требуется проверка расписания.</div>' : '<div style="margin-top:8px;font-size:11px;color:#64748b;">Пересечений по постам и бригадам не обнаружено.</div>'}
           ${postShifted ? `<div style="margin-top:6px;font-size:11px;color:#475569;">Постовое выравнивание: сдвинуто ${postShifted} операций; увеличение срока: ${postExtension.toFixed(2)} дн.</div>` : ''}
         `;
     }
