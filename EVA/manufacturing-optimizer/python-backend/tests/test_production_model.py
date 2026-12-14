@@ -5,6 +5,7 @@ from production.model import (
     ProductionModelError,
     ProductionPost,
     SixPostProductionModel,
+    analyze_post_conflicts,
 )
 
 
@@ -59,6 +60,25 @@ class SixPostProductionModelTests(unittest.TestCase):
         model = SixPostProductionModel()
         with self.assertRaises(ProductionModelError):
             model.validate_assignment("2")
+
+
+    def test_overlapping_operations_on_same_post_are_reported(self):
+        tasks = [
+            {"id": "A", "post": 1, "start": "2026-12-14T08:00:00", "end": "2026-12-14T12:00:00"},
+            {"id": "B", "post": 1, "start": "2026-12-14T10:00:00", "end": "2026-12-14T14:00:00"},
+            {"id": "C", "post": 2, "start": "2026-12-14T10:00:00", "end": "2026-12-14T14:00:00"},
+        ]
+        conflicts = analyze_post_conflicts(tasks)
+        self.assertEqual(1, len(conflicts))
+        self.assertEqual("post_overlap", conflicts[0]["type"])
+        self.assertEqual(["A", "B"], conflicts[0]["task_ids"])
+
+    def test_non_overlapping_operations_on_same_post_are_allowed(self):
+        tasks = [
+            {"id": "A", "post": 1, "start": "2026-12-14T08:00:00", "end": "2026-12-14T10:00:00"},
+            {"id": "B", "post": 1, "start": "2026-12-14T10:00:00", "end": "2026-12-14T12:00:00"},
+        ]
+        self.assertEqual([], analyze_post_conflicts(tasks))
 
 
 if __name__ == "__main__":
