@@ -145,7 +145,8 @@ def persist_operations_atomically(conn, operations: Sequence[Mapping[str, Any]])
     imported = 0
     updated = 0
     try:
-        conn.execute("BEGIN IMMEDIATE")
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
         cursor = conn.cursor()
         existing_numbers = {
             row[0] for row in cursor.execute("SELECT op_number FROM operations").fetchall()
