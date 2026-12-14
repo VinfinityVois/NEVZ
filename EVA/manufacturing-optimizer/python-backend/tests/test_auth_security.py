@@ -44,7 +44,7 @@ class AuthSessionTests(unittest.TestCase):
     def test_admin_login_requires_explicit_environment_password(self):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(HTTPException) as ctx:
-                auth_api.login(auth_api.LoginRequest(login="admin", password="admin123"))
+                auth_api.login(auth_api.LoginRequest(login="admin", password="legacy-default-password"))
         self.assertEqual(ctx.exception.status_code, 503)
 
     def test_admin_login_creates_server_side_session(self):
