@@ -3938,7 +3938,7 @@ body.sidebar-collapsed .main-content {
 
 .calendar-result-heading { margin:14px 0 8px; color:var(--text-primary,#1e293b); font-size:12px; }
 .calendar-bucket-table-wrap { max-height:320px; overflow:auto; border:1px solid var(--border-color,#e2e8f0); border-radius:9px; }
-.calendar-bucket-table { width:100%; border-collapse:collapse; min-width:620px; }
+.calendar-bucket-table { width:100%; border-collapse:collapse; min-width:760px; }
 .calendar-bucket-table th,.calendar-bucket-table td { padding:8px 10px; text-align:left; border-bottom:1px solid var(--border-color,#e2e8f0); font-size:10px; white-space:nowrap; }
 .calendar-bucket-table th { position:sticky; top:0; z-index:1; background:var(--surface-secondary,#f8fafc); color:var(--text-secondary,#64748b); }
 .calendar-bucket-table tr.is-overloaded td { background:rgba(239,68,68,.08); color:#b91c1c; font-weight:600; }
