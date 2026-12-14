@@ -60,6 +60,8 @@ class PasswordStoragePathTests(unittest.TestCase):
         self.assertIn("hash_password", seed_source)
         self.assertIn("secrets.token_urlsafe(24)", seed_source)
         self.assertNotIn('hash_password("admin123")', seed_source)
+        api_source = API.read_text(encoding="utf-8")
+        self.assertIn("hash_password(secrets.token_urlsafe(24))", api_source)
         core_create = ast.get_source_segment(core_source, functions["create_worker"])
         self.assertIn("hash_password(password)", core_create)
         self.assertIn("8 <= len(password) <= 1024", core_create)
