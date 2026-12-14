@@ -39,6 +39,30 @@ class PlanComparisonMetricsTests(unittest.TestCase):
         self.assertAlmostEqual(post["idle_days"], 2 / 3, places=4)
         self.assertAlmostEqual(post["utilization_pct"], 50, places=2)
 
+    def test_date_only_schedule_uses_full_calendar_days(self):
+        plan = {
+            "tasks": [
+                {"id": "a", "post": 4, "start_date": "2026-01-01", "end_date": "2026-01-01", "duration": 1},
+                {"id": "b", "post": 4, "start_date": "2026-01-03", "end_date": "2026-01-03", "duration": 1},
+            ],
+        }
+
+        post = extract_plan_metrics(plan)["posts"][3]
+
+        self.assertAlmostEqual(post["span_days"], 3, places=4)
+        self.assertAlmostEqual(post["idle_days"], 1, places=4)
+        self.assertAlmostEqual(post["utilization_pct"], 66.67, places=2)
+
+    def test_missing_baseline_diagnostics_remain_unknown(self):
+        metrics = extract_plan_metrics({
+            "tasks": [{"id": "a", "post": 1, "duration": 1}],
+        })
+
+        self.assertIsNone(metrics["resource_conflicts_count"])
+        self.assertIsNone(metrics["gaps_count"])
+        self.assertIsNone(metrics["critical_tasks_count"])
+        self.assertIsNone(metrics["zero_float_count"])
+
     def test_unknown_schedule_intervals_are_not_reported_as_zero_idle(self):
         metrics = extract_plan_metrics({
             "tasks": [{"id": "a", "post": 3, "duration": 2}],
