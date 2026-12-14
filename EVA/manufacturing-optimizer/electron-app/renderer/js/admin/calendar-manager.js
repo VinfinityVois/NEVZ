@@ -83,6 +83,7 @@ export class ProductionCalendarManager {
       hours_per_day: null,
       planning_horizon_days: 90,
       inherit_plant_calendar_for_brigades: true,
+      allow_brigade_reassignment: false,
       operation_policies: {}
     };
   }
@@ -147,6 +148,7 @@ export class ProductionCalendarManager {
     this.config.maintenance ||= [];
     this.config.planning_horizon_days ||= 90;
     this.config.inherit_plant_calendar_for_brigades ??= true;
+    this.config.allow_brigade_reassignment ??= false;
     this.config.plant_calendar ||= emptyProfile();
     this.selectedKey = this.profileKeys()[0] || 'plant';
     this.loaded = true;
@@ -273,6 +275,8 @@ export class ProductionCalendarManager {
     if (horizon) horizon.value = this.config.planning_horizon_days || 90;
     const inherit = document.getElementById('calendarInheritBrigade');
     if (inherit) inherit.checked = this.config.inherit_plant_calendar_for_brigades !== false;
+    const autoBalance = document.getElementById('calendarAutoBalanceBrigades');
+    if (autoBalance) autoBalance.checked = this.config.allow_brigade_reassignment === true;
     this.renderWeek(profile);
     this.renderExceptions(profile);
     this.renderMaintenance();
@@ -554,6 +558,7 @@ export class ProductionCalendarManager {
       this.readPolicies();
       this.config.planning_horizon_days = Number(document.getElementById('calendarHorizonDays')?.value || 90);
       this.config.inherit_plant_calendar_for_brigades = document.getElementById('calendarInheritBrigade')?.checked !== false;
+      this.config.allow_brigade_reassignment = document.getElementById('calendarAutoBalanceBrigades')?.checked === true;
       const timezone = document.getElementById('calendarTimezone')?.value || 'Europe/Moscow';
       for (const key of this.profileKeys()) this.getProfile(key).timezone = timezone;
       const result = await this.request('PUT', '/ai/calendar/config', this.config);
@@ -564,7 +569,7 @@ export class ProductionCalendarManager {
     }
   }
 
-  buildTasks(operations, plan) {
+  buildTasks(operations, plan, brigades = this.lastBrigades || []) {
     const source = (operations || []).filter(op =>
       op.status !== 'completed' && op.op_number != null && op.op_number !== ''
     );
@@ -655,6 +660,29 @@ export class ProductionCalendarManager {
       if (!Array.isArray(resourceIds)) {
         throw new Error(`Операция №${id}: список оборудования должен быть массивом ID.`);
       }
+      const brigadeCandidates = [];
+      if (this.config.allow_brigade_reassignment === true) {
+        for (const brigade of brigades || []) {
+          const brigadeId = String(brigade.id);
+          const hasOwnProfile = Object.prototype.hasOwnProperty.call(
+            this.config.brigade_calendars || {}, brigadeId
+          );
+          if (hasOwnProfile || this.config.inherit_plant_calendar_for_brigades !== false) {
+            brigadeCandidates.push(brigadeId);
+          }
+        }
+        const assignedBrigade = plannedTask.brigade_id ?? op.brigade_id;
+        if (assignedBrigade != null) {
+          const assignedId = String(assignedBrigade);
+          const hasOwnProfile = Object.prototype.hasOwnProperty.call(
+            this.config.brigade_calendars || {}, assignedId
+          );
+          if ((hasOwnProfile || this.config.inherit_plant_calendar_for_brigades !== false) &&
+              !brigadeCandidates.includes(assignedId)) {
+            brigadeCandidates.unshift(assignedId);
+          }
+        }
+      }
       const priorityRaw = op.priority ?? plannedTask.priority ?? 3;
       const priorityNames = { critical: 1, high: 2, medium: 3, normal: 3, low: 4 };
       const priority = typeof priorityRaw === 'string' && priorityNames[priorityRaw.toLowerCase()]
@@ -672,6 +700,9 @@ export class ProductionCalendarManager {
         dependencies: dependencies.filter(dep => activeIds.has(dep)),
         post: plannedTask.post ?? op.post ?? null,
         brigade_id: plannedTask.brigade_id ?? op.brigade_id ?? null,
+        ...(this.config.allow_brigade_reassignment === true
+          ? { brigade_candidates: brigadeCandidates } : {}),
+        people_count: Number(op.people_count) > 0 ? Number(op.people_count) : null,
         resource_ids: resourceIds.map(String),
         ...(op.actual_hours != null && Number.isFinite(Number(op.actual_hours))
           ? { actual_hours: Number(op.actual_hours) } : {}),
@@ -710,6 +741,7 @@ export class ProductionCalendarManager {
       const loaded = await this.request('GET', '/ai/calendar/config');
       if (!loaded.configured || !loaded.config) return {};
       this.config = loaded.config;
+      this.lastBrigades = brigades || [];
       const plantHours = Number(this.config.hours_per_day) > 0
         ? Number(this.config.hours_per_day)
         : this.averageHoursPerDay(this.config.plant_calendar);
@@ -735,11 +767,12 @@ export class ProductionCalendarManager {
     }
   }
 
-  async schedulePlan(plan, operations) {
+  async schedulePlan(plan, operations, brigades = this.lastBrigades || []) {
     const loaded = await this.request('GET', '/ai/calendar/config');
     if (!loaded.configured || !loaded.config?.plant_calendar) return null;
     this.config = loaded.config;
-    const tasks = this.buildTasks(operations, plan);
+    this.lastBrigades = brigades || [];
+    const tasks = this.buildTasks(operations, plan, this.lastBrigades);
     if (!tasks.length) return null;
     const plantTimezone = this.config.plant_calendar.timezone || 'Europe/Moscow';
     const startAt = localDateTime(new Date(), plantTimezone);
@@ -775,11 +808,13 @@ export class ProductionCalendarManager {
       if (!operations.length) throw new Error('Сначала загрузите операции.');
       this.config.planning_horizon_days = Number(document.getElementById('calendarHorizonDays')?.value || 90);
       this.config.inherit_plant_calendar_for_brigades = document.getElementById('calendarInheritBrigade')?.checked !== false;
+      this.config.allow_brigade_reassignment = document.getElementById('calendarAutoBalanceBrigades')?.checked === true;
       const timezone = document.getElementById('calendarTimezone')?.value || 'Europe/Moscow';
       for (const key of this.profileKeys()) this.getProfile(key).timezone = timezone;
       await this.request('PUT', '/ai/calendar/config', this.config);
       const plan = window.aiPanel?.lastPlan || null;
-      const scheduled = await this.schedulePlan(plan, operations);
+      const brigades = window.__BOOTSTRAP__?.brigades || window.allBrigadesCache || this.lastBrigades || [];
+      const scheduled = await this.schedulePlan(plan, operations, brigades);
       if (!scheduled) throw new Error('Календарь не сохранён или нет операций для планирования.');
       this.showStatus(
         `Расписание рассчитано: ${scheduled.tasks.length} операций, ${scheduled.start} — ${scheduled.end}. График не изменял данные операций.`,
