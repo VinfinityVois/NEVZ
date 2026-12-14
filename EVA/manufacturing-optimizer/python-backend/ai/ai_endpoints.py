@@ -367,8 +367,8 @@ def save_production_calendar_config(req: ProductionCalendarConfigIn):
     try:
         timezone = _resolve_calendar_timezone(req.plant_calendar.timezone)
         for raw_id, profile in req.post_calendars.items():
-            if not raw_id.isdigit() or int(raw_id) not in range(1, 7):
-                raise ShiftCalendarError(f"ID поста должен быть от 1 до 6: {raw_id}")
+            if not raw_id.isdigit() or int(raw_id) not in range(1, 7) or raw_id != str(int(raw_id)):
+                raise ShiftCalendarError(f"ID поста должен быть каноническим числом от 1 до 6: {raw_id}")
         validation_start = date(2026, 1, 5)
         validation_end = validation_start + timedelta(days=20)
         for profile in profiles:
@@ -449,8 +449,15 @@ def build_interval_schedule(req: IntervalScheduleRequest):
             for key, profile in req.equipment_calendars.items()
         }
 
+        valid_resources = (
+            {f"post:{key}" for key in posts}
+            | {f"brigade:{key}" for key in brigades}
+            | {f"equipment:{key}" for key in equipment}
+        )
         maintenance = {}
         for item in req.maintenance:
+            if item.resource_key not in valid_resources:
+                raise ShiftCalendarError(f"Технический перерыв ссылается на неизвестный ресурс {item.resource_key}")
             block_start = item.start.replace(tzinfo=timezone) if item.start.tzinfo is None else item.start.astimezone(timezone)
             block_end = item.end.replace(tzinfo=timezone) if item.end.tzinfo is None else item.end.astimezone(timezone)
             if block_end <= block_start:
