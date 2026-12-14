@@ -177,6 +177,7 @@ def preview_production_calendar(req: CalendarPreviewRequest):
         }
     except (ProductionCalendarError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+
 # 
 # Глобальный экземпляр движка (можно заменить на dependency injection)
 _engine: Optional[AIEngine] = None
