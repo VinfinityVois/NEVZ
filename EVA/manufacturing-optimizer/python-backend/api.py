@@ -2013,61 +2013,98 @@ async def create_worker(worker: WorkerCreate):
 
 @app.put("/workers/{worker_id}", dependencies=[Depends(require_admin)])
 async def update_worker(worker_id: int, data: Dict):
-    """Обновить рабочего"""
-    # Never write request values to logs: the payload may contain a plaintext password.
-    print(f"[API] Updating worker {worker_id}; fields={sorted(data.keys())}")
-    
-    conn = get_db()
-    cursor = conn.cursor()
-    
-    cursor.execute("SELECT id FROM workers WHERE id = ?", (worker_id,))
-    if not cursor.fetchone():
-        conn.close()
-        raise HTTPException(status_code=404, detail="Рабочий не найден")
-    
-    updates = []
-    params = []
-    
-    allowed_fields = ['name', 'position', 'brigade_id', 'skills', 'login', 'password', 'is_brigadier', 'phone', 'email', 'status']
-    
-    for field, value in data.items():
-        if field not in allowed_fields:
-            continue
+    """Update worker fields with strict relationship and brigadier checks."""
+    allowed_fields = {
+        "name", "position", "brigade_id", "skills", "login",
+        "password", "is_brigadier", "phone", "email", "status",
+    }
+    unknown_fields = set(data) - allowed_fields
+    if unknown_fields:
+        raise HTTPException(status_code=422, detail={"message": "Неизвестные поля", "fields": sorted(unknown_fields)})
 
-        if field == 'password':
-            if not isinstance(value, str) or len(value) < 8 or len(value) > 1024:
-                conn.close()
-                raise HTTPException(status_code=422, detail="Пароль должен содержать от 8 до 1024 символов")
-            updates.append("password = ?")
-            params.append(hash_password(value))
-        elif field == 'skills':
-            updates.append(f"{field} = ?")
-            params.append(json.dumps(value))
-        elif field == 'is_brigadier':
-            updates.append(f"{field} = ?")
-            params.append(1 if value else 0)
-        else:
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.cursor()
+        current = cursor.execute(
+            "SELECT id, brigade_id, is_brigadier, role FROM workers WHERE id = ?",
+            (worker_id,),
+        ).fetchone()
+        if not current:
+            raise HTTPException(status_code=404, detail="Рабочий не найден")
+
+        target_brigade_id = data.get("brigade_id", current["brigade_id"])
+        target_is_brigadier = data.get("is_brigadier", bool(current["is_brigadier"]))
+        if target_brigade_id is not None:
+            if isinstance(target_brigade_id, bool) or not isinstance(target_brigade_id, int):
+                raise HTTPException(status_code=422, detail="Некорректный идентификатор бригады")
+            brigade = cursor.execute(
+                "SELECT id FROM brigades WHERE id = ?", (target_brigade_id,)
+            ).fetchone()
+            if not brigade:
+                raise HTTPException(status_code=404, detail="Бригада не найдена")
+        if not isinstance(target_is_brigadier, bool):
+            raise HTTPException(status_code=422, detail="Поле is_brigadier должно быть логическим")
+        if target_is_brigadier and target_brigade_id is None:
+            raise HTTPException(status_code=422, detail="Бригадиру необходимо назначить бригаду")
+        if target_is_brigadier and current["role"] == "admin":
+            raise HTTPException(status_code=422, detail="Нельзя назначить администратора бригадиром")
+
+        updates = []
+        params = []
+        for field, value in data.items():
+            if field == "name":
+                if not isinstance(value, str) or not value.strip():
+                    raise HTTPException(status_code=422, detail="Имя не может быть пустым")
+                value = value.strip()
+            elif field == "login":
+                if not isinstance(value, str) or not value.strip() or len(value.strip()) > 128:
+                    raise HTTPException(status_code=422, detail="Некорректный логин")
+                value = value.strip()
+            elif field == "password":
+                if not isinstance(value, str) or len(value) < 8 or len(value) > 1024:
+                    raise HTTPException(status_code=422, detail="Пароль должен содержать от 8 до 1024 символов")
+                value = hash_password(value)
+            elif field == "skills":
+                if not isinstance(value, list) or any(not isinstance(item, str) or not item.strip() for item in value):
+                    raise HTTPException(status_code=422, detail="Навыки должны быть списком непустых строк")
+                value = json.dumps([item.strip() for item in value], ensure_ascii=False)
+            elif field == "brigade_id":
+                value = target_brigade_id
+            elif field == "is_brigadier":
+                value = 1 if target_is_brigadier else 0
             updates.append(f"{field} = ?")
             params.append(value)
-    
-    if updates:
-        updates.append("updated_at = CURRENT_TIMESTAMP")
-        params.append(worker_id)
-        
-        try:
+
+        if target_is_brigadier:
+            cursor.execute(
+                "UPDATE workers SET is_brigadier = 0, updated_at = CURRENT_TIMESTAMP WHERE brigade_id = ? AND id != ?",
+                (target_brigade_id, worker_id),
+            )
+        if updates:
+            updates.append("updated_at = CURRENT_TIMESTAMP")
+            params.append(worker_id)
             cursor.execute(f"UPDATE workers SET {', '.join(updates)} WHERE id = ?", params)
-            conn.commit()
-        except sqlite3.IntegrityError as e:
-            conn.close()
-            if 'UNIQUE constraint failed: workers.login' in str(e):
-                raise HTTPException(status_code=400, detail="Логин уже существует")
-            raise HTTPException(status_code=400, detail=str(e))
-    
-    cursor.execute("SELECT * FROM workers WHERE id = ?", (worker_id,))
-    row = cursor.fetchone()
-    conn.close()
-    
-    return row_to_dict(row)
+
+        row = cursor.execute("SELECT * FROM workers WHERE id = ?", (worker_id,)).fetchone()
+        conn.commit()
+        return row_to_dict(row)
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except sqlite3.IntegrityError as exc:
+        if conn.in_transaction:
+            conn.rollback()
+        if "UNIQUE constraint failed: workers.login" in str(exc):
+            raise HTTPException(status_code=400, detail="Логин уже существует")
+        raise HTTPException(status_code=400, detail="Нарушено ограничение целостности данных")
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=500, detail="Не удалось обновить сотрудника")
+    finally:
+        conn.close()
 
 @app.delete("/workers/{worker_id}", dependencies=[Depends(require_admin)])
 async def delete_worker(worker_id: int):
