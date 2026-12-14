@@ -128,7 +128,7 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("brigade_candidates: brigadeCandidates", self.manager)
         self.assertIn("allow_brigade_reassignment=req.allow_brigade_reassignment", self.api)
         self.assertIn("allow_brigade_reassignment: StrictBool = False", self.api)
-        self.assertIn("allow_brigade_reassignment=True", (ROOT / "production" / "interval_scheduler.py").read_text(encoding="utf-8"))
+        self.assertIn("self.allow_brigade_reassignment = allow_brigade_reassignment", (ROOT / "production" / "interval_scheduler.py").read_text(encoding="utf-8"))
         self.assertIn("AdminState.brigades || []", self.main)
 
 
