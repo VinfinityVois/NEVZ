@@ -264,6 +264,24 @@ class IntervalScheduler:
                     raise IntervalSchedulingError(
                         f"Операция {task_id}: для phase_boundary задайте непустой phases_hours"
                     )
+                phase_total = 0.0
+                for phase_index, raw_hours in enumerate(phases, start=1):
+                    if isinstance(raw_hours, bool):
+                        raise IntervalSchedulingError(f"Операция {task_id}: некорректная длительность этапа {phase_index}")
+                    try:
+                        phase_value = float(raw_hours)
+                    except (TypeError, ValueError) as exc:
+                        raise IntervalSchedulingError(f"Операция {task_id}: некорректная длительность этапа {phase_index}") from exc
+                    if phase_value <= 0 or phase_value != phase_value or phase_value == float("inf"):
+                        raise IntervalSchedulingError(f"Операция {task_id}: некорректная длительность этапа {phase_index}")
+                    phase_total += phase_value
+                if task.get("duration_hours") is not None or task.get("duration_days") is not None or task.get("duration") is not None:
+                    declared_total = _task_duration(task, self.hours_per_day)
+                    if abs(phase_total - declared_total) > 0.01:
+                        raise IntervalSchedulingError(
+                            f"Операция {task_id}: сумма этапов ({phase_total:g} ч) "
+                            f"не совпадает с длительностью операции ({declared_total:g} ч)"
+                        )
                 phase_segments: list[WorkingInterval] = []
                 phase_cursor = earliest
                 for phase_index, raw_hours in enumerate(phases, start=1):
