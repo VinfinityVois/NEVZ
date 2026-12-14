@@ -98,6 +98,13 @@ class AccountAndReportingAuthorizationTests(unittest.TestCase):
         self.assertIn("user.get(\"id\")", workers)
         self.assertIn("Нет доступа к сотруднику другой бригады", worker_detail)
 
+    def test_worker_serializers_never_return_password_fields(self):
+        source, handlers = parse_functions(API_SOURCE)
+        row_serializer = ast.get_source_segment(source, handlers["row_to_dict"])
+        worker_list = ast.get_source_segment(source, handlers["get_workers"])
+        self.assertIn('d.pop("password", None)', row_serializer)
+        self.assertIn('worker.pop("password", None)', worker_list)
+
     def test_global_reports_and_ai_mutations_are_admin_only(self):
         source, _ = parse_functions(API_SOURCE)
         protected = {
