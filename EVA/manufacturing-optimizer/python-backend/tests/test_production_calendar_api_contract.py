@@ -110,6 +110,13 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("Number(options.hoursPerDay)", self.ai_panel)
         self.assertIn("brigadeHours[String(b.id)]", self.ai_panel)
 
+    def test_explicitly_closed_brigade_calendar_is_not_replaced_by_plant_hours(self):
+        self.assertIn("hasOwnProfile", self.manager)
+        self.assertIn("this.averageHoursPerDay(profile) ?? 0", self.manager)
+        self.assertIn("inheritBrigadeCalendar ? plantHours : 0", self.manager)
+        self.assertIn("hasCalendarHours", self.ai_panel)
+        self.assertIn("capacity: Number(seats) * availableHours", self.ai_panel)
+
 
 if __name__ == "__main__":
     unittest.main()
