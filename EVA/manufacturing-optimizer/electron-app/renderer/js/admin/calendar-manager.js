@@ -525,6 +525,8 @@ export class ProductionCalendarManager {
         dependencies: (op.prev_ops || []).map(String).filter(dep => activeIds.has(dep)),
         post: plannedTask.post ?? op.post ?? null,
         brigade_id: plannedTask.brigade_id ?? op.brigade_id ?? null,
+        ...(op.actual_hours != null && Number.isFinite(Number(op.actual_hours))
+          ? { actual_hours: Number(op.actual_hours) } : {}),
         priority: Number(op.priority) || 1,
         interruption_policy: rule.interruption_policy || 'continuous',
         ...(rule.interruption_policy === 'phase_boundary' ? { phases_hours: rule.phases_hours } : {})
@@ -639,12 +641,14 @@ export class ProductionCalendarManager {
     const heading = node('h4', 'calendar-result-heading', 'Сводная загрузка ресурсов');
     table.appendChild(heading);
     const grid = node('div', 'calendar-load-grid');
-    ['Ресурс', 'Занято', 'Доступно', 'Загрузка'].forEach(label => grid.appendChild(node('strong', '', label)));
+    ['Ресурс', 'План', 'Доступно', 'Загрузка', 'Факт', 'Отклонение'].forEach(label => grid.appendChild(node('strong', '', label)));
     rows.forEach(item => {
       grid.appendChild(node('span', '', this.profileLabel(item.resource)));
       grid.appendChild(node('span', '', `${item.booked_hours} ч`));
       grid.appendChild(node('span', '', `${item.available_hours} ч`));
       grid.appendChild(node('span', item.overloaded ? 'is-overloaded' : '', item.utilization_percent == null ? '—' : `${item.utilization_percent}%`));
+      grid.appendChild(node('span', '', item.actual_hours == null ? '—' : `${item.actual_hours} ч`));
+      grid.appendChild(node('span', item.variance_hours != null && item.variance_hours > 0 ? 'is-overloaded' : '', item.variance_hours == null ? '—' : `${item.variance_hours > 0 ? '+' : ''}${item.variance_hours} ч`));
     });
     table.appendChild(grid);
 
