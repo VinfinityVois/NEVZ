@@ -82,10 +82,13 @@ class ShiftTemplate:
         end = _parse_clock(self.end)
         return ((end.hour * 60 + end.minute) - (start.hour * 60 + start.minute)) % 1440
 
-    def intervals_for(self, shift_date: date) -> list[tuple[datetime, datetime]]:
+    def window_for(self, shift_date: date, tzinfo=None) -> tuple[datetime, datetime]:
         start_clock = _parse_clock(self.start)
-        start = datetime.combine(shift_date, start_clock)
-        finish = start + timedelta(minutes=self.duration_minutes)
+        start = datetime.combine(shift_date, start_clock, tzinfo=tzinfo)
+        return start, start + timedelta(minutes=self.duration_minutes)
+
+    def intervals_for(self, shift_date: date, tzinfo=None) -> list[tuple[datetime, datetime]]:
+        start, finish = self.window_for(shift_date, tzinfo)
         segments: list[tuple[datetime, datetime]] = []
         cursor = start
         for pause in self.breaks:
