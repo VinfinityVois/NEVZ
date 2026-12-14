@@ -101,6 +101,24 @@ class PasswordAuthenticationTests(unittest.TestCase):
         self.assertTrue(is_password_hash(stored))
         self.assertTrue(verify_password("legacy-secret", stored))
 
+    def test_legacy_unicode_password_is_migrated(self):
+        conn = self.connect()
+        conn.execute(
+            "INSERT INTO workers (id, name, role, brigade_id, login, password, is_brigadier) "
+            "VALUES (8, 'Unicode Worker', 'worker', 2, 'unicode-worker', 'пароль-с-кириллицей', 0)"
+        )
+        conn.commit()
+        conn.close()
+        result = auth_api.login(
+            auth_api.LoginRequest(login="unicode-worker", password="пароль-с-кириллицей"),
+            request=make_request("192.0.2.12"),
+        )
+        self.assertTrue(result["success"])
+        conn = self.connect()
+        stored = conn.execute("SELECT password FROM workers WHERE id = 8").fetchone()[0]
+        conn.close()
+        self.assertTrue(verify_password("пароль-с-кириллицей", stored))
+
     def test_hashed_password_authenticates_without_rehash(self):
         encoded = hash_password("new-secret-password")
         conn = self.connect()
