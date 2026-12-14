@@ -10,6 +10,7 @@ Manufacturing Optimizer API - COMPLETE WORKING VERSION
 import os
 import sys
 import json
+import logging
 import sqlite3
 import urllib.request
 from datetime import datetime
@@ -175,9 +176,17 @@ except Exception:
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request, exc):
+    # Keep diagnostic details in the server log; never expose exception text
+    # (SQL, filesystem paths, configuration, etc.) to API clients.
+    logging.getLogger("nevz.api").error(
+        "Unhandled API exception: %s %s",
+        request.method,
+        request.url.path,
+        exc_info=(type(exc), exc, exc.__traceback__),
+    )
     return JSONResponse(
         status_code=500,
-        content={"status": "error", "detail": str(exc)}
+        content={"status": "error", "detail": "Внутренняя ошибка сервера"}
     )
 
 # ================================================================
