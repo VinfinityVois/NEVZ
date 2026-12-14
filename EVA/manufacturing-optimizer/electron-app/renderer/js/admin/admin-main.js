@@ -478,17 +478,53 @@ document.getElementById('avatarChangeBtn')?.addEventListener('click', () => {
   document.getElementById('avatarFileInput')?.click();
 });
 document.getElementById('avatarFileInput')?.addEventListener('change', (e) => {
-  const f = e.target.files?.[0];
-  if (!f) return;
+  const file = e.target.files?.[0];
+  if (!file) return;
+
+  const allowedAvatarTypes = ['image/png', 'image/jpeg', 'image/webp'];
+  const maxAvatarBytes = 2 * 1024 * 1024;
+  if (!allowedAvatarTypes.includes(file.type) || file.size <= 0 || file.size > maxAvatarBytes) {
+    showNotification?.('Фото профиля', 'Разрешены PNG, JPEG или WebP размером не более 2 МБ.', 'error');
+    e.target.value = '';
+    return;
+  }
+
   const reader = new FileReader();
   reader.onload = () => {
-    localStorage.setItem('adminAvatarDataUrl', reader.result);
-    applyAvatarFromStorageAdmin();
+    const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+    const expectedPrefix = file.type === 'image/png' ? 'data:image/png;base64,'
+      : file.type === 'image/jpeg' ? 'data:image/jpeg;base64,'
+      : 'data:image/webp;base64,';
+    if (!dataUrl.startsWith(expectedPrefix)) {
+      showNotification?.('Фото профиля', 'Не удалось проверить формат изображения.', 'error');
+      e.target.value = '';
+      return;
+    }
+    try {
+      localStorage.setItem('adminAvatarDataUrl', dataUrl);
+      applyAvatarFromStorageAdmin();
+      showNotification?.('Фото профиля', 'Изображение обновлено.', 'success');
+    } catch (error) {
+      console.error('[Settings] Не удалось сохранить фото профиля:', error);
+      showNotification?.('Фото профиля', 'Не удалось сохранить изображение. Проверьте свободное место в хранилище.', 'error');
+    } finally {
+      e.target.value = '';
+    }
   };
-  reader.readAsDataURL(f);
+  reader.onerror = () => {
+    showNotification?.('Фото профиля', 'Не удалось прочитать файл изображения.', 'error');
+    e.target.value = '';
+  };
+  reader.readAsDataURL(file);
 });
 document.getElementById('avatarDeleteBtn')?.addEventListener('click', () => {
-  localStorage.removeItem('adminAvatarDataUrl');
+  try {
+    localStorage.removeItem('adminAvatarDataUrl');
+  } catch (error) {
+    console.error('[Settings] Не удалось удалить фото профиля:', error);
+    showNotification?.('Фото профиля', 'Не удалось удалить изображение из хранилища.', 'error');
+    return;
+  }
   const img = document.getElementById('settingsAvatarImg');
   if (img) { img.removeAttribute('src'); img.style.display = 'none'; }
   const letter = document.getElementById('settingsAvatar');
