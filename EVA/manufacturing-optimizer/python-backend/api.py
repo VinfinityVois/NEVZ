@@ -1383,6 +1383,14 @@ async def update_operation(op_id: int, op: OperationUpdate, user: dict = Depends
 
         merged_operation = dict(existing)
         merged_operation.update(data)
+        new_status = data.get("status", prev_status)
+        validation_date = datetime.now().strftime("%Y-%m-%d")
+        if new_status == "in_progress" and not had_actual_start and "actual_start" not in data:
+            merged_operation["actual_start"] = validation_date
+        if new_status == "completed" and not had_actual_end and "actual_end" not in data:
+            merged_operation["actual_end"] = validation_date
+            if not had_actual_start and "actual_start" not in data:
+                merged_operation["actual_start"] = validation_date
         all_operations = [
             dict(row) for row in cursor.execute(
                 "SELECT id, op_number, prev_ops, next_ops FROM operations"
