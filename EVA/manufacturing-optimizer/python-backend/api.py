@@ -1898,8 +1898,8 @@ async def update_brigade_task(task_id: int, task: BrigadeTaskUpdate,
                        "assigned_worker_id", "due_date", "estimated_hours", "actual_hours"}
             if set(data) - allowed:
                 raise HTTPException(status_code=403, detail="Недопустимые поля задачи")
-            if "assigned_worker_id" in data:
-                _validate_worker_in_brigade(cursor, data["assigned_worker_id"], brigade_id)
+        if "assigned_worker_id" in data:
+            _validate_worker_in_brigade(cursor, data["assigned_worker_id"], brigade_id)
         if "status" in data and data["status"] not in {"pending", "in_progress", "completed"}:
             raise HTTPException(status_code=400, detail="Недопустимый статус задачи")
         if data:
@@ -2070,8 +2070,8 @@ async def update_schedule_task(task_id: int, task: ScheduleTaskUpdate,
                        "estimated_hours", "actual_hours", "status"}
             if set(data) - allowed:
                 raise HTTPException(status_code=403, detail="Недопустимые поля расписания")
-            if "assigned_worker_id" in data:
-                _validate_worker_in_brigade(cursor, data["assigned_worker_id"], brigade_id)
+        if "assigned_worker_id" in data:
+            _validate_worker_in_brigade(cursor, data["assigned_worker_id"], brigade_id)
         if "status" in data and data["status"] not in {"pending", "in_progress", "completed"}:
             raise HTTPException(status_code=400, detail="Недопустимый статус задачи")
         priority_order = {"critical": 1, "high": 2, "medium": 3, "low": 4}
