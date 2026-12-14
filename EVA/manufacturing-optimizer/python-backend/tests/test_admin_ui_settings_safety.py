@@ -105,7 +105,7 @@ class AdminUiSettingsSafetyTests(unittest.TestCase):
         self.assertIn("applyAdminDashboardDensity(entries.admin_dash_density)", save)
 
     def test_compact_density_styles_are_scoped_to_admin_dashboard(self):
-        css = (RENDERER.parent.parent / "css" / "admin.css").read_text(encoding="utf-8")
+        css = (RENDERER.parents[2] / "css" / "admin.css").read_text(encoding="utf-8")
         self.assertIn('#dashboard-tab[data-density="compact"] .stat-card', css)
         self.assertIn('#dashboard-tab[data-density="compact"] .chart-card', css)
         self.assertIn('#dashboard-tab[data-density="compact"] .info-card', css)
