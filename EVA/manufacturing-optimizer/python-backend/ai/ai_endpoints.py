@@ -15,7 +15,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-from production.model import SixPostProductionModel, ProductionModelError
+from production.model import SixPostProductionModel
 
 # --- Real-data ML pipeline (no synthetic rows) ---
 try:
