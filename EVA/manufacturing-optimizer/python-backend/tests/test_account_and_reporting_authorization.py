@@ -150,7 +150,7 @@ class AccountAndReportingAuthorizationTests(unittest.TestCase):
         auth_source, auth_handlers = parse_functions(AUTH_SOURCE)
         change = ast.get_source_segment(auth_source, auth_handlers["change_password"])
         self.assertIn("revoke_user_sessions", change)
-        self.assertIn("except_token=credentials.credentials", change)
+        self.assertIn('except_token=getattr(credentials, "credentials", None)', change)
 
         api_source, api_handlers = parse_functions(API_SOURCE)
         reset = ast.get_source_segment(api_source, api_handlers["auth_reset"])
