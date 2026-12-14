@@ -275,3 +275,141 @@ def apply_post_constraints(
         "new_duration_days": round(new_end, 6),
         "extension_days": round(max(0.0, new_end - original_end), 6),
     }
+
+
+def analyze_brigade_conflicts(scheduled_tasks: Iterable[dict]) -> list[dict]:
+    """Report overlapping tasks assigned to the same brigade."""
+    from datetime import datetime
+
+    def parse(value):
+        if not value:
+            return None
+        try:
+            result = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            return result.replace(tzinfo=None)
+        except (TypeError, ValueError):
+            return None
+
+    grouped: dict[str, list[dict]] = {}
+    for task in scheduled_tasks:
+        brigade_id = task.get("brigade_id")
+        if brigade_id is None:
+            continue
+        start, end = parse(task.get("start")), parse(task.get("end"))
+        if start is None or end is None or end <= start:
+            continue
+        grouped.setdefault(str(brigade_id), []).append({"id": task.get("id"), "start": start, "end": end})
+
+    conflicts = []
+    for brigade_id, tasks in grouped.items():
+        ordered = sorted(tasks, key=lambda item: (item["start"], item["end"]))
+        for index, current in enumerate(ordered):
+            for other in ordered[index + 1:]:
+                if other["start"] >= current["end"]:
+                    break
+                if current["start"] < other["end"] and other["start"] < current["end"]:
+                    conflicts.append({
+                        "type": "brigade_overlap",
+                        "brigade_id": brigade_id,
+                        "task_ids": [current["id"], other["id"]],
+                        "overlap_start": max(current["start"], other["start"]).isoformat(),
+                        "overlap_end": min(current["end"], other["end"]).isoformat(),
+                        "message": f"Пересечение операций {current['id']} и {other['id']} у бригады {brigade_id}",
+                    })
+    return conflicts
+
+
+def apply_resource_constraints(
+    scheduled_tasks: Iterable[dict],
+    source_tasks: Iterable[dict],
+    model: Optional[SixPostProductionModel] = None,
+) -> tuple[list[dict], dict]:
+    """Apply single-occupancy constraints for both posts and brigades."""
+    from copy import deepcopy
+    import networkx as nx
+
+    scheduled = [deepcopy(task) for task in scheduled_tasks]
+    source_by_id = {str(task.get("id")): task for task in source_tasks}
+    scheduled_by_id = {str(task.get("id")): task for task in scheduled}
+
+    graph = nx.DiGraph()
+    graph.add_nodes_from(scheduled_by_id)
+    for task_id, source in source_by_id.items():
+        if task_id not in scheduled_by_id:
+            continue
+        dependencies = source.get("dependencies") or source.get("predecessors") or []
+        for dependency in dependencies:
+            predecessor_id = str(dependency)
+            if predecessor_id in scheduled_by_id:
+                graph.add_edge(predecessor_id, task_id)
+
+    if not nx.is_directed_acyclic_graph(graph):
+        raise ProductionModelError("Невозможно выровнять ресурсы: обнаружен цикл зависимостей")
+
+    registry = model or SixPostProductionModel()
+    post_available: dict[int, float] = {}
+    brigade_available: dict[str, float] = {}
+    finish_by_id: dict[str, float] = {}
+    shifts: list[dict] = []
+
+    ordered_ids = nx.lexicographical_topological_sort(
+        graph,
+        key=lambda task_id: (float(scheduled_by_id[task_id].get("es", 0) or 0), task_id),
+    )
+    for task_id in ordered_ids:
+        task = scheduled_by_id[task_id]
+        source = source_by_id.get(task_id, {})
+        original_start = float(task.get("es", 0) or 0)
+        duration = float(task.get("duration", source.get("duration_days", 1)) or 0)
+        if duration <= 0:
+            raise ProductionModelError(f"У операции {task_id} некорректная длительность")
+
+        predecessor_finish = max(
+            (finish_by_id[pred] for pred in graph.predecessors(task_id)),
+            default=0.0,
+        )
+        start = max(original_start, predecessor_finish)
+        raw_post = source.get("post", task.get("post"))
+        raw_brigade = source.get("brigade_id", task.get("brigade_id"))
+
+        post = registry.validate_assignment(raw_post) if raw_post is not None else None
+        brigade_key = str(raw_brigade) if raw_brigade is not None else None
+        if post is not None:
+            start = max(start, post_available.get(post.id, 0.0))
+        if brigade_key is not None:
+            start = max(start, brigade_available.get(brigade_key, 0.0))
+
+        end = start + duration
+        if post is not None:
+            post_available[post.id] = end
+            task["post"] = post.id
+        if brigade_key is not None:
+            brigade_available[brigade_key] = end
+            task["brigade_id"] = brigade_key
+
+        task["es"] = round(start, 6)
+        task["ef"] = round(end, 6)
+        task["post_shift_days"] = round(start - original_start, 6) if post else 0.0
+        task["brigade_shift_days"] = round(start - original_start, 6) if brigade_key else 0.0
+        finish_by_id[task_id] = end
+
+        if start > original_start + 1e-9:
+            shifts.append({
+                "task_id": task_id,
+                "post_id": raw_post,
+                "brigade_id": raw_brigade,
+                "shift_days": round(start - original_start, 6),
+                "reason": "dependency_post_or_brigade_availability",
+            })
+
+    ordered = [scheduled_by_id[str(task.get("id"))] for task in scheduled]
+    original_end = max((float(task.get("ef", 0) or 0) for task in scheduled), default=0.0)
+    new_end = max(finish_by_id.values(), default=0.0)
+    return ordered, {
+        "applied": bool(shifts),
+        "shifted_tasks": shifts,
+        "shifted_tasks_count": len(shifts),
+        "original_duration_days": round(original_end, 6),
+        "new_duration_days": round(new_end, 6),
+        "extension_days": round(max(0.0, new_end - original_end), 6),
+    }
