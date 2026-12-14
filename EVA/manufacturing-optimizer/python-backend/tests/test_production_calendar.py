@@ -25,6 +25,17 @@ class ProductionCalendarTests(unittest.TestCase):
                 WorkingInterval(datetime(2026, 12, 14, 11), datetime(2026, 12, 14, 14)),
             ])
 
+    def test_mixed_timezone_modes_are_rejected_cleanly(self):
+        from datetime import timezone
+        with self.assertRaises(ProductionCalendarError):
+            ProductionCalendar([
+                WorkingInterval(datetime(2026, 12, 14, 8), datetime(2026, 12, 14, 12)),
+                WorkingInterval(
+                    datetime(2026, 12, 15, 8, tzinfo=timezone.utc),
+                    datetime(2026, 12, 15, 12, tzinfo=timezone.utc),
+                ),
+            ])
+
     def test_intervals_are_sorted_without_mutating_input(self):
         intervals = [
             WorkingInterval(datetime(2026, 12, 14, 13), datetime(2026, 12, 14, 17)),
