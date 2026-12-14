@@ -110,6 +110,7 @@ class OperationAuthorizationTests(unittest.TestCase):
         self.assertIn('allowed_roles.add("worker")', helper)
         self.assertIn('role == "worker"', update)
         self.assertIn('set(data) - {"status"}', update)
+        self.assertIn('allowed_brigadier_fields = {"post", "name", "duration", "status", "brigade_id"}', update)
         self.assertIn('{"in_progress", "completed"}', update)
         self.assertIn("_require_brigade_role(user, current_brigade_id", update)
 
