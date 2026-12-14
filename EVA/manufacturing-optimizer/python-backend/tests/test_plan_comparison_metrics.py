@@ -123,6 +123,14 @@ class PlanComparisonMetricsTests(unittest.TestCase):
         metrics = extract_plan_metrics(plan)
         self.assertEqual(metrics["overdue_tasks_count"], 1)
 
+        date_only = extract_plan_metrics({
+            "tasks": [
+                {"id": "same-day", "end": "2026-01-03", "due_date": "2026-01-03"},
+                {"id": "next-day", "end": "2026-01-04", "due_date": "2026-01-03"},
+            ],
+        })
+        self.assertEqual(date_only["overdue_tasks_count"], 1)
+
         unknown = extract_plan_metrics({"tasks": [{"id": "no-deadline", "end_day": 1}]})
         self.assertIsNone(unknown["overdue_tasks_count"])
 
