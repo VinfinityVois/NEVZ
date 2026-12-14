@@ -149,6 +149,8 @@ The worker transfer and brigadier assignment routes now validate referenced reco
 - Worker update logging records only the worker ID and field names, never request values; this prevents plaintext passwords from entering logs.
 - Unexpected worker-creation errors no longer expose raw database exception text to API clients.
 - Brigade deletion now checks workers, operations, brigade tasks, schedules, and group membership inside the same write transaction. If any linked records exist, it returns HTTP 409 with dependency counts instead of triggering foreign-key actions that could detach workers/operations or cascade-delete tasks and schedules.
+- Worker creation and updates now validate non-empty identity fields, target brigade existence, skill-list shape, and brigadier assignment rules under a write transaction. A brigade has at most one worker flagged as brigadier through these API paths; moving/assigning a brigadier clears the previous flag atomically.
+- Worker deletion checks that the worker exists and is transactional. Existing task/schedule/history rows are retained by the schema foreign keys with `ON DELETE SET NULL` for worker references; they are not cascade-deleted with the worker.
 
 Regression coverage:
 - `tests/test_worker_assignment_safety.py` — transaction boundaries, existence checks, assignment ordering, password-safe logging, and generic error responses.
