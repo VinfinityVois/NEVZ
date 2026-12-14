@@ -536,6 +536,20 @@ class WorkerCreate(BaseModel):
     phone: Optional[str] = None
     email: Optional[str] = None
 
+    @validator("brigade_id", pre=True)
+    def validate_brigade_id(cls, value):
+        if value is not None and (
+            isinstance(value, bool) or not isinstance(value, int) or value <= 0
+        ):
+            raise ValueError("ID бригады должен быть положительным целым числом")
+        return value
+
+    @validator("is_brigadier", pre=True)
+    def validate_brigadier_flag(cls, value):
+        if not isinstance(value, bool):
+            raise ValueError("is_brigadier должен быть логическим значением")
+        return value
+
 class WorkerUpdate(BaseModel):
     name: Optional[str] = None
     position: Optional[str] = None
