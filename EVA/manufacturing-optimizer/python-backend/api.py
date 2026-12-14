@@ -1955,50 +1955,61 @@ async def get_worker(worker_id: int, user: dict = Depends(get_current_user)):
 
 @app.post("/workers", dependencies=[Depends(require_admin)])
 async def create_worker(worker: WorkerCreate):
-    """Create worker"""
-    print(f"[API] Creating worker: {worker.login}")
-    
+    """Create a worker after validating brigade membership and brigadier uniqueness."""
     conn = get_db()
-    cursor = conn.cursor()
     try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.cursor()
+        if worker.brigade_id is not None:
+            brigade = cursor.execute(
+                "SELECT id FROM brigades WHERE id = ?", (worker.brigade_id,)
+            ).fetchone()
+            if not brigade:
+                raise HTTPException(status_code=404, detail="Бригада не найдена")
+        if worker.is_brigadier and worker.brigade_id is None:
+            raise HTTPException(status_code=422, detail="Бригадиру необходимо назначить бригаду")
+
+        if worker.is_brigadier:
+            cursor.execute(
+                "UPDATE workers SET is_brigadier = 0, updated_at = CURRENT_TIMESTAMP WHERE brigade_id = ?",
+                (worker.brigade_id,),
+            )
         cursor.execute("""
-            INSERT INTO workers 
+            INSERT INTO workers
             (name, position, role, brigade_id, skills, login, password, is_brigadier, phone, email, status)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'offline')
         """, (
-            worker.name,
-            worker.position or 'Рабочий',
-            'worker',
+            worker.name.strip(),
+            worker.position or "Рабочий",
+            "worker",
             worker.brigade_id,
             json.dumps(worker.skills or []),
-            worker.login,
+            worker.login.strip(),
             hash_password(worker.password),
             1 if worker.is_brigadier else 0,
             worker.phone,
-            worker.email
+            worker.email,
         ))
-        conn.commit()
         worker_id = cursor.lastrowid
-        
-        cursor.execute("SELECT * FROM workers WHERE id = ?", (worker_id,))
-        row = cursor.fetchone()
-        conn.close()
-        
-        worker_data = row_to_dict(row)
-        print(f"[API] Worker created: ID={worker_id}, login={worker.login}")
-        
-        return worker_data
-        
-    except sqlite3.IntegrityError as e:
-        conn.close()
-        print(f"[API] IntegrityError: {e}")
-        if 'UNIQUE constraint failed: workers.login' in str(e):
-            raise HTTPException(status_code=400, detail="Login already exists")
-        raise HTTPException(status_code=400, detail=f"DB Error: {e}")
+        row = cursor.execute("SELECT * FROM workers WHERE id = ?", (worker_id,)).fetchone()
+        conn.commit()
+        return row_to_dict(row)
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except sqlite3.IntegrityError as exc:
+        if conn.in_transaction:
+            conn.rollback()
+        if "UNIQUE constraint failed: workers.login" in str(exc):
+            raise HTTPException(status_code=400, detail="Логин уже существует")
+        raise HTTPException(status_code=400, detail="Нарушено ограничение целостности данных")
     except Exception:
-        conn.close()
-        print(f"[API] Error creating worker {worker.login}")
+        if conn.in_transaction:
+            conn.rollback()
         raise HTTPException(status_code=500, detail="Не удалось создать сотрудника")
+    finally:
+        conn.close()
 
 @app.put("/workers/{worker_id}", dependencies=[Depends(require_admin)])
 async def update_worker(worker_id: int, data: Dict):
@@ -2060,12 +2071,31 @@ async def update_worker(worker_id: int, data: Dict):
 
 @app.delete("/workers/{worker_id}", dependencies=[Depends(require_admin)])
 async def delete_worker(worker_id: int):
+    """Delete an existing worker; FK SET NULL preserves task and history records."""
     conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM workers WHERE id = ?", (worker_id,))
-    conn.commit()
-    conn.close()
-    return {"status": "deleted", "id": worker_id}
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.cursor()
+        exists = cursor.execute(
+            "SELECT id FROM workers WHERE id = ?", (worker_id,)
+        ).fetchone()
+        if not exists:
+            raise HTTPException(status_code=404, detail="Сотрудник не найден")
+        cursor.execute("DELETE FROM workers WHERE id = ?", (worker_id,))
+        if cursor.rowcount != 1:
+            raise HTTPException(status_code=404, detail="Сотрудник не найден")
+        conn.commit()
+        return {"status": "deleted", "id": worker_id}
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=500, detail="Не удалось удалить сотрудника")
+    finally:
+        conn.close()
 
 @app.post("/workers/transfer", dependencies=[Depends(require_admin)])
 async def transfer_worker(request: TransferWorkerRequest):
