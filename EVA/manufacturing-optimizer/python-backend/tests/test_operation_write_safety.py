@@ -63,6 +63,18 @@ class OperationWriteValidationTests(unittest.TestCase):
                 operation(2, start_date="2026-03-10", end_date="2026-03-01"), [], {10}
             )
 
+    def test_rejects_non_string_status_and_priority_values(self):
+        for field in ("status", "priority"):
+            with self.subTest(field=field):
+                with self.assertRaises(OperationWriteValidationError):
+                    validate_operation_write(operation(2, **{field: ["invalid"]}), [], {10})
+
+    def test_rejects_non_canonical_iso_dates(self):
+        for value in ("20260301", "2026-W09-7"):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(OperationWriteValidationError, "ГГГГ-ММ-ДД"):
+                    validate_operation_write(operation(2, start_date=value), [], {10})
+
     def test_rejects_missing_dependency(self):
         with self.assertRaisesRegex(OperationWriteValidationError, "отсутствующую"):
             validate_operation_write(operation(2, prev_ops=[99]), [], {10})
