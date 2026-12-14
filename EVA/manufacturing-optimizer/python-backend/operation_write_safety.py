@@ -50,7 +50,10 @@ def _valid_date(value: Any, field: str, errors: List[str]):
         errors.append(f"{field}: дата должна иметь формат ГГГГ-ММ-ДД")
         return None
     try:
-        return date.fromisoformat(value)
+        parsed = date.fromisoformat(value)
+        if parsed.isoformat() != value:
+            raise ValueError("non-canonical ISO date")
+        return parsed
     except ValueError:
         errors.append(f"{field}: дата должна иметь формат ГГГГ-ММ-ДД")
         return None
@@ -184,11 +187,13 @@ def validate_operation_write(
             errors.append(f"{field}: требуется конечное неотрицательное число")
 
     allowed_statuses = {"pending", "in_progress", "completed", "blocked"}
-    if operation.get("status", "pending") not in allowed_statuses:
+    status = operation.get("status", "pending")
+    if not isinstance(status, str) or status not in allowed_statuses:
         errors.append("Недопустимый статус операции")
 
     allowed_priorities = {"low", "medium", "high", "critical"}
-    if operation.get("priority", "medium") not in allowed_priorities:
+    priority = operation.get("priority", "medium")
+    if not isinstance(priority, str) or priority not in allowed_priorities:
         errors.append("Недопустимый приоритет операции")
 
     start_date = _valid_date(operation.get("start_date"), "Дата начала", errors)
