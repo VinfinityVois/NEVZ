@@ -1232,6 +1232,13 @@ async def update_operation(op_id: int, op: OperationUpdate, user: dict = Depends
                 conn.close()
                 raise HTTPException(status_code=403, detail="Недопустимый статус операции")
         elif role == "brigadier":
+            allowed_brigadier_fields = {"post", "name", "duration", "status", "brigade_id"}
+            if set(data) - allowed_brigadier_fields:
+                conn.close()
+                raise HTTPException(status_code=403, detail="Бригадир может менять только плановые поля операции")
+            if "status" in data and data["status"] not in {"pending", "in_progress", "completed"}:
+                conn.close()
+                raise HTTPException(status_code=403, detail="Недопустимый статус операции")
             if "brigade_id" in data and (
                 data["brigade_id"] is None
                 or int(data["brigade_id"]) != int(user.get("brigade_id"))
