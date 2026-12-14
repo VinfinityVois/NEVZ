@@ -169,6 +169,40 @@ class LoadAnalyticsTests(unittest.TestCase):
         self.assertEqual(2.5, result["resources"][0]["actual_hours"])
         self.assertEqual(0.5, result["resources"][0]["variance_hours"])
 
+    def test_load_analytics_can_bucket_by_real_shift_window(self):
+        shift = ShiftTemplate(
+            "day", "Дневная", "08:00", "16:00",
+            (ShiftBreak(240, 300),)
+        )
+        profile = WeeklyShiftCalendar({0: [shift]})
+        day = date(2026, 12, 14)
+        shift_window = profile.shift_windows(day, day)[0]
+        working = [
+            WorkingInterval(start, end)
+            for start, end in profile.intervals(day, day)
+        ]
+        tasks = [{
+            "id": "A",
+            "resource_keys": ["post:1"],
+            "segments": [
+                {"start": "2026-12-14T08:00:00", "end": "2026-12-14T10:00:00"},
+                {"start": "2026-12-14T13:00:00", "end": "2026-12-14T14:00:00"},
+            ],
+        }]
+        result = calculate_load_analytics(
+            tasks,
+            {"post:1": working},
+            bucket_windows=[(
+                f"{shift_window[2]} · {day.isoformat()}",
+                WorkingInterval(shift_window[3], shift_window[4]),
+            )],
+        )
+        bucket = result["buckets"][0]
+        self.assertEqual("Дневная · 2026-12-14", bucket["bucket_label"])
+        self.assertEqual(6.0, bucket["available_hours"])
+        self.assertEqual(3.0, bucket["booked_hours"])
+        self.assertEqual(50.0, bucket["utilization_percent"])
+
 
 if __name__ == "__main__":
     unittest.main()
