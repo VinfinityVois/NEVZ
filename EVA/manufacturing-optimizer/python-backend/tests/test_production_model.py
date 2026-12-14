@@ -228,5 +228,26 @@ class SixPostProductionModelTests(unittest.TestCase):
         self.assertEqual("brigade_overlap", conflicts[0]["type"])
 
 
+    def test_post_and_brigade_constraints_are_applied_together(self):
+        scheduled = [
+            {"id": "A", "duration": 2, "es": 0, "ef": 2},
+            {"id": "B", "duration": 3, "es": 0, "ef": 3},
+            {"id": "C", "duration": 1, "es": 0, "ef": 1},
+            {"id": "D", "duration": 1, "es": 0, "ef": 1},
+        ]
+        source = [
+            {"id": "A", "post": 1, "brigade_id": "B1", "dependencies": []},
+            {"id": "B", "post": 2, "brigade_id": "B1", "dependencies": []},
+            {"id": "C", "post": 1, "brigade_id": "B2", "dependencies": []},
+            {"id": "D", "post": 3, "brigade_id": "B3", "dependencies": ["B", "C"]},
+        ]
+        adjusted, report = apply_resource_constraints(scheduled, source)
+        by_id = {task["id"]: task for task in adjusted}
+        self.assertEqual(2, by_id["B"]["es"])
+        self.assertEqual(2, by_id["C"]["es"])
+        self.assertEqual(5, by_id["D"]["es"])
+        self.assertEqual(5, report["new_duration_days"])
+
+
 if __name__ == "__main__":
     unittest.main()
