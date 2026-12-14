@@ -1775,13 +1775,19 @@ async def update_worker(worker_id: int, data: Dict):
     updates = []
     params = []
     
-    allowed_fields = ['name', 'position', 'brigade_id', 'skills', 'login', 'is_brigadier', 'phone', 'email', 'status']
+    allowed_fields = ['name', 'position', 'brigade_id', 'skills', 'login', 'password', 'is_brigadier', 'phone', 'email', 'status']
     
     for field, value in data.items():
         if field not in allowed_fields:
             continue
-            
-        if field == 'skills':
+
+        if field == 'password':
+            if not isinstance(value, str) or len(value) < 8 or len(value) > 1024:
+                conn.close()
+                raise HTTPException(status_code=422, detail="Пароль должен содержать от 8 до 1024 символов")
+            updates.append("password = ?")
+            params.append(hash_password(value))
+        elif field == 'skills':
             updates.append(f"{field} = ?")
             params.append(json.dumps(value))
         elif field == 'is_brigadier':
