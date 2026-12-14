@@ -30,15 +30,22 @@ def _parse_datetime(value: Any, label: str) -> datetime:
 
 def _task_duration(task: Mapping[str, Any], hours_per_day: float | None) -> float:
     raw = task.get("duration_hours")
-    if raw is not None:
-        duration = float(raw)
-    else:
-        days = task.get("duration_days", task.get("duration"))
-        if days is None or hours_per_day is None:
-            raise IntervalSchedulingError(
-                f"Операция {task.get('id')}: задайте duration_hours либо duration_days и hours_per_day"
-            )
-        duration = float(days) * float(hours_per_day)
+    try:
+        if raw is not None:
+            if isinstance(raw, bool):
+                raise ValueError("boolean duration")
+            duration = float(raw)
+        else:
+            days = task.get("duration_days", task.get("duration"))
+            if days is None or hours_per_day is None:
+                raise IntervalSchedulingError(
+                    f"Операция {task.get('id')}: задайте duration_hours либо duration_days и hours_per_day"
+                )
+            if isinstance(days, bool) or isinstance(hours_per_day, bool):
+                raise ValueError("boolean duration")
+            duration = float(days) * float(hours_per_day)
+    except (TypeError, ValueError) as exc:
+        raise IntervalSchedulingError(f"Операция {task.get('id')}: некорректная длительность") from exc
     if duration <= 0 or duration != duration or duration == float("inf"):
         raise IntervalSchedulingError(f"Операция {task.get('id')}: длительность должна быть конечной и положительной")
     return duration
@@ -63,6 +70,8 @@ def _topological_order(tasks: Sequence[Mapping[str, Any]]) -> list[Mapping[str, 
         raw = task.get("dependencies", task.get("prev_ops", [])) or []
         if isinstance(raw, str):
             raise IntervalSchedulingError(f"Операция {task_id}: зависимости должны быть списком ID")
+        if not isinstance(raw, (list, tuple, set)):
+            raise IntervalSchedulingError(f"Операция {task_id}: зависимости должны быть списком ID")
         deps = {str(value) for value in raw}
         unknown = deps - set(by_id)
         if unknown:
@@ -77,7 +86,10 @@ def _topological_order(tasks: Sequence[Mapping[str, Any]]) -> list[Mapping[str, 
     ready: list[tuple[int, int, str]] = []
     for task_id, degree in indegree.items():
         if degree == 0:
-            priority = int(by_id[task_id].get("priority", 1) or 1)
+            try:
+                priority = int(by_id[task_id].get("priority", 1) or 1)
+            except (TypeError, ValueError) as exc:
+                raise IntervalSchedulingError(f"Операция {task_id}: приоритет должен быть целым числом") from exc
             heappush(ready, (-priority, order_index[task_id], task_id))
     result: list[Mapping[str, Any]] = []
     while ready:
@@ -86,7 +98,10 @@ def _topological_order(tasks: Sequence[Mapping[str, Any]]) -> list[Mapping[str, 
         for follower in followers[task_id]:
             indegree[follower] -= 1
             if indegree[follower] == 0:
-                priority = int(by_id[follower].get("priority", 1) or 1)
+                try:
+                    priority = int(by_id[follower].get("priority", 1) or 1)
+                except (TypeError, ValueError) as exc:
+                    raise IntervalSchedulingError(f"Операция {follower}: приоритет должен быть целым числом") from exc
                 heappush(ready, (-priority, order_index[follower], follower))
     if len(result) != len(tasks):
         cyclic = sorted(task_id for task_id, degree in indegree.items() if degree > 0)
@@ -147,8 +162,20 @@ class IntervalScheduler:
         self.brigades = {str(k): list(v) for k, v in (brigade_calendars or {}).items()}
         self.equipment = {str(k): list(v) for k, v in (equipment_calendars or {}).items()}
         self.maintenance = {str(k): list(v) for k, v in (maintenance or {}).items()}
-        if hours_per_day is not None and (hours_per_day <= 0 or hours_per_day != hours_per_day):
+        if hours_per_day is not None and (
+            isinstance(hours_per_day, bool) or hours_per_day <= 0 or hours_per_day != hours_per_day
+        ):
             raise IntervalSchedulingError("hours_per_day должен быть положительным числом")
+        all_intervals = list(self.plant)
+        for calendar in (*self.posts.values(), *self.brigades.values(), *self.equipment.values()):
+            all_intervals.extend(calendar)
+        for calendar in self.maintenance.values():
+            all_intervals.extend(calendar)
+        if all_intervals:
+            aware = all_intervals[0].start.tzinfo is not None
+            if any((item.start.tzinfo is not None) != aware for item in all_intervals):
+                raise IntervalSchedulingError("Все календари ресурсов должны одинаково задавать часовой пояс")
+        self.calendar_is_aware = bool(self.plant and self.plant[0].start.tzinfo is not None)
         self.hours_per_day = hours_per_day
 
     def _resources_for(self, task: Mapping[str, Any]) -> list[str]:
@@ -198,6 +225,8 @@ class IntervalScheduler:
         if not tasks:
             raise IntervalSchedulingError("Нет операций для планирования")
         start = _parse_datetime(start_at, "start_at")
+        if (start.tzinfo is not None) != self.calendar_is_aware:
+            raise IntervalSchedulingError("start_at и календарь должны одинаково задавать часовой пояс")
         ordered = _topological_order(tasks)
         reservations: dict[str, list[WorkingInterval]] = {}
         finished: dict[str, datetime] = {}
@@ -238,7 +267,12 @@ class IntervalScheduler:
                 phase_segments: list[WorkingInterval] = []
                 phase_cursor = earliest
                 for phase_index, raw_hours in enumerate(phases, start=1):
-                    hours = float(raw_hours)
+                    if isinstance(raw_hours, bool):
+                        raise IntervalSchedulingError(f"Операция {task_id}: некорректная длительность этапа {phase_index}")
+                    try:
+                        hours = float(raw_hours)
+                    except (TypeError, ValueError) as exc:
+                        raise IntervalSchedulingError(f"Операция {task_id}: некорректная длительность этапа {phase_index}") from exc
                     if hours <= 0 or hours != hours or hours == float("inf"):
                         raise IntervalSchedulingError(f"Операция {task_id}: некорректная длительность этапа {phase_index}")
                     current_available = self._base_availability(resources)
