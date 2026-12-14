@@ -92,9 +92,12 @@ class WorkerAssignmentSafetyTests(unittest.TestCase):
     def test_worker_update_does_not_log_request_values(self):
         source, functions = handlers()
         segment = ast.get_source_segment(source, functions["update_worker"])
-        self.assertIn('fields={sorted(data.keys())}', segment)
-        self.assertNotIn('worker_id}: {data}', segment)
-        self.assertNotIn('print(data)', segment)
+        self.assertNotIn("print(", segment)
+        self.assertNotIn("logger.", segment)
+        self.assertNotIn("logging.", segment)
+        self.assertNotIn("data!r", segment)
+        self.assertNotIn("data}", segment)
+        self.assertNotIn("password", segment.split("print(", 1)[-1] if "print(" in segment else "")
 
     def test_worker_create_does_not_return_database_exception_details(self):
         source, functions = handlers()
