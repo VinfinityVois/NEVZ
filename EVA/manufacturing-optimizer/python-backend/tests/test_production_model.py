@@ -7,6 +7,8 @@ from production.model import (
     SixPostProductionModel,
     analyze_post_conflicts,
     apply_post_constraints,
+    apply_resource_constraints,
+    analyze_brigade_conflicts,
 )
 
 
@@ -141,6 +143,89 @@ class SixPostProductionModelTests(unittest.TestCase):
 
         with self.assertRaises(ProductionModelError):
             apply_post_constraints(scheduled, source, model=model)
+
+
+    def test_same_brigade_on_different_posts_is_serialized(self):
+        scheduled = [
+            {"id": "A", "duration": 2, "es": 0, "ef": 2, "brigade_id": "B1"},
+            {"id": "B", "duration": 3, "es": 0, "ef": 3, "brigade_id": "B1"},
+        ]
+        source = [
+            {"id": "A", "post": 1, "brigade_id": "B1", "dependencies": []},
+            {"id": "B", "post": 2, "brigade_id": "B1", "dependencies": []},
+        ]
+        adjusted, _ = apply_resource_constraints(scheduled, source)
+        by_id = {task["id"]: task for task in adjusted}
+        self.assertEqual(0, by_id["A"]["es"])
+        self.assertEqual(2, by_id["B"]["es"])
+
+    def test_same_post_different_brigades_is_serialized(self):
+        scheduled = [
+            {"id": "A", "duration": 2, "es": 0, "ef": 2},
+            {"id": "B", "duration": 1, "es": 0, "ef": 1},
+        ]
+        source = [
+            {"id": "A", "post": 1, "brigade_id": "B1", "dependencies": []},
+            {"id": "B", "post": 1, "brigade_id": "B2", "dependencies": []},
+        ]
+        adjusted, _ = apply_resource_constraints(scheduled, source)
+        self.assertEqual(2, {task["id"]: task for task in adjusted}["B"]["es"])
+
+    def test_different_posts_and_brigades_can_run_in_parallel(self):
+        scheduled = [
+            {"id": "A", "duration": 2, "es": 0, "ef": 2},
+            {"id": "B", "duration": 3, "es": 0, "ef": 3},
+        ]
+        source = [
+            {"id": "A", "post": 1, "brigade_id": "B1", "dependencies": []},
+            {"id": "B", "post": 2, "brigade_id": "B2", "dependencies": []},
+        ]
+        adjusted, _ = apply_resource_constraints(scheduled, source)
+        self.assertEqual([0, 0], [task["es"] for task in adjusted])
+
+    def test_dependency_delay_is_propagated_after_resource_shift(self):
+        scheduled = [
+            {"id": "A", "duration": 2, "es": 0, "ef": 2},
+            {"id": "B", "duration": 1, "es": 0, "ef": 1},
+            {"id": "C", "duration": 1, "es": 0, "ef": 1},
+        ]
+        source = [
+            {"id": "A", "post": 1, "brigade_id": "B1", "dependencies": []},
+            {"id": "B", "post": 2, "brigade_id": "B1", "dependencies": []},
+            {"id": "C", "post": 3, "brigade_id": "B2", "dependencies": ["B"]},
+        ]
+        adjusted, _ = apply_resource_constraints(scheduled, source)
+        by_id = {task["id"]: task for task in adjusted}
+        self.assertEqual(2, by_id["B"]["es"])
+        self.assertEqual(3, by_id["C"]["es"])
+
+    def test_unassigned_resources_do_not_reserve_capacity(self):
+        scheduled = [
+            {"id": "A", "duration": 2, "es": 0, "ef": 2},
+            {"id": "B", "duration": 1, "es": 0, "ef": 1},
+        ]
+        source = [
+            {"id": "A", "dependencies": []},
+            {"id": "B", "dependencies": []},
+        ]
+        adjusted, _ = apply_resource_constraints(scheduled, source)
+        self.assertEqual([0, 0], [task["es"] for task in adjusted])
+
+    def test_resource_constraints_do_not_mutate_inputs(self):
+        scheduled = [{"id": "A", "duration": 2, "es": 0, "ef": 2, "brigade_id": "B1"}]
+        source = [{"id": "A", "post": 1, "brigade_id": "B1", "dependencies": []}]
+        original = [dict(task) for task in scheduled]
+        apply_resource_constraints(scheduled, source)
+        self.assertEqual(original, scheduled)
+
+    def test_brigade_conflicts_are_reported(self):
+        tasks = [
+            {"id": "A", "brigade_id": "B1", "start": "2026-12-14T08:00:00", "end": "2026-12-14T12:00:00"},
+            {"id": "B", "brigade_id": "B1", "start": "2026-12-14T10:00:00", "end": "2026-12-14T14:00:00"},
+        ]
+        conflicts = analyze_brigade_conflicts(tasks)
+        self.assertEqual(1, len(conflicts))
+        self.assertEqual("brigade_overlap", conflicts[0]["type"])
 
 
 if __name__ == "__main__":
