@@ -2777,9 +2777,6 @@ async def import_excel(file: UploadFile = File(...)):
         
         conn = get_db()
         cursor = conn.cursor()
-        # Lock the snapshot used for dependency validation until the batch commits.
-        conn.execute("BEGIN IMMEDIATE")
-
         errors = []
 
         def parse_import_number(value, excel_row, field, default=0, integer=False, minimum=0):
@@ -2806,15 +2803,6 @@ async def import_excel(file: UploadFile = File(...)):
                 if parsed is not None:
                     references.append(parsed)
             return references
-
-        cursor.execute("SELECT op_number, prev_ops, next_ops FROM operations")
-        existing_operations = {
-            int(row["op_number"]): {
-                "prev_ops": row["prev_ops"] or "[]",
-                "next_ops": row["next_ops"] or "[]",
-            }
-            for row in cursor.fetchall()
-        }
 
         temp_operations = []
 
@@ -2908,7 +2896,7 @@ async def import_excel(file: UploadFile = File(...)):
                         val = row[col]
                         if pd.notna(val):
                             next_str = str(val).strip()
-                            if next_str:
+                            if next_str and next_str != '0':
                                 next_ops = parse_import_references(
                                     next_str, idx + 2, "последователи"
                                 )
@@ -3026,6 +3014,32 @@ async def import_excel(file: UploadFile = File(...)):
                 errors.append(f"Row {idx + 2}: {str(e)}")
                 print(f"[API] Error in row {idx + 2}: {e}")
         
+        # Parsing finishes before the database write lock is acquired.
+        if errors:
+            raise HTTPException(
+                status_code=422,
+                detail="Импорт отменён: " + "; ".join(errors[:30]),
+            )
+        if not temp_operations:
+            raise HTTPException(
+                status_code=422,
+                detail="Файл не содержит ни одной операции для импорта.",
+            )
+
+        # Refresh the dependency and brigade snapshots while holding the
+        # SQLite write reservation, so validation and persistence see one state.
+        conn.execute("BEGIN IMMEDIATE")
+        cursor.execute("SELECT op_number, prev_ops, next_ops FROM operations")
+        existing_operations = {
+            int(row["op_number"]): {
+                "prev_ops": row["prev_ops"] or "[]",
+                "next_ops": row["next_ops"] or "[]",
+            }
+            for row in cursor.fetchall()
+        }
+        cursor.execute("SELECT id FROM brigades")
+        valid_brigade_ids = {row["id"] for row in cursor.fetchall()}
+
         # Parsing and structural validation finish before the first write.
         if errors:
             raise HTTPException(
@@ -3037,7 +3051,7 @@ async def import_excel(file: UploadFile = File(...)):
             validate_import_batch(
                 temp_operations,
                 existing_operations,
-                brigade_map.values(),
+                valid_brigade_ids,
             )
         except OperationImportValidationError as exc:
             raise HTTPException(
