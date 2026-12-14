@@ -497,6 +497,14 @@ def build_interval_schedule(req: IntervalScheduleRequest):
         start_at = req.start_at.replace(tzinfo=timezone) if req.start_at.tzinfo is None else req.start_at.astimezone(timezone)
         if req.end_date < start_at.date():
             raise ShiftCalendarError("end_date не может быть раньше start_at")
+        requested_horizon_days = (req.end_date - start_at.date()).days
+        if requested_horizon_days > req.planning_horizon_days:
+            raise ShiftCalendarError(
+                f"Горизонт запроса ({requested_horizon_days} дней) превышает "
+                f"настроенный предел ({req.planning_horizon_days} дней)"
+            )
+        if requested_horizon_days > 730:
+            raise ShiftCalendarError("Максимальный горизонт календарного планирования — 730 дней")
         profiles = [
             req.plant_calendar, *req.post_calendars.values(),
             *req.brigade_calendars.values(), *req.equipment_calendars.values(),
