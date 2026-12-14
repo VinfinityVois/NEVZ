@@ -547,31 +547,107 @@ export class ProductionCalendarManager {
   }
 
   buildTasks(operations, plan) {
-    const source = (operations || []).filter(op => op.status !== 'completed' && op.op_number != null && op.op_number !== '');
+    const source = (operations || []).filter(op =>
+      op.status !== 'completed' && op.op_number != null && op.op_number !== ''
+    );
     const activeIds = new Set(source.map(op => String(op.op_number)));
-    const planned = new Map((plan?.tasks || []).map(task => [String(task.id ?? task.op_number), task]));
-    return source.map(op => {
+    const planned = new Map((plan?.tasks || []).map(task => [
+      String(task.id ?? task.op_number), task
+    ]));
+    const missingDurations = [];
+    const tasks = source.map(op => {
       const id = String(op.op_number);
       const plannedTask = planned.get(id) || {};
-      const rawHours = Number(op.duration || (op.labor_hours && op.people_count ? op.labor_hours / op.people_count : 1));
-      const progress = Number(op.progress);
-      const remaining = Number.isFinite(progress) && progress > 0 && progress < 1 ? rawHours * (1 - progress) : rawHours;
+      const laborHours = Number(op.labor_hours);
+      const peopleCount = Number(op.people_count);
+      const candidates = [
+        ['duration', op.duration],
+        ['duration_hours', op.duration_hours],
+        ['labor_hours/people_count',
+          laborHours > 0 && peopleCount > 0 ? laborHours / peopleCount : null],
+        ['planned_hours', op.planned_hours]
+      ];
+      const durationSource = candidates.find(([, value]) =>
+        value !== null && value !== undefined && value !== '' &&
+        Number.isFinite(Number(value)) && Number(value) > 0
+      );
+      if (!durationSource) {
+        missingDurations.push(id);
+        return null;
+      }
+
+      const rawHours = Number(durationSource[1]);
       const rule = this.config.operation_policies?.[id] || {};
+      const policy = rule.interruption_policy || 'continuous';
+      const rawProgress = Number(op.progress ?? 0);
+      if (!Number.isFinite(rawProgress) || rawProgress < 0 || rawProgress > 100) {
+        throw new Error(`Операция №${id}: прогресс должен быть в диапазоне от 0 до 100%.`);
+      }
+      const progressRatio = rawProgress > 1 ? rawProgress / 100 : rawProgress;
+      let remainingHours = rawHours;
+      if (policy === 'phase_boundary') {
+        const phases = Array.isArray(rule.phases_hours) ? rule.phases_hours : [];
+        const phaseHours = phases.reduce((sum, value) => sum + Number(value), 0);
+        if (!phases.length || phases.some(value => !Number.isFinite(Number(value)) || Number(value) <= 0)) {
+          throw new Error(`Операция №${id}: для режима «По этапам» укажите положительные длительности всех оставшихся этапов.`);
+        }
+        if (progressRatio > 0 && progressRatio < 1) {
+          throw new Error(`Операция №${id}: для начатой поэтапной операции укажите только оставшиеся этапы; общий процент выполнения не показывает, какие этапы завершены.`);
+        }
+        remainingHours = phaseHours;
+      } else {
+        remainingHours = rawHours * (1 - progressRatio);
+      }
+      if (!Number.isFinite(remainingHours) || remainingHours <= 0) {
+        throw new Error(`Операция №${id}: оставшаяся длительность должна быть больше нуля. Проверьте статус и прогресс операции.`);
+      }
+
+      const rawDependencies = op.prev_ops || [];
+      let dependencies;
+      if (Array.isArray(rawDependencies)) {
+        dependencies = rawDependencies.map(String);
+      } else if (typeof rawDependencies === 'string') {
+        try {
+          const parsed = JSON.parse(rawDependencies);
+          dependencies = Array.isArray(parsed)
+            ? parsed.map(String)
+            : rawDependencies.split(',').map(value => value.trim()).filter(Boolean);
+        } catch (_) {
+          dependencies = rawDependencies.split(',').map(value => value.trim()).filter(Boolean);
+        }
+      } else {
+        throw new Error(`Операция №${id}: некорректный список предшествующих операций.`);
+      }
+
+      const resourceIds = plannedTask.resource_ids ?? op.resource_ids ?? [];
+      if (!Array.isArray(resourceIds)) {
+        throw new Error(`Операция №${id}: список оборудования должен быть массивом ID.`);
+      }
+
       return {
         id,
         op_number: id,
         name: op.name || plannedTask.name || `Операция №${id}`,
-        duration_hours: Math.max(0.1, remaining),
-        dependencies: (op.prev_ops || []).map(String).filter(dep => activeIds.has(dep)),
+        duration_hours: Number(remainingHours.toFixed(6)),
+        dependencies: dependencies.filter(dep => activeIds.has(dep)),
         post: plannedTask.post ?? op.post ?? null,
         brigade_id: plannedTask.brigade_id ?? op.brigade_id ?? null,
+        resource_ids: resourceIds.map(String),
         ...(op.actual_hours != null && Number.isFinite(Number(op.actual_hours))
           ? { actual_hours: Number(op.actual_hours) } : {}),
         priority: Number(op.priority) || 1,
-        interruption_policy: rule.interruption_policy || 'continuous',
-        ...(rule.interruption_policy === 'phase_boundary' ? { phases_hours: rule.phases_hours } : {})
+        interruption_policy: policy,
+        ...(policy === 'phase_boundary' ? { phases_hours: rule.phases_hours } : {}),
+        duration_source: durationSource[0]
       };
-    });
+    }).filter(Boolean);
+
+    if (missingDurations.length) {
+      throw new Error(
+        `Нельзя построить производственный график: не задана достоверная длительность операций №${missingDurations.join(', №')}. Заполните «Длительность», «Плановые часы» либо трудоёмкость и количество исполнителей. Условные значения не подставляются.`
+      );
+    }
+    return tasks;
   }
 
   averageHoursPerDay(profile) {
