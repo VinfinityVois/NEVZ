@@ -84,6 +84,7 @@ class PlanComparisonMetricsTests(unittest.TestCase):
     def test_comparison_includes_post_metrics_and_changed_assignments(self):
         before = {
             "total_duration_days": 5,
+            "resource_conflicts_count": 0,
             "tasks": [
                 {"id": "10", "post": 1, "brigade_id": "A", "start_day": 0, "end_day": 2, "duration": 2},
                 {"id": "11", "post": 1, "brigade_id": "A", "start_day": 3, "end_day": 5, "duration": 2},
@@ -91,6 +92,7 @@ class PlanComparisonMetricsTests(unittest.TestCase):
         }
         after = {
             "total_duration_days": 4,
+            "resource_conflicts_count": 0,
             "tasks": [
                 {"id": "10", "post": 2, "brigade_id": "B", "start_day": 0, "end_day": 2, "duration": 2},
                 {"id": "11", "post": 1, "brigade_id": "A", "start_day": 2, "end_day": 4, "duration": 2},
