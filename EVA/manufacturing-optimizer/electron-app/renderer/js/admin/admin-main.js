@@ -495,26 +495,27 @@ document.getElementById('avatarDeleteBtn')?.addEventListener('click', () => {
   if (letter) letter.style.display = '';
 });
 
-document.getElementById('admChangePassBtn')?.addEventListener('click', async () => {
-  const oldP = document.getElementById('admOldPass')?.value || '';
+document.getElementById('admChangePassBtn')?.addEventListener('click', () => {
   const newP = document.getElementById('admNewPass')?.value || '';
   const newP2 = document.getElementById('admNewPass2')?.value || '';
-  if (newP.length < 4) return alert('Пароль не короче 4 символов');
-  if (newP !== newP2) return alert('Пароли не совпадают');
-  try {
-    const r = await fetch((API_BASE || 'http://127.0.0.1:8000') + '/auth/change-password', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ old_password: oldP, new_password: newP, login: 'admin' }),
-    });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    alert('Пароль изменён');
-    document.getElementById('admOldPass').value = '';
-    document.getElementById('admNewPass').value = '';
-    document.getElementById('admNewPass2').value = '';
-  } catch (e) {
-    alert('Не удалось сменить пароль: ' + (e.message || e));
+  if (newP.length < 8 || newP.length > 1024) {
+    return alert('Пароль должен содержать от 8 до 1024 символов');
   }
+  if (newP !== newP2) return alert('Пароли не совпадают');
+
+  alert(
+    'Пароль администратора задаётся в окружении backend, а не в SQLite. ' +
+    'Сформируйте хеш в каталоге python-backend командой:\n\n' +
+    'python -c "from password_security import hash_password; print(hash_password(input(\'New password: \')))"\n\n' +
+    'Установите результат в NEVZ_ADMIN_PASSWORD_HASH и перезапустите backend. ' +
+    'Не записывайте пароль или хеш в Git.'
+  );
+  const oldInput = document.getElementById('admOldPass');
+  const newInput = document.getElementById('admNewPass');
+  const confirmInput = document.getElementById('admNewPass2');
+  if (oldInput) oldInput.value = '';
+  if (newInput) newInput.value = '';
+  if (confirmInput) confirmInput.value = '';
 });
   document.getElementById('btnChatDelete')?.addEventListener('click', () => {
     const id = (typeof ChatState !== 'undefined' && ChatState.activeId) || null;
