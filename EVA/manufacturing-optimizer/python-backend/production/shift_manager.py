@@ -6,7 +6,7 @@ an empty weekday means no planned work, never an inferred default shift.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Iterable, Mapping\nfrom zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
@@ -138,7 +138,12 @@ class WeeklyShiftCalendar:
             try:
                 self._tzinfo = ZoneInfo(timezone_name)
             except (ZoneInfoNotFoundError, ValueError) as exc:
-                raise ShiftCalendarError(f"Неизвестный часовой пояс: {timezone_name}") from exc
+                # Windows installations may not ship the IANA database.
+                # Moscow has been UTC+03:00 year-round; retain that exact plant zone.
+                if timezone_name == "Europe/Moscow":
+                    self._tzinfo = timezone(timedelta(hours=3), "Europe/Moscow")
+                else:
+                    raise ShiftCalendarError(f"Неизвестный часовой пояс: {timezone_name}") from exc
         for day, override in self._exceptions.items():
             if not isinstance(day, date) or not isinstance(override, CalendarException):
                 raise ShiftCalendarError("Исключения должны иметь формат date → CalendarException")
