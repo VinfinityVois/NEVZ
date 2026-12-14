@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 from typing import List, Dict, Optional, Any
 from datetime import datetime
+from password_security import hash_password
 
 class Database:
     _instance = None
@@ -204,7 +205,7 @@ class Database:
             """INSERT INTO workers (name, role, brigade_id, skills, login, password)
                VALUES (?, ?, ?, ?, ?, ?)""",
             (data.get('name'), data.get('role', 'worker'), data.get('brigade_id'),
-             json.dumps(data.get('skills', [])), data.get('login'), data.get('password'))
+             json.dumps(data.get('skills', [])), data.get('login'), hash_password(data.get('password')))
         )
         return cursor.lastrowid
     
