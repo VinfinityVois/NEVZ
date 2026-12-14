@@ -218,6 +218,8 @@ def row_to_dict(row):
     if not row:
         return None
     d = dict(row)
+    # Never expose credentials through generic row serialization.
+    d.pop("password", None)
     for field in ['prev_ops', 'next_ops', 'skills', 'assigned_workers']:
         if field in d and d[field]:
             try:
@@ -1670,6 +1672,8 @@ async def get_workers(
         workers = []
         for row in rows:
             worker = dict(row)
+            # /workers is also used by brigade/worker clients; credentials are never part of its payload.
+            worker.pop("password", None)
             if worker.get('skills'):
                 try:
                     worker['skills'] = json.loads(worker['skills'])
