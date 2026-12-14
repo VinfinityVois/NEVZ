@@ -11,6 +11,7 @@ export class AuthManager {
         this.rememberMe = false;
         this.maxAttempts = 5;
         this.lockoutDuration = 300000; // 5 минут
+        this.apiBase = 'http://127.0.0.1:8000';
     }
 
     /**
@@ -68,7 +69,6 @@ export class AuthManager {
                 
                 return result.user;
             } else {
-                this.recordFailedAttempt();
                 throw new Error(result.message || 'Неверный логин или пароль');
             }
             
@@ -82,45 +82,28 @@ export class AuthManager {
      * Аутентификация (имитация)
      */
     async authenticate(login, password) {
-        return new Promise(resolve => {
-            setTimeout(() => {
-                // Тестовые учётные данные
-                const users = {
-                    'admin': { 
-                        password: 'admin123', 
-                        user: { id: 1, name: 'Администратор', role: 'admin', brigade_id: null }
-                    },
-                    'worker1': { 
-                        password: 'worker123', 
-                        user: { id: 2, name: 'Иван Петров', role: 'worker', brigade_id: 1 }
-                    },
-                    'brigadier1': { 
-                        password: 'brig123', 
-                        user: { id: 3, name: 'Пётр Сидоров', role: 'brigadier', brigade_id: 2 }
-                    }
-                };
-                
-                const user = users[login];
-                if (user && user.password === password) {
-                    resolve({
-                        success: true,
-                        user: user.user,
-                        token: `token_${Date.now()}`
-                    });
-                } else {
-                    resolve({
-                        success: false,
-                        message: 'Неверный логин или пароль'
-                    });
-                }
-            }, 500);
+        const response = await fetch(`${this.apiBase}/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ login, password })
         });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.success || !payload.token) {
+            throw new Error(payload.detail || payload.message || 'Неверный логин или пароль');
+        }
+        return payload;
     }
 
     /**
      * Выход из системы
      */
     logout() {
+        if (this.token) {
+            fetch(`${this.apiBase}/auth/logout`, {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${this.token}` }
+            }).catch(() => {});
+        }
         this.currentUser = null;
         this.token = null;
         
