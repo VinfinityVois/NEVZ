@@ -63,6 +63,11 @@ from brigade_task_write_safety import (
     BrigadeTaskValidationError,
     validate_task_payload,
 )
+from brigade_capacity_safety import (
+    BrigadeCapacityError,
+    ensure_brigade_has_capacity,
+    ensure_capacity_not_below_occupancy,
+)
 from operation_write_safety import (
     OperationWriteValidationError,
     validate_operation_write,
@@ -547,9 +552,24 @@ class TransferWorkerRequest(BaseModel):
     worker_id: int
     new_brigade_id: Optional[int] = None
 
+    @validator("worker_id", "new_brigade_id", pre=True)
+    def validate_ids(cls, value):
+        if value is None:
+            return value
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise ValueError("ID должен быть положительным целым числом")
+        return value
+
+
 class AssignBrigadierRequest(BaseModel):
     worker_id: int
     brigade_id: int
+
+    @validator("worker_id", "brigade_id", pre=True)
+    def validate_ids(cls, value):
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise ValueError("ID должен быть положительным целым числом")
+        return value
 
 def _reject_task_boolean_numbers(value):
     if isinstance(value, bool):
@@ -1760,6 +1780,11 @@ async def update_brigade(brigade_id: int, data: Dict):
         ).fetchone()
         if not current:
             raise HTTPException(status_code=404, detail="Бригада не найдена")
+        if "max_capacity" in payload:
+            try:
+                ensure_capacity_not_below_occupancy(cursor, brigade_id, payload["max_capacity"])
+            except BrigadeCapacityError as exc:
+                raise HTTPException(status_code=409, detail=str(exc))
 
         updates = [f"{field} = ?" for field in payload]
         params = list(payload.values())
@@ -2217,6 +2242,10 @@ async def create_worker(worker: WorkerCreate):
             ).fetchone()
             if not brigade:
                 raise HTTPException(status_code=404, detail="Бригада не найдена")
+            try:
+                ensure_brigade_has_capacity(cursor, worker.brigade_id)
+            except BrigadeCapacityError as exc:
+                raise HTTPException(status_code=409, detail=str(exc))
         if worker.is_brigadier and worker.brigade_id is None:
             raise HTTPException(status_code=422, detail="Бригадиру необходимо назначить бригаду")
 
@@ -2294,6 +2323,13 @@ async def update_worker(worker_id: int, data: Dict):
             ).fetchone()
             if not brigade:
                 raise HTTPException(status_code=404, detail="Бригада не найдена")
+        if target_brigade_id != current["brigade_id"] and target_brigade_id is not None:
+            try:
+                ensure_brigade_has_capacity(
+                    cursor, target_brigade_id, excluding_worker_id=worker_id
+                )
+            except BrigadeCapacityError as exc:
+                raise HTTPException(status_code=409, detail=str(exc))
         if not isinstance(target_is_brigadier, bool):
             raise HTTPException(status_code=422, detail="Поле is_brigadier должно быть логическим")
         if target_is_brigadier and target_brigade_id is None:
@@ -2394,19 +2430,35 @@ async def transfer_worker(request: TransferWorkerRequest):
         conn.execute("BEGIN IMMEDIATE")
         cursor = conn.cursor()
         worker = cursor.execute(
-            "SELECT id FROM workers WHERE id = ?", (request.worker_id,)
+            "SELECT id, brigade_id, is_brigadier FROM workers WHERE id = ?", (request.worker_id,)
         ).fetchone()
         if not worker:
             raise HTTPException(status_code=404, detail="Работник не найден")
-        if request.new_brigade_id is not None:
+        old_brigade_id = worker["brigade_id"]
+        moving = request.new_brigade_id != old_brigade_id
+        if request.new_brigade_id is not None and moving:
             brigade = cursor.execute(
                 "SELECT id FROM brigades WHERE id = ?", (request.new_brigade_id,)
             ).fetchone()
             if not brigade:
                 raise HTTPException(status_code=404, detail="Целевая бригада не найдена")
+            try:
+                ensure_brigade_has_capacity(
+                    cursor, request.new_brigade_id, excluding_worker_id=request.worker_id
+                )
+            except BrigadeCapacityError as exc:
+                raise HTTPException(status_code=409, detail=str(exc))
+        if moving and worker["is_brigadier"] and request.new_brigade_id is not None:
+            cursor.execute(
+                "UPDATE workers SET is_brigadier = 0, updated_at = CURRENT_TIMESTAMP "
+                "WHERE brigade_id = ? AND id != ?",
+                (request.new_brigade_id, request.worker_id),
+            )
         cursor.execute(
-            "UPDATE workers SET brigade_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-            (request.new_brigade_id, request.worker_id)
+            "UPDATE workers SET brigade_id = ?, "
+            "is_brigadier = CASE WHEN ? IS NULL THEN 0 ELSE is_brigadier END, "
+            "updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (request.new_brigade_id, request.new_brigade_id, request.worker_id)
         )
         conn.commit()
         return {"status": "transferred", "worker_id": request.worker_id, "new_brigade_id": request.new_brigade_id}
@@ -2441,6 +2493,16 @@ async def assign_brigadier(request: AssignBrigadierRequest):
             raise HTTPException(status_code=404, detail="Работник не найден")
         if worker["role"] == "admin":
             raise HTTPException(status_code=422, detail="Нельзя назначить администратора бригадиром")
+        current_worker = cursor.execute(
+            "SELECT brigade_id FROM workers WHERE id = ?", (request.worker_id,)
+        ).fetchone()
+        if current_worker["brigade_id"] != request.brigade_id:
+            try:
+                ensure_brigade_has_capacity(
+                    cursor, request.brigade_id, excluding_worker_id=request.worker_id
+                )
+            except BrigadeCapacityError as exc:
+                raise HTTPException(status_code=409, detail=str(exc))
 
         # Both changes are atomic: a failed assignment cannot clear the current brigadier.
         cursor.execute(
