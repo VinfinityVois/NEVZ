@@ -146,6 +146,16 @@ class AccountAndReportingAuthorizationTests(unittest.TestCase):
         self.assertIn('rec["attempts"]', reset)
         self.assertIn(">= 5", reset)
 
+    def test_password_changes_revoke_other_sessions_and_resets_revoke_all(self):
+        auth_source, auth_handlers = parse_functions(AUTH_SOURCE)
+        change = ast.get_source_segment(auth_source, auth_handlers["change_password"])
+        self.assertIn("revoke_user_sessions", change)
+        self.assertIn("except_token=credentials.credentials", change)
+
+        api_source, api_handlers = parse_functions(API_SOURCE)
+        reset = ast.get_source_segment(api_source, api_handlers["auth_reset"])
+        self.assertIn('revoke_user_sessions(rec["id"])', reset)
+
 
 if __name__ == "__main__":
     unittest.main()
