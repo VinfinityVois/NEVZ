@@ -56,6 +56,46 @@ def _valid_date(value: Any, field: str, errors: List[str]):
         return None
 
 
+def remove_operation_dependencies(
+    operation_number: int,
+    remaining_operations: Sequence[Mapping[str, Any]],
+) -> List[tuple[int, str, str]]:
+    """Return dependency updates that remove references to a deleted operation.
+
+    Invalid stored dependency data aborts the deletion instead of silently
+    discarding relationships that cannot be parsed safely.
+    """
+    errors: List[str] = []
+    updates: List[tuple[int, str, str]] = []
+    for operation in remaining_operations:
+        operation_id = operation.get("id")
+        if isinstance(operation_id, bool) or not isinstance(operation_id, int):
+            errors.append("Не удалось определить ID операции при очистке зависимостей")
+            continue
+        previous = _parse_references(
+            operation.get("prev_ops", []),
+            f"Операция {operation.get('op_number')}, предшественники",
+            errors,
+        )
+        following = _parse_references(
+            operation.get("next_ops", []),
+            f"Операция {operation.get('op_number')}, последователи",
+            errors,
+        )
+        cleaned_previous = [item for item in previous if item != operation_number]
+        cleaned_following = [item for item in following if item != operation_number]
+        if cleaned_previous != previous or cleaned_following != following:
+            updates.append((
+                operation_id,
+                json.dumps(cleaned_previous, ensure_ascii=False),
+                json.dumps(cleaned_following, ensure_ascii=False),
+            ))
+
+    if errors:
+        raise OperationWriteValidationError(errors[:100])
+    return updates
+
+
 def validate_operation_write(
     operation: Mapping[str, Any],
     existing_operations: Sequence[Mapping[str, Any]],
