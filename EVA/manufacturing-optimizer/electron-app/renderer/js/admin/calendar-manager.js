@@ -101,6 +101,7 @@ export class ProductionCalendarManager {
       }
     });
     document.getElementById('calendarAddProfileBtn')?.addEventListener('click', () => this.addProfile());
+    document.getElementById('calendarCreateAllPostsBtn')?.addEventListener('click', () => this.createAllPostProfiles());
     document.getElementById('calendarSaveBtn')?.addEventListener('click', () => this.save());
     document.getElementById('calendarPreviewBtn')?.addEventListener('click', () => this.preview());
     document.getElementById('calendarAddExceptionBtn')?.addEventListener('click', () => this.addException());
@@ -216,6 +217,26 @@ export class ProductionCalendarManager {
     document.getElementById('calendarNewProfileId').value = '';
     this.render();
     this.showStatus(`Добавлен календарь: ${this.profileLabel(key)}. Настройте смены и сохраните.`, 'info');
+  }
+
+  createAllPostProfiles() {
+    try { this.readCurrentProfile(); }
+    catch (error) { return this.showStatus(error.message, 'error'); }
+    const source = JSON.parse(JSON.stringify(this.config.plant_calendar || emptyProfile()));
+    let created = 0;
+    for (let id = 1; id <= 6; id++) {
+      if (this.config.post_calendars[String(id)]) continue;
+      this.config.post_calendars[String(id)] = JSON.parse(JSON.stringify(source));
+      created += 1;
+    }
+    this.selectedKey = this.config.post_calendars['1'] ? 'post:1' : 'plant';
+    this.render();
+    this.showStatus(
+      created
+        ? `Создано профилей: ${created}. Они скопировали текущий график предприятия; настройте отличия по каждому посту.`
+        : 'Профили всех шести постов уже существуют.',
+      'info'
+    );
   }
 
   render() {
