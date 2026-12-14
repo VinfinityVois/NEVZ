@@ -40,11 +40,10 @@ class ProductionCalendar:
         if not all(isinstance(item, WorkingInterval) for item in supplied):
             raise ProductionCalendarError("Календарь должен содержать только WorkingInterval")
 
+        aware = supplied[0].start.tzinfo is not None
+        if any((item.start.tzinfo is not None) != aware for item in supplied):
+            raise ProductionCalendarError("Нельзя смешивать интервалы с часовым поясом и без него")
         ordered = sorted(supplied, key=lambda item: item.start)
-        aware = ordered[0].start.tzinfo is not None
-        for item in ordered:
-            if (item.start.tzinfo is not None) != aware:
-                raise ProductionCalendarError("Нельзя смешивать интервалы с часовым поясом и без него")
         for previous, current in zip(ordered, ordered[1:]):
             if current.start < previous.end:
                 raise ProductionCalendarError("Рабочие интервалы не должны пересекаться")
@@ -84,6 +83,10 @@ class ProductionCalendar:
         raise ProductionCalendarError("Недостаточно заданных рабочих интервалов для завершения операции")
 
     def working_time_between(self, start: datetime, end: datetime) -> timedelta:
+        if not isinstance(start, datetime) or not isinstance(end, datetime):
+            raise ProductionCalendarError("Границы периода должны иметь тип datetime")
+        if (start.tzinfo is None) != (end.tzinfo is None):
+            raise ProductionCalendarError("Границы периода должны одинаково задавать часовой пояс")
         if end < start:
             raise ProductionCalendarError("Окончание периода раньше начала")
         aware = start.tzinfo is not None
