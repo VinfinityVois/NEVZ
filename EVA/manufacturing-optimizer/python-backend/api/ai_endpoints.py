@@ -506,8 +506,22 @@ def build_interval_schedule(req: IntervalScheduleRequest):
         calendar_start = start_at.date() - timedelta(days=1)
         calendar_end = req.end_date + timedelta(days=1)
         plant = _calendar_profile_to_intervals(req.plant_calendar, calendar_start, calendar_end)
-        plant_shift_windows = _calendar_profile_to_shift_windows(
-            req.plant_calendar, calendar_start, calendar_end
+        raw_shift_windows = _calendar_profile_to_shift_windows(
+            req.plant_calendar, calendar_start, req.end_date
+        )
+        plant_shift_windows = []
+        for label, window in raw_shift_windows:
+            clipped_start = max(window.start, start_at)
+            if window.end > clipped_start:
+                plant_shift_windows.append((
+                    label,
+                    WorkingInterval(clipped_start, window.end),
+                ))
+        if not plant_shift_windows:
+            raise ShiftCalendarError("В заданном горизонте нет рабочих смен предприятия")
+        analytics_horizon = WorkingInterval(
+            start_at,
+            max(window.end for _, window in plant_shift_windows),
         )
         posts = {}
         for raw_id, profile in req.post_calendars.items():
@@ -585,7 +599,9 @@ def build_interval_schedule(req: IntervalScheduleRequest):
             ):
                 for key, resource_intervals in profiles.items():
                     resource_key = f"{kind}:{key}"
-                    combined = intersect_calendars(plant, resource_intervals)
+                    combined = intersect_calendars(
+                        plant, resource_intervals, [analytics_horizon]
+                    )
                     analytics_calendars[resource_key] = subtract_intervals(
                         combined, maintenance.get(resource_key, [])
                     )
