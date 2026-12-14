@@ -42,9 +42,7 @@ from password_security import hash_password
 import pandas as pd
 import numpy as np
 import io
-import zipfile
-import csv
-from upload_security import validate_upload_payload, MAX_UPLOAD_BYTES, MAX_IMPORT_ROWS, MAX_IMPORT_COLUMNS
+from upload_security import (\n    validate_upload_payload, UploadValidationError,\n    MAX_UPLOAD_BYTES, MAX_IMPORT_ROWS, MAX_IMPORT_COLUMNS,\n)
 
 # from api.ai_endpoints import router as ai_router
 
@@ -2738,7 +2736,11 @@ async def import_excel(file: UploadFile = File(...)):
         # Read at most one byte over the configured limit; never buffer an
         # unbounded upload into application memory.
         contents = await file.read(MAX_UPLOAD_BYTES + 1)
-        extension = validate_upload_payload(filename, contents)
+        try:
+            extension = validate_upload_payload(filename, contents)
+        except UploadValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
         if extension == '.csv':
             df = pd.read_csv(io.BytesIO(contents), encoding='utf-8')
         elif extension == '.xlsb':
@@ -3050,10 +3052,14 @@ async def import_excel(file: UploadFile = File(...)):
             "errors": errors[:10] if errors else []
         }
         
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Import error: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception:
+        logging.getLogger("nevz.api").exception("Operation file import failed")
+        raise HTTPException(
+            status_code=500,
+            detail="Не удалось обработать файл импорта. Проверьте формат и содержимое."
+        ) from None
 
 # ================================================================
 # ЭКСПОРТ
