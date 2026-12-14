@@ -140,7 +140,7 @@ class SixPostProductionModelTests(unittest.TestCase):
         source = [{"id": "A", "post": 1, "dependencies": []}]
 
         with self.assertRaises(ProductionModelError):
-            apply_post_constraints(scheduled, source)
+            apply_post_constraints(scheduled, source, model=model)
 
 
 if __name__ == "__main__":
