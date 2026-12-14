@@ -8735,7 +8735,8 @@ window.checkAIDataQuality = async function () {
     const fresh = toggle.cloneNode(true);
     toggle.parentNode.replaceChild(fresh, toggle);
   
-    const mode = localStorage.getItem('sidebarMode') || 'click';
+    const storedMode = readAdminUiSetting('sidebarMode', 'click');
+    const mode = ['click', 'hover', 'both'].includes(storedMode) ? storedMode : 'click';
   
     const setCollapsed = (on) => {
       sidebar.classList.toggle('collapsed', on);
@@ -8743,7 +8744,7 @@ window.checkAIDataQuality = async function () {
       localStorage.setItem('sidebarCollapsed', on ? '1' : '0');
     };
   
-    setCollapsed(localStorage.getItem('sidebarCollapsed') === '1');
+    setCollapsed(readAdminUiFlag('sidebarCollapsed', false));
   
     fresh.addEventListener('click', (e) => {
       e.preventDefault();
@@ -8842,9 +8843,40 @@ function renderChatThreadListAdmin() {
   
 }
 
+const ADMIN_UI_SETTING_OPTIONS = Object.freeze({
+  admin_lang: ['ru', 'en'],
+  sidebarMode: ['click', 'hover', 'both'],
+  admin_dash_density: ['comfortable', 'compact'],
+  admin_theme: ['light', 'dark']
+});
+
+function readAdminUiSetting(key, fallback) {
+  try {
+    const value = localStorage.getItem(key);
+    const allowed = ADMIN_UI_SETTING_OPTIONS[key];
+    if (value === null) return fallback;
+    return !allowed || allowed.includes(value) ? value : fallback;
+  } catch (error) {
+    console.warn('[Settings] Не удалось прочитать настройку:', key, error);
+    return fallback;
+  }
+}
+
+function readAdminUiFlag(key, fallback = false) {
+  const value = readAdminUiSetting(key, null);
+  if (value === '1') return true;
+  if (value === '0') return false;
+  return fallback;
+}
+
 function fillAdminSettings() {
-  const auth = window.electronAPI?.storage?.get?.('auth')
-    || JSON.parse(localStorage.getItem('auth') || '{}');
+  let auth = {};
+  try {
+    auth = window.electronAPI?.storage?.get?.('auth')
+      || JSON.parse(localStorage.getItem('auth') || '{}');
+  } catch (error) {
+    console.warn('[Settings] Не удалось прочитать профиль:', error);
+  }
   const u = auth.user || auth || {};
   const set = (id, v) => {
     const el = document.getElementById(id);
@@ -8863,36 +8895,81 @@ function fillAdminSettings() {
   const apiEl = document.getElementById('settingsApiUrl');
   if (apiEl) apiEl.textContent = (typeof API_BASE !== 'undefined' ? API_BASE : 'http://127.0.0.1:8000');
 
-  // UI из localStorage
-  const sel = (id, key, def) => {
-    const el = document.getElementById(id);
-    if (el) el.value = localStorage.getItem(key) || def;
-  };
-  sel('settingsLang', 'admin_lang', 'ru');
-  sel('settingsSidebarMode', 'sidebarMode', 'click');
-  sel('settingsDashDensity', 'admin_dash_density', 'comfortable');
-  sel('themeSelect', 'admin_theme', 'light');
+  const selectValues = [
+    ['settingsLang', 'admin_lang', 'ru'],
+    ['settingsSidebarMode', 'sidebarMode', 'click'],
+    ['settingsDashDensity', 'admin_dash_density', 'comfortable'],
+    ['themeSelect', 'admin_theme', 'light']
+  ];
+  selectValues.forEach(([id, key, fallback]) => {
+    const element = document.getElementById(id);
+    if (element) element.value = readAdminUiSetting(key, fallback);
+  });
+
   const startCol = document.getElementById('settingSidebarStartCollapsed');
-  if (startCol) startCol.checked = localStorage.getItem('sidebarCollapsed') === '1';
+  if (startCol) startCol.checked = readAdminUiFlag('sidebarCollapsed', false);
+
+  ['notifApp', 'notifCritical', 'notifChat', 'notifAi'].forEach((id) => {
+    const element = document.getElementById(id);
+    if (element) element.checked = readAdminUiFlag('admin_' + id, true);
+  });
+  const autoSave = document.getElementById('autoSave');
+  if (autoSave) autoSave.checked = readAdminUiFlag('admin_auto_save', true);
 
   applyAvatarFromStorageAdmin?.();
 }
 
 function saveAdminUiSettings() {
-  localStorage.setItem('admin_lang', document.getElementById('settingsLang')?.value || 'ru');
-  localStorage.setItem('sidebarMode', document.getElementById('settingsSidebarMode')?.value || 'click');
-  localStorage.setItem('admin_dash_density', document.getElementById('settingsDashDensity')?.value || 'comfortable');
-  localStorage.setItem('admin_theme', document.getElementById('themeSelect')?.value || 'light');
-  const startCol = document.getElementById('settingSidebarStartCollapsed');
-  if (startCol) localStorage.setItem('sidebarCollapsed', startCol.checked ? '1' : '0');
+  const readSelect = (id, key, fallback) => {
+    const element = document.getElementById(id);
+    const value = element?.value || fallback;
+    const allowed = ADMIN_UI_SETTING_OPTIONS[key];
+    if (!allowed.includes(value)) {
+      throw new Error('Недопустимое значение настройки: ' + key);
+    }
+    return value;
+  };
 
-  ['notifApp', 'notifCritical', 'notifChat', 'notifAi'].forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) localStorage.setItem('admin_' + id, el.checked ? '1' : '0');
-  });
+  let entries;
+  try {
+    entries = {
+      admin_lang: readSelect('settingsLang', 'admin_lang', 'ru'),
+      sidebarMode: readSelect('settingsSidebarMode', 'sidebarMode', 'click'),
+      admin_dash_density: readSelect('settingsDashDensity', 'admin_dash_density', 'comfortable'),
+      admin_theme: readSelect('themeSelect', 'admin_theme', 'light'),
+      sidebarCollapsed: document.getElementById('settingSidebarStartCollapsed')?.checked ? '1' : '0',
+      admin_auto_save: document.getElementById('autoSave')?.checked === false ? '0' : '1'
+    };
+    ['notifApp', 'notifCritical', 'notifChat', 'notifAi'].forEach((id) => {
+      const element = document.getElementById(id);
+      entries['admin_' + id] = element?.checked === false ? '0' : '1';
+    });
+  } catch (error) {
+    showNotification?.('Ошибка настроек', error.message || 'Проверьте значения настроек', 'error');
+    return false;
+  }
+
+  const previous = {};
+  try {
+    Object.keys(entries).forEach((key) => { previous[key] = localStorage.getItem(key); });
+    Object.entries(entries).forEach(([key, value]) => localStorage.setItem(key, value));
+  } catch (error) {
+    Object.keys(previous).forEach((key) => {
+      try {
+        if (previous[key] === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, previous[key]);
+      } catch (_) {
+        // Best-effort rollback if browser storage is unavailable or full.
+      }
+    });
+    console.error('[Settings] Не удалось сохранить настройки интерфейса:', error);
+    showNotification?.('Ошибка настроек', 'Не удалось сохранить настройки. Предыдущие значения восстановлены, если хранилище доступно.', 'error');
+    return false;
+  }
 
   if (typeof initSidebarBehavior === 'function') initSidebarBehavior();
-  showNotification?.('Настройки', 'Интерфейс сохранён', 'success');
+  showNotification?.('Настройки', 'Настройки интерфейса сохранены', 'success');
+  return true;
 }
 
 function applyAvatarFromStorageAdmin() {
