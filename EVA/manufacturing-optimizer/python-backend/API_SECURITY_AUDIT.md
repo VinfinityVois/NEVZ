@@ -136,3 +136,20 @@ The route has no caller in the current administrator renderer. It now exits befo
 
 Regression coverage:
 - `tests/test_destructive_seed_route.py` — verifies HTTP 410, no database access or SQL mutations, and retention of the administrator-only route guard.
+
+## 9. Worker transfer and brigadier assignment integrity
+
+The worker transfer and brigadier assignment routes now validate referenced records while holding a SQLite `BEGIN IMMEDIATE` transaction:
+
+- A transfer requires an existing worker. A non-null target brigade must exist; a null target remains supported for unassignment.
+- Brigadier assignment requires an existing brigade and worker. Administrator accounts cannot be assigned as brigadiers.
+- The previous brigadier flag is cleared only after all referenced records pass validation.
+- Clearing the old assignment and assigning the new brigadier happen in one transaction. Any failure rolls the transaction back, so the brigade is not left without its previous assignment due to a failed request.
+- Both routes close the connection on every path and return generic server errors for unexpected failures.
+- Worker update logging records only the worker ID and field names, never request values; this prevents plaintext passwords from entering logs.
+- Unexpected worker-creation errors no longer expose raw database exception text to API clients.
+
+Regression coverage:
+- `tests/test_worker_assignment_safety.py` — transaction boundaries, existence checks, assignment ordering, password-safe logging, and generic error responses.
+
+Run the full Python suite from `python-backend` before using these routes.
