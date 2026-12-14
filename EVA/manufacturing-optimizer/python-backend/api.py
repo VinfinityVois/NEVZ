@@ -37,7 +37,7 @@ if sys.platform == 'win32':
 from fastapi import FastAPI, HTTPException, UploadFile, File, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, validator
 from password_security import hash_password
 import pandas as pd
 import numpy as np
@@ -50,6 +50,10 @@ from operation_import_safety import (
     OperationImportValidationError,
     validate_import_batch,
     persist_operations_atomically,
+)
+from operation_write_safety import (
+    OperationWriteValidationError,
+    validate_operation_write,
 )
 
 # from api.ai_endpoints import router as ai_router
@@ -404,11 +408,17 @@ def get_brigade_tasks_sync(brigade_id: Optional[int] = None):
 # PYDANTIC МОДЕЛИ
 # ================================================================
 
+def _reject_boolean_numeric(value):
+    if isinstance(value, bool):
+        raise ValueError("Boolean values are not valid numeric operation fields")
+    return value
+
+
 class OperationCreate(BaseModel):
     post: Optional[int] = None
     op_number: int
-    prev_ops: List[int] = []
-    next_ops: List[int] = []
+    prev_ops: List[int] = Field(default_factory=list)
+    next_ops: List[int] = Field(default_factory=list)
     name: str
     drawing: str = ""
     labor_hours: float = 0.0
@@ -419,6 +429,23 @@ class OperationCreate(BaseModel):
     time_reserve: float = 0.0
     status: str = "pending"
     priority: str = "medium"
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+
+    @validator("op_number", "people_count", "post", "brigade_id", pre=True)
+    def reject_boolean_integer_fields(cls, value):
+        return _reject_boolean_numeric(value)
+
+    @validator("labor_hours", "duration", "time_reserve", pre=True)
+    def reject_boolean_float_fields(cls, value):
+        return _reject_boolean_numeric(value)
+
+    @validator("prev_ops", "next_ops", pre=True)
+    def reject_boolean_dependency_numbers(cls, value):
+        if isinstance(value, (list, tuple)) and any(isinstance(item, bool) for item in value):
+            raise ValueError("Boolean dependency references are not allowed")
+        return value
+
 
 class OperationUpdate(BaseModel):
     post: Optional[int] = None
@@ -435,9 +462,25 @@ class OperationUpdate(BaseModel):
     time_reserve: Optional[float] = None
     status: Optional[str] = None
     priority: Optional[str] = None
+    start_date: Optional[str] = None
     end_date: Optional[str] = None
     actual_start: Optional[str] = None
     actual_end: Optional[str] = None
+
+    @validator("op_number", "people_count", "post", "brigade_id", pre=True)
+    def reject_boolean_integer_fields(cls, value):
+        return _reject_boolean_numeric(value)
+
+    @validator("labor_hours", "duration", "time_reserve", pre=True)
+    def reject_boolean_float_fields(cls, value):
+        return _reject_boolean_numeric(value)
+
+    @validator("prev_ops", "next_ops", pre=True)
+    def reject_boolean_dependency_numbers(cls, value):
+        if isinstance(value, (list, tuple)) and any(isinstance(item, bool) for item in value):
+            raise ValueError("Boolean dependency references are not allowed")
+        return value
+
 
 class BrigadeCreate(BaseModel):
     name: str
@@ -1229,115 +1272,186 @@ async def get_operation(op_id: int, user: dict = Depends(get_current_user)):
 async def create_operation(op: OperationCreate, user: dict = Depends(get_current_user)):
     if user.get("role") != "admin":
         _require_brigade_role(user, op.brigade_id)
+
     conn = get_db()
-    cursor = conn.cursor()
     try:
-        cursor.execute("""
-            INSERT INTO operations 
-            (post, op_number, prev_ops, next_ops, name, drawing, labor_hours, 
-             people_count, duration, brigade_id, location, time_reserve, status, priority)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (
-            op.post, op.op_number, json.dumps(op.prev_ops), json.dumps(op.next_ops),
-            op.name, op.drawing, op.labor_hours, op.people_count, op.duration,
-            op.brigade_id, op.location, op.time_reserve, op.status, op.priority
-        ))
-        conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.cursor()
+        existing_operations = [
+            dict(row) for row in cursor.execute(
+                "SELECT id, op_number, prev_ops, next_ops FROM operations"
+            ).fetchall()
+        ]
+        brigade_ids = {
+            row[0] for row in cursor.execute("SELECT id FROM brigades").fetchall()
+        }
+        operation_data = op.dict()
+        validate_operation_write(operation_data, existing_operations, brigade_ids)
+
+        cursor.execute(
+            """INSERT INTO operations
+               (post, op_number, prev_ops, next_ops, name, drawing, labor_hours,
+                people_count, duration, brigade_id, location, time_reserve,
+                status, priority, start_date, end_date)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                op.post, op.op_number, json.dumps(op.prev_ops), json.dumps(op.next_ops),
+                op.name, op.drawing, op.labor_hours, op.people_count, op.duration,
+                op.brigade_id, op.location, op.time_reserve, op.status, op.priority,
+                op.start_date, op.end_date,
+            ),
+        )
         op_id = cursor.lastrowid
         cursor.execute("SELECT * FROM operations WHERE id = ?", (op_id,))
         row = cursor.fetchone()
-        conn.close()
+        conn.commit()
         return row_to_dict(row)
+    except OperationWriteValidationError as exc:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=422, detail=exc.errors)
     except sqlite3.IntegrityError:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=409, detail="Операция конфликтует с существующими данными")
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    finally:
         conn.close()
-        raise HTTPException(status_code=400, detail="Операция с таким номером уже существует")
+
 
 @app.put("/operations/{op_id}")
 async def update_operation(op_id: int, op: OperationUpdate, user: dict = Depends(get_current_user)):
     conn = get_db()
-    cursor = conn.cursor()
+    result = None
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.cursor()
+        existing_row = cursor.execute(
+            "SELECT * FROM operations WHERE id = ?", (op_id,)
+        ).fetchone()
+        if not existing_row:
+            raise HTTPException(status_code=404, detail="Операция не найдена")
 
-    cursor.execute(
-        "SELECT id, status, actual_start, actual_end, brigade_id FROM operations WHERE id = ?",
-        (op_id,),
-    )
-    existing = cursor.fetchone()
-    if not existing:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Операция не найдена")
+        existing = dict(existing_row)
+        prev_status = existing.get("status")
+        had_actual_start = existing.get("actual_start") is not None
+        had_actual_end = existing.get("actual_end") is not None
+        current_brigade_id = existing.get("brigade_id")
+        data = op.dict(exclude_unset=True)
 
-    prev_status = existing[1]
-    had_actual_start = existing[2] is not None
-    had_actual_end = existing[3] is not None
-    current_brigade_id = existing[4]
-    data = op.dict(exclude_unset=True)
+        role = user.get("role")
+        if role != "admin":
+            _require_brigade_role(user, current_brigade_id, allow_worker=True)
+            if role == "worker":
+                if set(data) - {"status"}:
+                    raise HTTPException(
+                        status_code=403,
+                        detail="Работник может изменять только статус своей операции",
+                    )
+                if data.get("status") not in {"in_progress", "completed"}:
+                    raise HTTPException(status_code=403, detail="Недопустимый статус операции")
+            elif role == "brigadier":
+                allowed_brigadier_fields = {"post", "name", "duration", "status", "brigade_id"}
+                if set(data) - allowed_brigadier_fields:
+                    raise HTTPException(
+                        status_code=403,
+                        detail="Бригадир может менять только плановые поля операции",
+                    )
+                if "status" in data and data["status"] not in {"pending", "in_progress", "completed"}:
+                    raise HTTPException(status_code=403, detail="Недопустимый статус операции")
+                if "brigade_id" in data and (
+                    data["brigade_id"] is None
+                    or int(data["brigade_id"]) != int(user.get("brigade_id"))
+                ):
+                    raise HTTPException(
+                        status_code=403,
+                        detail="Нельзя переназначить операцию в другую бригаду",
+                    )
 
-    role = user.get("role")
-    if role != "admin":
-        _require_brigade_role(user, current_brigade_id, allow_worker=True)
-        if role == "worker":
-            if set(data) - {"status"}:
-                conn.close()
-                raise HTTPException(status_code=403, detail="Работник может изменять только статус своей операции")
-            if data.get("status") not in {"in_progress", "completed"}:
-                conn.close()
-                raise HTTPException(status_code=403, detail="Недопустимый статус операции")
-        elif role == "brigadier":
-            allowed_brigadier_fields = {"post", "name", "duration", "status", "brigade_id"}
-            if set(data) - allowed_brigadier_fields:
-                conn.close()
-                raise HTTPException(status_code=403, detail="Бригадир может менять только плановые поля операции")
-            if "status" in data and data["status"] not in {"pending", "in_progress", "completed"}:
-                conn.close()
-                raise HTTPException(status_code=403, detail="Недопустимый статус операции")
-            if "brigade_id" in data and (
-                data["brigade_id"] is None
-                or int(data["brigade_id"]) != int(user.get("brigade_id"))
-            ):
-                conn.close()
-                raise HTTPException(status_code=403, detail="Нельзя переназначить операцию в другую бригаду")
-    if data:
-        updates = []
-        params = []
-        for field, value in data.items():
-            if field in ["prev_ops", "next_ops"]:
-                updates.append(f"{field} = ?")
-                params.append(json.dumps(value))
-            elif field in [
-                "post", "op_number", "name", "drawing", "labor_hours",
-                "people_count", "duration", "brigade_id", "location",
+        merged_operation = dict(existing)
+        merged_operation.update(data)
+        all_operations = [
+            dict(row) for row in cursor.execute(
+                "SELECT id, op_number, prev_ops, next_ops FROM operations"
+            ).fetchall()
+        ]
+        brigade_ids = {
+            row[0] for row in cursor.execute("SELECT id FROM brigades").fetchall()
+        }
+        validate_operation_write(
+            merged_operation,
+            all_operations,
+            brigade_ids,
+            exclude_operation_id=op_id,
+        )
+
+        if data:
+            updates = []
+            params = []
+            allowed_fields = {
+                "post", "op_number", "prev_ops", "next_ops", "name", "drawing",
+                "labor_hours", "people_count", "duration", "brigade_id", "location",
                 "time_reserve", "status", "priority", "start_date", "end_date",
                 "actual_start", "actual_end",
-            ]:
+            }
+            for field, value in data.items():
+                if field not in allowed_fields:
+                    continue
                 updates.append(f"{field} = ?")
-                params.append(value)
+                params.append(
+                    json.dumps(value) if field in {"prev_ops", "next_ops"} else value
+                )
 
-        new_status = data.get("status", prev_status)
-        today = datetime.now().strftime("%Y-%m-%d")
-
-        if new_status == "in_progress" and not had_actual_start and "actual_start" not in data:
-            updates.append("actual_start = ?")
-            params.append(today)
-
-        if new_status == "completed" and not had_actual_end and "actual_end" not in data:
-            updates.append("actual_end = ?")
-            params.append(today)
-            if not had_actual_start and "actual_start" not in data:
-                updates.append("actual_start = COALESCE(actual_start, ?)")
+            new_status = data.get("status", prev_status)
+            today = datetime.now().strftime("%Y-%m-%d")
+            if new_status == "in_progress" and not had_actual_start and "actual_start" not in data:
+                updates.append("actual_start = ?")
                 params.append(today)
+                merged_operation["actual_start"] = today
+            if new_status == "completed" and not had_actual_end and "actual_end" not in data:
+                updates.append("actual_end = ?")
+                params.append(today)
+                merged_operation["actual_end"] = today
+                if not had_actual_start and "actual_start" not in data:
+                    updates.append("actual_start = COALESCE(actual_start, ?)")
+                    params.append(today)
+                    merged_operation["actual_start"] = today
 
-        updates.append("updated_at = CURRENT_TIMESTAMP")
-        params.append(op_id)
-        cursor.execute(
-            f"UPDATE operations SET {', '.join(updates)} WHERE id = ?",
-            params,
-        )
+            updates.append("updated_at = CURRENT_TIMESTAMP")
+            params.append(op_id)
+            cursor.execute(
+                f"UPDATE operations SET {', '.join(updates)} WHERE id = ?",
+                params,
+            )
+
+        cursor.execute("SELECT * FROM operations WHERE id = ?", (op_id,))
+        result = row_to_dict(cursor.fetchone())
         conn.commit()
-
-    cursor.execute("SELECT * FROM operations WHERE id = ?", (op_id,))
-    row = cursor.fetchone()
-    conn.close()
-    result = row_to_dict(row)
+    except OperationWriteValidationError as exc:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=422, detail=exc.errors)
+    except sqlite3.IntegrityError:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=409, detail="Операция конфликтует с существующими данными")
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    finally:
+        conn.close()
 
     # Online feedback в ML (не ломает PUT, если /ai недоступен)
     try:
