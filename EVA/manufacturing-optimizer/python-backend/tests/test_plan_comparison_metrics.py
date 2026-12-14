@@ -36,8 +36,8 @@ class PlanComparisonMetricsTests(unittest.TestCase):
         post = extract_plan_metrics(plan)["posts"][0]
 
         self.assertAlmostEqual(post["span_days"], 1 + 1 / 3, places=4)
-        self.assertAlmostEqual(post["idle_days"], 1, places=4)
-        self.assertAlmostEqual(post["utilization_pct"], 25, places=2)
+        self.assertAlmostEqual(post["idle_days"], 2 / 3, places=4)
+        self.assertAlmostEqual(post["utilization_pct"], 50, places=2)
 
     def test_unknown_schedule_intervals_are_not_reported_as_zero_idle(self):
         metrics = extract_plan_metrics({
