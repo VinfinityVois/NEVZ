@@ -758,7 +758,7 @@ async function startCurrentTask() {
     showLoading('Старт…');
     const res = await fetch(API + '/operations/' + id, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: workerSessionHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ status: 'in_progress' })
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -801,7 +801,7 @@ async function confirmCompleteTask() {
   try {
     const res = await fetch(API + '/operations/' + task.id, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: workerSessionHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ status: 'completed' })
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
