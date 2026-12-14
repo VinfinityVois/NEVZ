@@ -292,7 +292,7 @@ class ProductionCalendarConfigIn(BaseModel):
 class IntervalScheduleRequest(ProductionCalendarConfigIn):
     start_at: datetime
     end_date: date
-    tasks: List[Dict[str, Any]] = Field(..., min_items=1)
+    tasks: List[Dict[str, Any]] = Field(..., min_items=1, max_items=10000)
     include_load_analytics: bool = True
 
 
