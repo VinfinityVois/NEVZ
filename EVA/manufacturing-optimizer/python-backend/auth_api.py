@@ -12,13 +12,16 @@ import json
 import os
 import secrets
 import sqlite3
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
+
+from password_security import hash_password, is_password_hash, needs_rehash, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -26,6 +29,63 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 _AUTH_SESSIONS: Dict[str, Dict[str, Any]] = {}
 _SESSION_TTL_SECONDS = 8 * 60 * 60
 _bearer = HTTPBearer(auto_error=False)
+
+# Process-local throttling: 10 failed attempts per IP and 20 per login in 15 minutes.
+# The shared deployment must use a shared store (e.g. Redis) across multiple workers.
+_LOGIN_FAILURES: Dict[str, Dict[str, Any]] = {}
+_LOGIN_RATE_LOCK = threading.Lock()
+_LOGIN_WINDOW_SECONDS = 15 * 60
+_LOGIN_BLOCK_SECONDS = 15 * 60
+_LOGIN_IP_FAILURE_LIMIT = 10
+_LOGIN_ACCOUNT_FAILURE_LIMIT = 20
+
+
+def _login_rate_keys(login: str, request: Optional[Request]) -> tuple[str, str]:
+    host = request.client.host if request is not None and request.client else "internal"
+    return f"ip:{host}", f"account:{login.casefold()}"
+
+
+def _check_login_rate_limit(login: str, request: Optional[Request]) -> tuple[str, str]:
+    keys = _login_rate_keys(login, request)
+    now = time.monotonic()
+    with _LOGIN_RATE_LOCK:
+        for key, state in list(_LOGIN_FAILURES.items()):
+            if state.get("blocked_until", 0) <= now and not [
+                stamp for stamp in state.get("failures", [])
+                if now - stamp < _LOGIN_WINDOW_SECONDS
+            ]:
+                _LOGIN_FAILURES.pop(key, None)
+        for key in keys:
+            state = _LOGIN_FAILURES.get(key)
+            if state and state.get("blocked_until", 0) > now:
+                retry_after = max(1, int(state["blocked_until"] - now))
+                raise HTTPException(
+                    status_code=429,
+                    detail="Слишком много неудачных попыток входа. Повторите позже.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+    return keys
+
+
+def _record_login_failure(keys: tuple[str, str]) -> None:
+    now = time.monotonic()
+    with _LOGIN_RATE_LOCK:
+        for key in keys:
+            state = _LOGIN_FAILURES.setdefault(key, {"failures": [], "blocked_until": 0})
+            state["failures"] = [
+                stamp for stamp in state["failures"]
+                if now - stamp < _LOGIN_WINDOW_SECONDS
+            ]
+            state["failures"].append(now)
+            limit = _LOGIN_IP_FAILURE_LIMIT if key.startswith("ip:") else _LOGIN_ACCOUNT_FAILURE_LIMIT
+            if len(state["failures"]) >= limit:
+                state["blocked_until"] = now + _LOGIN_BLOCK_SECONDS
+
+
+def _clear_login_failures(keys: tuple[str, str]) -> None:
+    with _LOGIN_RATE_LOCK:
+        for key in keys:
+            _LOGIN_FAILURES.pop(key, None)
 
 
 def create_session(user: dict) -> str:
@@ -128,8 +188,8 @@ def row_user(r) -> Optional[dict]:
 
 
 class LoginRequest(BaseModel):
-    login: str
-    password: str
+    login: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=1024)
 
 
 class ProfileUpdate(BaseModel):
@@ -140,8 +200,8 @@ class ProfileUpdate(BaseModel):
 
 class PasswordChange(BaseModel):
     worker_id: int
-    old_password: str
-    new_password: str = Field(min_length=4)
+    old_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=8, max_length=1024)
 
 
 class QrConfirmRequest(BaseModel):
@@ -151,19 +211,31 @@ class QrConfirmRequest(BaseModel):
 
 
 @router.post("/login")
-def login(body: LoginRequest):
+def login(body: LoginRequest, request: Optional[Request] = None):
     login_s = (body.login or "").strip()
     password = body.password or ""
+    if not login_s or len(password) > 1024:
+        raise HTTPException(status_code=401, detail="Неверный логин или пароль")
 
-    if login_s.lower() == "admin":
+    rate_keys = _check_login_rate_limit(login_s, request)
+
+    if login_s.casefold() == "admin":
+        configured_hash = os.environ.get("NEVZ_ADMIN_PASSWORD_HASH", "").strip()
         configured_password = os.environ.get("NEVZ_ADMIN_PASSWORD", "")
-        if not configured_password:
+        if not configured_hash and not configured_password:
             raise HTTPException(
                 status_code=503,
-                detail="Вход администратора не настроен: задайте NEVZ_ADMIN_PASSWORD",
+                detail="Вход администратора не настроен: задайте NEVZ_ADMIN_PASSWORD_HASH",
             )
-        if not secrets.compare_digest(password, configured_password):
+        valid = (
+            verify_password(password, configured_hash)
+            if configured_hash
+            else secrets.compare_digest(password, configured_password)
+        )
+        if not valid:
+            _record_login_failure(rate_keys)
             raise HTTPException(status_code=401, detail="Неверный логин или пароль")
+        _clear_login_failures(rate_keys)
         user = {
             "id": 0,
             "name": "Администратор",
@@ -182,15 +254,32 @@ def login(body: LoginRequest):
             (login_s,),
         )
         row = cur.fetchone()
+        stored_password = (row["password"] or "") if row else ""
+        if not row:
+            _record_login_failure(rate_keys)
+            raise HTTPException(status_code=401, detail="Неверный логин или пароль")
+
+        if is_password_hash(stored_password):
+            valid = verify_password(password, stored_password)
+        else:
+            valid = secrets.compare_digest(stored_password, password)
+
+        if not valid:
+            _record_login_failure(rate_keys)
+            raise HTTPException(status_code=401, detail="Неверный логин или пароль")
+
+        # Legacy plaintext rows are upgraded transparently after a successful login.
+        if needs_rehash(stored_password):
+            cur.execute(
+                "UPDATE workers SET password = ? WHERE id = ?",
+                (hash_password(password), row["id"]),
+            )
+            conn.commit()
+        user = row_user(row)
     finally:
         conn.close()
 
-    if not row:
-        raise HTTPException(status_code=401, detail="Неверный логин или пароль")
-    if (row["password"] or "") != password:
-        raise HTTPException(status_code=401, detail="Неверный логин или пароль")
-
-    user = row_user(row)
+    _clear_login_failures(rate_keys)
     return {"success": True, "user": user, "token": create_session(user)}
 
 
@@ -221,11 +310,11 @@ def qr_create():
 
 
 @router.post("/qr/confirm")
-def qr_confirm(body: QrConfirmRequest):
+def qr_confirm(body: QrConfirmRequest, request: Request):
     sess = _QR_SESSIONS.get(body.token)
     if not sess or sess.get("used") or sess.get("confirmed") or time.time() > sess["expires"]:
         raise HTTPException(status_code=400, detail="QR истёк, уже подтверждён или недействителен")
-    result = login(LoginRequest(login=body.login, password=body.password))
+    result = login(LoginRequest(login=body.login, password=body.password), request=request)
     sess["user"] = result["user"]
     sess["token_auth"] = result["token"]
     sess["confirmed"] = True
@@ -363,11 +452,17 @@ def change_password(
         cur = conn.cursor()
         cur.execute("SELECT password FROM workers WHERE id = ?", (body.worker_id,))
         row = cur.fetchone()
-        if not row or (row["password"] or "") != body.old_password:
+        stored_password = (row["password"] or "") if row else ""
+        valid_old_password = (
+            verify_password(body.old_password, stored_password)
+            if is_password_hash(stored_password)
+            else bool(row) and secrets.compare_digest(stored_password, body.old_password)
+        )
+        if not valid_old_password:
             raise HTTPException(status_code=400, detail="Неверный текущий пароль")
         cur.execute(
             "UPDATE workers SET password = ? WHERE id = ?",
-            (body.new_password, body.worker_id),
+            (hash_password(body.new_password), body.worker_id),
         )
         conn.commit()
     finally:
