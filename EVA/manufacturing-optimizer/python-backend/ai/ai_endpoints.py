@@ -490,6 +490,18 @@ def build_interval_schedule(req: IntervalScheduleRequest):
                 WorkingInterval(block_start, block_end)
             )
 
+        for operation_id, rule in req.operation_policies.items():
+            policy = rule.get("interruption_policy", "continuous")
+            if policy not in ("continuous", "interruptible", "phase_boundary"):
+                raise ShiftCalendarError(f"Операция {operation_id}: неизвестная политика прерывания {policy}")
+            if policy == "phase_boundary":
+                phases = rule.get("phases_hours")
+                if not isinstance(phases, list) or not phases or any(
+                    not isinstance(value, (int, float)) or isinstance(value, bool)
+                    or value <= 0 for value in phases
+                ):
+                    raise ShiftCalendarError(f"Операция {operation_id}: задайте положительные phases_hours")
+
         scheduled_tasks = []
         for raw_task in req.tasks:
             task = dict(raw_task)
