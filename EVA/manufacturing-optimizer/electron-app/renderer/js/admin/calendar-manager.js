@@ -591,9 +591,14 @@ export class ProductionCalendarManager {
         if (!phases.length || phases.some(value => !Number.isFinite(Number(value)) || Number(value) <= 0)) {
           throw new Error(`Операция №${id}: для режима «По этапам» укажите положительные длительности всех оставшихся этапов.`);
         }
-        if (progressRatio > 0 && progressRatio < 1) {
-          throw new Error(`Операция №${id}: для начатой поэтапной операции укажите только оставшиеся этапы; общий процент выполнения не показывает, какие этапы завершены.`);
+        if (progressRatio >= 1) {
+          throw new Error(`Операция №${id}: прогресс равен 100%, но статус не отмечен как «Завершена». Исправьте статус или прогресс.`);
         }
+        if (progressRatio === 0 && Math.abs(phaseHours - rawHours) > 0.01) {
+          throw new Error(`Операция №${id}: сумма этапов (${phaseHours.toFixed(2)} ч) должна совпадать с длительностью операции (${rawHours.toFixed(2)} ч).`);
+        }
+        // Для уже начатой поэтапной операции список фаз трактуется как
+        // оставшиеся фазы: общий процент не позволяет определить завершённый этап.
         remainingHours = phaseHours;
       } else {
         remainingHours = rawHours * (1 - progressRatio);
