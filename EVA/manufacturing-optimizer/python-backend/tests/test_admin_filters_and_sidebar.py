@@ -83,6 +83,7 @@ class AdminFiltersAndSidebarTests(unittest.TestCase):
         self.assertIn("task.start ?? task.start_date", body)
         self.assertIn("Источник: последний AI-план", body)
         self.assertIn("Без плановых дат", body)
+        self.assertIn("switchTab('ai')", body)
         self.assertNotIn("base.setDate", body)
         self.assertNotIn("new Date();", body)
 
