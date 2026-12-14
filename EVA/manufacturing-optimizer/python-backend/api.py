@@ -128,7 +128,7 @@ if str(_here) not in sys.path:
 
 # ===== AUTH — всегда, даже если AI упал =====
 try:
-    from auth_api import router as auth_router
+    from auth_api import router as auth_router, login as authenticate_login, LoginRequest
     app.include_router(auth_router)
     print("[OK] Auth endpoints loaded")
     for r in auth_router.routes:
@@ -574,47 +574,9 @@ def _auth_user_from_row(row):
 
 @app.post("/auth/login")
 async def auth_login(body: AuthLoginBody):
-    login_s = (body.login or "").strip()
-    password = body.password or ""
-
-    if login_s.lower() == "admin" and password == "admin123":
-        return {
-            "success": True,
-            "user": {
-                "id": 0,
-                "name": "Администратор",
-                "role": "admin",
-                "brigade_id": None,
-                "login": "admin",
-                "is_brigadier": 0,
-            },
-            "token": secrets.token_hex(16),
-        }
-
-    conn = get_db()
-    try:
-        cur = conn.cursor()
-        cur.execute(
-            "SELECT * FROM workers WHERE lower(login) = lower(?) LIMIT 1",
-            (login_s,),
-        )
-        row = cur.fetchone()
-    finally:
-        conn.close()
-
-    if not row or (row["password"] if isinstance(row, dict) or hasattr(row, "keys") else row["password"]) != password:
-        # sqlite3.Row
-        stored = None
-        if row is not None:
-            try:
-                stored = row["password"]
-            except Exception:
-                stored = None
-        if not row or stored != password:
-            raise HTTPException(status_code=401, detail="Неверный логин или пароль")
-
-    user = _auth_user_from_row(row)
-    return {"success": True, "user": user, "token": secrets.token_hex(16)}
+    # Совместимый маршрут: использует тот же серверный реестр сессий,
+    # что и auth_api.router, без отдельной проверки пароля и токена.
+    return authenticate_login(LoginRequest(login=body.login, password=body.password))
 
 
 @app.post("/auth/qr/create")
