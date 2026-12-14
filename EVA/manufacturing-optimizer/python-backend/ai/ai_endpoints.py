@@ -212,7 +212,7 @@ class DetectReplanRequest(BaseModel):
 
 
 # ====================== Эндпоинты ======================
-router = APIRouter(prefix="/ai", tags=["AI"])
+router = APIRouter(prefix="/ai", tags=["AI"], dependencies=[Depends(require_admin)])
 @router.get("/posts")
 def production_posts():
     """Конфигурация шести производственных постов (без изменения БД)."""
