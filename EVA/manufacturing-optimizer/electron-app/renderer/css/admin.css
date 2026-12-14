@@ -4089,3 +4089,60 @@ body.sidebar-collapsed .main-content {
         min-width: 132px;
     }
 }
+
+
+/* ===== Версии календарных производственных планов ===== */
+.calendar-plan-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.calendar-plan-history {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid #dbe4ef;
+}
+.calendar-result-heading {
+    margin: 0 0 10px;
+    color: #1e293b;
+    font-size: 13px;
+    font-weight: 700;
+}
+.calendar-plan-history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.calendar-plan-history-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid #dbe4ef;
+    border-radius: 8px;
+    background: #fff;
+}
+.calendar-plan-history-details {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+.calendar-plan-history-details strong {
+    color: #1e293b;
+    font-size: 12px;
+}
+.calendar-plan-history-details span,
+.calendar-plan-history-details small {
+    color: #64748b;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+    .calendar-plan-history-row {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
