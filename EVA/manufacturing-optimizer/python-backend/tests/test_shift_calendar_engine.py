@@ -32,6 +32,12 @@ class ShiftManagerTests(unittest.TestCase):
         self.assertEqual(2, len(intervals))
         self.assertEqual(datetime(2026, 12, 16, 7), intervals[1][0])
 
+    def test_moscow_timezone_is_applied_to_shift_intervals(self):
+        shift = ShiftTemplate("day", "Дневная", "08:00", "16:00")
+        calendar = WeeklyShiftCalendar({0: [shift]}, timezone_name="Europe/Moscow")
+        interval = calendar.intervals(date(2026, 12, 14), date(2026, 12, 14))[0]
+        self.assertEqual(3 * 60 * 60, interval[0].utcoffset().total_seconds())
+
     def test_custom_shift_and_break_validation(self):
         with self.assertRaises(ShiftCalendarError):
             ShiftTemplate("bad", "Плохая", "08:00", "08:00")
@@ -107,6 +113,25 @@ class IntervalSchedulerTests(unittest.TestCase):
         by_id = {item["id"]: item for item in result["tasks"]}
         self.assertEqual("2026-12-14T08:00:00", by_id["A"]["start"])
         self.assertEqual("2026-12-14T10:00:00", by_id["B"]["start"])
+
+    def test_maintenance_window_blocks_only_the_selected_resource(self):
+        working = [WorkingInterval(datetime(2026, 12, 14, 8), datetime(2026, 12, 14, 17))]
+        scheduler = IntervalScheduler(
+            working, {"1": working}, {"b1": working},
+            maintenance={"post:1": [
+                WorkingInterval(datetime(2026, 12, 14, 10), datetime(2026, 12, 14, 12))
+            ]}
+        )
+        result = scheduler.build([
+            {"id": "A", "post": 1, "brigade_id": "b1", "duration_hours": 2}
+        ], datetime(2026, 12, 14, 10))
+        self.assertEqual("2026-12-14T12:00:00", result["tasks"][0]["start"])
+        self.assertEqual("2026-12-14T14:00:00", result["tasks"][0]["end"])
+
+    def test_duration_days_requires_explicit_calendar_conversion(self):
+        scheduler = IntervalScheduler(self.plant)
+        with self.assertRaises(IntervalSchedulingError):
+            scheduler.build([{"id": "A", "duration_days": 1}], datetime(2026, 12, 14, 8))
 
     def test_cycle_and_missing_resource_calendar_are_rejected(self):
         scheduler = IntervalScheduler(self.plant, self.post, self.brigade)
