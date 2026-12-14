@@ -750,10 +750,10 @@ export class ProductionCalendarManager {
       if (!loaded.configured || !loaded.config) return {};
       this.config = loaded.config;
       this.lastBrigades = brigades || [];
-      const plantHours = Number(this.config.hours_per_day) > 0
-        ? Number(this.config.hours_per_day)
-        : this.averageHoursPerDay(this.config.plant_calendar);
-      if (!(plantHours > 0)) return {};
+      const plantHours = this.averageHoursPerDay(this.config.plant_calendar);
+      if (!(plantHours > 0)) {
+        throw new Error('В календаре предприятия нет рабочих смен. Сначала задайте фактические смены и перерывы.');
+      }
       const brigadeHours = {};
       const inheritBrigadeCalendar = this.config.inherit_plant_calendar_for_brigades !== false;
       for (const brigade of brigades || []) {
@@ -771,7 +771,7 @@ export class ProductionCalendarManager {
       return { hoursPerDay: plantHours, brigadeHours };
     } catch (error) {
       console.warn('Не удалось получить календарные параметры для AI:', error);
-      return {};
+      throw error;
     }
   }
 
