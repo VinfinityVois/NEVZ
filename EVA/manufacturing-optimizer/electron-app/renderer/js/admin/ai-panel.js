@@ -1196,6 +1196,69 @@ export class AIPanel {
         }).join('');
     }
 
+    async previewProductionCalendar() {
+        const statusEl = document.getElementById('productionCalendarStatus');
+        const resultEl = document.getElementById('productionCalendarResult');
+        const intervalsEl = document.getElementById('productionCalendarIntervals');
+        const startEl = document.getElementById('productionCalendarStart');
+        const durationEl = document.getElementById('productionCalendarDuration');
+
+        if (!statusEl || !resultEl || !intervalsEl || !startEl || !durationEl) {
+            console.warn('[AI Calendar] Элементы предварительного расчёта не найдены');
+            return;
+        }
+
+        resultEl.textContent = '';
+        let intervals;
+        try {
+            intervals = JSON.parse(intervalsEl.value);
+        } catch (error) {
+            statusEl.textContent = 'Ошибка: проверьте JSON интервалов';
+            resultEl.textContent = error.message;
+            return;
+        }
+
+        if (!Array.isArray(intervals) || intervals.length === 0) {
+            statusEl.textContent = 'Укажите хотя бы один рабочий интервал';
+            return;
+        }
+
+        const start = startEl.value;
+        const durationHours = Number(durationEl.value);
+        if (!start || !Number.isFinite(durationHours) || durationHours <= 0) {
+            statusEl.textContent = 'Укажите начало и положительную длительность';
+            return;
+        }
+
+        statusEl.textContent = 'Проверка календаря…';
+        try {
+            const response = await fetch(`${this.API_BASE}/ai/calendar/preview`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    intervals,
+                    start,
+                    duration_hours: durationHours
+                })
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                throw new Error(payload.detail || `HTTP ${response.status}`);
+            }
+
+            statusEl.textContent = 'Календарь корректен';
+            resultEl.textContent = [
+                `Начало: ${payload.start}`,
+                `Завершение: ${payload.finish}`,
+                `Рабочая длительность: ${payload.working_hours_in_calendar} ч`,
+                'Результат предварительный: календарь не сохранён и не подключён к планировщику.'
+            ].join(' · ');
+        } catch (error) {
+            statusEl.textContent = 'Проверка не выполнена';
+            resultEl.textContent = error.message || 'Не удалось проверить календарь';
+        }
+    }
+
     async loadFeatureImportance() {
         try {
             const res = await fetch(`${this.API_BASE}/ai/explain/feature-importance`, {
