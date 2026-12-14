@@ -63,6 +63,8 @@ def calculate_load_analytics(
             bookings[resource].extend(segments)
         actual_value = task.get("actual_hours")
         if actual_value is not None:
+            if isinstance(actual_value, bool):
+                raise LoadAnalyticsError(f"Фактические часы операции {task.get('id')} не могут быть логическим значением")
             try:
                 actual_hours = float(actual_value)
             except (TypeError, ValueError) as exc:
