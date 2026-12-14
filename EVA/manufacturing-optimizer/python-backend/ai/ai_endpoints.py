@@ -11,13 +11,13 @@ import json
 import logging
 import os
 import sqlite3
-from pathlib import Path
+from pathlib import Path\nfrom zoneinfo import ZoneInfo
 
 logger = logging.getLogger(__name__)
 
 from auth_api import require_admin
 from production.model import SixPostProductionModel, ProductionModelError, ProductionPost
-from production.calendar import ProductionCalendar, ProductionCalendarError, WorkingInterval\nfrom production.shift_manager import (CalendarException, ShiftBreak, ShiftCalendarError, ShiftTemplate, WeeklyShiftCalendar)\nfrom production.interval_scheduler import IntervalScheduler, IntervalSchedulingError\nfrom production.load_analytics import calculate_load_analytics
+from production.calendar import ProductionCalendar, ProductionCalendarError, WorkingInterval\nfrom production.shift_manager import (CalendarException, ShiftBreak, ShiftCalendarError, ShiftTemplate, WeeklyShiftCalendar)\nfrom production.interval_scheduler import IntervalScheduler, IntervalSchedulingError\nfrom production.load_analytics import calculate_load_analytics\nfrom production.config_store import (CalendarConfigStoreError, default_config_path, load_calendar_config, save_calendar_config)
 
 # --- Real-data ML pipeline (no synthetic rows) ---
 try:
@@ -205,6 +205,7 @@ class ShiftTemplateIn(BaseModel):
 
 
 class WeeklyCalendarIn(BaseModel):
+    timezone: str = Field("Europe/Moscow", min_length=1, max_length=80)
     shifts_by_weekday: Dict[int, List[ShiftTemplateIn]] = Field(default_factory=dict)
     # ISO date -> list of replacement shifts; null means a closed day.
     exceptions: Dict[str, Optional[List[ShiftTemplateIn]]] = Field(default_factory=dict)
@@ -216,16 +217,19 @@ class MaintenanceIntervalIn(BaseModel):
     end: datetime
 
 
-class IntervalScheduleRequest(BaseModel):
-    start_at: datetime
-    end_date: date
+class ProductionCalendarConfigIn(BaseModel):
     plant_calendar: WeeklyCalendarIn
     post_calendars: Dict[str, WeeklyCalendarIn] = Field(default_factory=dict)
     brigade_calendars: Dict[str, WeeklyCalendarIn] = Field(default_factory=dict)
     equipment_calendars: Dict[str, WeeklyCalendarIn] = Field(default_factory=dict)
     maintenance: List[MaintenanceIntervalIn] = Field(default_factory=list)
-    tasks: List[Dict[str, Any]] = Field(..., min_items=1)
     hours_per_day: Optional[float] = Field(None, gt=0)
+
+
+class IntervalScheduleRequest(ProductionCalendarConfigIn):
+    start_at: datetime
+    end_date: date
+    tasks: List[Dict[str, Any]] = Field(..., min_items=1)
     include_load_analytics: bool = True
 
 
@@ -327,11 +331,81 @@ def _calendar_profile_to_intervals(
                 )
                 for item in templates
             ))
-    calendar = WeeklyShiftCalendar(shifts, exceptions)
+    calendar = WeeklyShiftCalendar(shifts, exceptions, timezone_name=profile.timezone)
     return [
         WorkingInterval(start, end)
         for start, end in calendar.intervals(start_date, end_date)
     ]
+
+
+@router.get("/calendar/config")
+def get_production_calendar_config():
+    """Read the administrator's saved calendar profiles; no implicit schedule is returned."""
+    try:
+        config = load_calendar_config(default_config_path(get_db_path()))
+        return {
+            "success": True,
+            "configured": config is not None,
+            "config": config,
+        }
+    except CalendarConfigStoreError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@router.put("/calendar/config")
+def save_production_calendar_config(req: ProductionCalendarConfigIn):
+    """Validate and atomically save calendar profiles without touching SQLite."""
+    profiles = [
+        req.plant_calendar,
+        *req.post_calendars.values(),
+        *req.brigade_calendars.values(),
+        *req.equipment_calendars.values(),
+    ]
+    timezone_names = {item.timezone for item in profiles}
+    if len(timezone_names) != 1:
+        raise HTTPException(status_code=422, detail="Все календари ресурсов должны использовать один часовой пояс предприятия")
+    try:
+        timezone = ZoneInfo(req.plant_calendar.timezone)
+        for raw_id, profile in req.post_calendars.items():
+            if not raw_id.isdigit() or int(raw_id) not in range(1, 7):
+                raise ShiftCalendarError(f"ID поста должен быть от 1 до 6: {raw_id}")
+        validation_start = date(2026, 1, 5)
+        validation_end = validation_start + timedelta(days=20)
+        for profile in profiles:
+            _calendar_profile_to_intervals(profile, validation_start, validation_end)
+        valid_resources = (
+            {f"post:{key}" for key in req.post_calendars}
+            | {f"brigade:{key}" for key in req.brigade_calendars}
+            | {f"equipment:{key}" for key in req.equipment_calendars}
+        )
+        maintenance = []
+        for item in req.maintenance:
+            if item.resource_key not in valid_resources:
+                raise ShiftCalendarError(f"Технический перерыв ссылается на неизвестный ресурс {item.resource_key}")
+            start = item.start.replace(tzinfo=timezone) if item.start.tzinfo is None else item.start.astimezone(timezone)
+            end = item.end.replace(tzinfo=timezone) if item.end.tzinfo is None else item.end.astimezone(timezone)
+            if end <= start:
+                raise ShiftCalendarError("Окончание технического перерыва должно быть позже начала")
+            maintenance.append({
+                "resource_key": item.resource_key,
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+            })
+        payload = json.loads(req.json(ensure_ascii=False))
+        payload["maintenance"] = maintenance
+        save_calendar_config(default_config_path(get_db_path()), payload)
+        return {
+            "success": True,
+            "configured": True,
+            "persisted": True,
+            "storage": "json-sidecar",
+            "timezone": req.plant_calendar.timezone,
+            "post_calendars": len(req.post_calendars),
+            "brigade_calendars": len(req.brigade_calendars),
+            "equipment_calendars": len(req.equipment_calendars),
+        }
+    except (ShiftCalendarError, CalendarConfigStoreError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
 @router.post("/calendar/interval-schedule")
@@ -341,7 +415,9 @@ def build_interval_schedule(req: IntervalScheduleRequest):
         raise HTTPException(status_code=422, detail="end_date не может быть раньше start_at")
     # Include the previous date so a night shift already in progress at start_at
     # is represented, and one extra date so overnight shifts at the horizon edge finish.
-    calendar_start = req.start_at.date() - timedelta(days=1)
+    timezone = ZoneInfo(req.plant_calendar.timezone)
+    start_at = req.start_at.replace(tzinfo=timezone) if req.start_at.tzinfo is None else req.start_at.astimezone(timezone)
+    calendar_start = start_at.date() - timedelta(days=1)
     calendar_end = req.end_date + timedelta(days=1)
     try:
         plant = _calendar_profile_to_intervals(
@@ -368,10 +444,12 @@ def build_interval_schedule(req: IntervalScheduleRequest):
         }
         maintenance = {}
         for item in req.maintenance:
-            if item.end <= item.start:
+            block_start = item.start.replace(tzinfo=timezone) if item.start.tzinfo is None else item.start.astimezone(timezone)
+            block_end = item.end.replace(tzinfo=timezone) if item.end.tzinfo is None else item.end.astimezone(timezone)
+            if block_end <= block_start:
                 raise ShiftCalendarError("Окончание технического перерыва должно быть позже начала")
             maintenance.setdefault(item.resource_key, []).append(
-                WorkingInterval(item.start, item.end)
+                WorkingInterval(block_start, block_end)
             )
 
         scheduler = IntervalScheduler(
@@ -384,7 +462,7 @@ def build_interval_schedule(req: IntervalScheduleRequest):
         )
         result = scheduler.build(
             [dict(task) for task in req.tasks],
-            req.start_at,
+            start_at,
         )
         response = {
             "success": True,
@@ -393,6 +471,7 @@ def build_interval_schedule(req: IntervalScheduleRequest):
                 "start": calendar_start.isoformat(),
                 "end": calendar_end.isoformat(),
             },
+            "timezone": req.plant_calendar.timezone,
             "persisted": False,
             "scheduler_integrated": True,
         }
