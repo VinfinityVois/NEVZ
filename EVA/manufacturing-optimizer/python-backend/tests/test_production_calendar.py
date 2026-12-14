@@ -60,6 +60,20 @@ class ProductionCalendarTests(unittest.TestCase):
         finish = self.calendar.add_working_time(datetime(2026, 12, 14, 16), timedelta(hours=3))
         self.assertEqual(datetime(2026, 12, 15, 11), finish)
 
+    def test_start_before_first_interval_moves_to_first_start(self):
+        finish = self.calendar.add_working_time(
+            datetime(2026, 12, 13, 18), timedelta(hours=1)
+        )
+        self.assertEqual(datetime(2026, 12, 14, 9), finish)
+
+    def test_working_time_between_outside_calendar_is_zero(self):
+        self.assertEqual(
+            timedelta(0),
+            self.calendar.working_time_between(
+                datetime(2026, 12, 13, 8), datetime(2026, 12, 13, 12)
+            ),
+        )
+
     def test_insufficient_calendar_horizon_is_reported(self):
         with self.assertRaises(ProductionCalendarError):
             self.calendar.add_working_time(datetime(2026, 12, 15, 10), timedelta(hours=3))
