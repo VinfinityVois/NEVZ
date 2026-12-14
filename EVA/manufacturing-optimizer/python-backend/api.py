@@ -1779,247 +1779,367 @@ async def assign_brigadier(request: AssignBrigadierRequest):
 # ЗАДАЧИ БРИГАД
 # ================================================================
 
+def _validate_worker_in_brigade(cursor, worker_id: Optional[int], brigade_id: int) -> None:
+    """Reject assignments to workers outside the task's brigade."""
+    if worker_id is None:
+        return
+    cursor.execute("SELECT brigade_id FROM workers WHERE id = ?", (worker_id,))
+    worker = cursor.fetchone()
+    if not worker:
+        raise HTTPException(status_code=404, detail="Работник не найден")
+    if worker["brigade_id"] is None or int(worker["brigade_id"]) != int(brigade_id):
+        raise HTTPException(status_code=400, detail="Нельзя назначить задачу работнику другой бригады")
+
+
+def _require_task_access(user: dict, brigade_id: int, assigned_worker_id: Optional[int] = None,
+                         *, worker_may_update: bool = False) -> None:
+    """Enforce brigade membership and, for workers, personal task assignment."""
+    role = user.get("role")
+    _require_brigade_role(user, brigade_id, allow_worker=worker_may_update)
+    if role == "worker":
+        if assigned_worker_id is None or int(assigned_worker_id) != int(user.get("id", -1)):
+            raise HTTPException(status_code=403, detail="Задача не назначена этому работнику")
+
+
 @app.get("/brigade-tasks")
-async def get_brigade_tasks(brigade_id: Optional[int] = None):
-    """Получить задачи бригад"""
-    return get_brigade_tasks_sync(brigade_id)
+async def get_brigade_tasks(brigade_id: Optional[int] = None, user: dict = Depends(get_current_user)):
+    """Return all tasks for admins, own brigade tasks for brigadiers, assigned tasks for workers."""
+    role = user.get("role")
+    if role == "admin":
+        return get_brigade_tasks_sync(brigade_id)
+    own_brigade = user.get("brigade_id")
+    if own_brigade is None:
+        return []
+    if brigade_id is not None and int(brigade_id) != int(own_brigade):
+        raise HTTPException(status_code=403, detail="Нет доступа к этой бригаде")
+    if role == "brigadier":
+        return get_brigade_tasks_sync(int(own_brigade))
+    if role != "worker":
+        raise HTTPException(status_code=403, detail="Недостаточно прав")
+    conn = get_db()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT t.*, w.name as worker_name
+            FROM brigade_tasks t
+            LEFT JOIN workers w ON t.assigned_worker_id = w.id
+            WHERE t.brigade_id = ? AND t.assigned_worker_id = ?
+            ORDER BY CASE t.priority
+                WHEN 'critical' THEN 1 WHEN 'high' THEN 2
+                WHEN 'medium' THEN 3 WHEN 'low' THEN 4 END,
+                t.due_date ASC, t.created_at DESC
+        """, (int(own_brigade), int(user["id"])))
+        return [dict(row) for row in cursor.fetchall()]
+    finally:
+        conn.close()
+
 
 @app.post("/brigade-tasks")
-async def create_brigade_task(task: BrigadeTaskCreate):
-    """Create brigade task"""
+async def create_brigade_task(task: BrigadeTaskCreate, user: dict = Depends(get_current_user)):
+    """Create a task for an admin or for the authenticated brigadier's own brigade."""
+    role = user.get("role")
+    if role == "admin":
+        brigade_id = int(task.brigade_id)
+    elif role == "brigadier":
+        brigade_id = int(user.get("brigade_id") or 0)
+        if not brigade_id or int(task.brigade_id) != brigade_id:
+            raise HTTPException(status_code=403, detail="Можно создавать задачи только своей бригады")
+    else:
+        raise HTTPException(status_code=403, detail="Недостаточно прав")
     conn = get_db()
-    cursor = conn.cursor()
-    
     try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id FROM brigades WHERE id = ?", (brigade_id,))
+        if not cursor.fetchone():
+            raise HTTPException(status_code=404, detail="Бригада не найдена")
+        _validate_worker_in_brigade(cursor, task.assigned_worker_id, brigade_id)
         cursor.execute("""
-            INSERT INTO brigade_tasks 
-            (brigade_id, title, description, priority, task_type, assigned_worker_id, due_date, estimated_hours)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO brigade_tasks
+            (brigade_id, title, description, priority, task_type, assigned_worker_id, due_date, estimated_hours, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
-            task.brigade_id, 
-            task.title, 
-            task.description or "", 
-            task.priority or "medium", 
-            task.task_type or "main", 
-            task.assigned_worker_id, 
-            task.due_date, 
-            task.estimated_hours or 0
+            brigade_id, task.title, task.description or "", task.priority or "medium",
+            task.task_type or "main", task.assigned_worker_id, task.due_date,
+            task.estimated_hours or 0, user.get("id") if role != "admin" else None
         ))
-        
-        conn.commit()
         task_id = cursor.lastrowid
+        conn.commit()
+    finally:
         conn.close()
-        
-        recalculate_brigade_load(task.brigade_id)
-        
-        return {"id": task_id, **task.dict()}
-    except Exception as e:
-        conn.close()
-        raise HTTPException(status_code=500, detail=str(e))
+    recalculate_brigade_load(brigade_id)
+    return {"id": task_id, **task.dict(), "brigade_id": brigade_id}
+
 
 @app.put("/brigade-tasks/{task_id}")
-async def update_brigade_task(task_id: int, task: BrigadeTaskUpdate):
-    """Update brigade task"""
+async def update_brigade_task(task_id: int, task: BrigadeTaskUpdate,
+                              user: dict = Depends(get_current_user)):
+    """Update an own-brigade task; workers may update only their assigned task progress."""
     conn = get_db()
-    cursor = conn.cursor()
-    
-    cursor.execute("SELECT brigade_id FROM brigade_tasks WHERE id = ?", (task_id,))
-    row = cursor.fetchone()
-    if not row:
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT brigade_id, assigned_worker_id FROM brigade_tasks WHERE id = ?", (task_id,)
+        )
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Task not found")
+        brigade_id, assigned_worker_id = int(row[0]), row[1]
+        role = user.get("role")
+        _require_task_access(user, brigade_id, assigned_worker_id, worker_may_update=True)
+        data = task.dict(exclude_unset=True)
+        if role == "worker":
+            allowed = {"status", "actual_hours"}
+            if set(data) - allowed:
+                raise HTTPException(status_code=403, detail="Работник может менять только статус и фактическое время")
+            if "status" in data and data["status"] not in {"in_progress", "completed"}:
+                raise HTTPException(status_code=400, detail="Недопустимый статус задачи")
+        elif role == "brigadier":
+            allowed = {"title", "description", "priority", "task_type", "status",
+                       "assigned_worker_id", "due_date", "estimated_hours", "actual_hours"}
+            if set(data) - allowed:
+                raise HTTPException(status_code=403, detail="Недопустимые поля задачи")
+            if "assigned_worker_id" in data:
+                _validate_worker_in_brigade(cursor, data["assigned_worker_id"], brigade_id)
+        if "status" in data and data["status"] not in {"pending", "in_progress", "completed"}:
+            raise HTTPException(status_code=400, detail="Недопустимый статус задачи")
+        if data:
+            updates = [f"{field} = ?" for field in data]
+            params = list(data.values())
+            updates.append("updated_at = CURRENT_TIMESTAMP")
+            params.append(task_id)
+            cursor.execute(f"UPDATE brigade_tasks SET {', '.join(updates)} WHERE id = ?", params)
+            if data.get("status") == "completed":
+                cursor.execute(
+                    "UPDATE brigade_tasks SET completed_at = CURRENT_TIMESTAMP WHERE id = ?", (task_id,)
+                )
+            conn.commit()
+    finally:
         conn.close()
-        raise HTTPException(status_code=404, detail="Task not found")
-    
-    brigade_id = row[0]
-    
-    data = task.dict(exclude_unset=True)
-    if data:
-        updates = []
-        params = []
-        for field, value in data.items():
-            if field not in ['id', 'created_at']:
-                updates.append(f"{field} = ?")
-                params.append(value)
-        updates.append("updated_at = CURRENT_TIMESTAMP")
-        params.append(task_id)
-        
-        cursor.execute(f"UPDATE brigade_tasks SET {', '.join(updates)} WHERE id = ?", params)
-        
-        if 'status' in data and data['status'] == 'completed':
-            cursor.execute("UPDATE brigade_tasks SET completed_at = CURRENT_TIMESTAMP WHERE id = ?", (task_id,))
-        
-        conn.commit()
-    
-    conn.close()
     recalculate_brigade_load(brigade_id)
     return {"status": "updated"}
 
+
 @app.delete("/brigade-tasks/{task_id}")
-async def delete_brigade_task(task_id: int):
-    """Delete brigade task"""
+async def delete_brigade_task(task_id: int, user: dict = Depends(get_current_user)):
+    """Delete tasks only as admin or as the brigadier of the owning brigade."""
     conn = get_db()
-    cursor = conn.cursor()
-    
-    cursor.execute("SELECT brigade_id FROM brigade_tasks WHERE id = ?", (task_id,))
-    row = cursor.fetchone()
-    if not row:
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT brigade_id FROM brigade_tasks WHERE id = ?", (task_id,))
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Task not found")
+        brigade_id = int(row[0])
+        if user.get("role") != "admin":
+            _require_brigade_role(user, brigade_id)
+        cursor.execute("DELETE FROM brigade_tasks WHERE id = ?", (task_id,))
+        conn.commit()
+    finally:
         conn.close()
-        raise HTTPException(status_code=404, detail="Task not found")
-    
-    brigade_id = row[0]
-    cursor.execute("DELETE FROM brigade_tasks WHERE id = ?", (task_id,))
-    conn.commit()
-    conn.close()
-    
     recalculate_brigade_load(brigade_id)
     return {"status": "deleted"}
 
+
 @app.post("/brigade-tasks/{task_id}/assign")
-async def assign_task_to_worker(task_id: int, worker_id: int):
-    """Назначить задачу на рабочего"""
+async def assign_task_to_worker(task_id: int, worker_id: int,
+                                user: dict = Depends(get_current_user)):
+    """Assign a task only within the authenticated brigadier's brigade or as admin."""
     conn = get_db()
-    cursor = conn.cursor()
-    
     try:
-        cursor.execute("UPDATE brigade_tasks SET assigned_worker_id = ? WHERE id = ?", (worker_id, task_id))
+        cursor = conn.cursor()
         cursor.execute("SELECT brigade_id FROM brigade_tasks WHERE id = ?", (task_id,))
         row = cursor.fetchone()
-        if row:
-            brigade_id = row[0]
-            conn.commit()
-            recalculate_brigade_load(brigade_id)
-        else:
-            conn.rollback()
+        if not row:
             raise HTTPException(status_code=404, detail="Task not found")
-    except Exception as e:
-        conn.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
+        brigade_id = int(row[0])
+        if user.get("role") != "admin":
+            _require_brigade_role(user, brigade_id)
+        _validate_worker_in_brigade(cursor, worker_id, brigade_id)
+        cursor.execute(
+            "UPDATE brigade_tasks SET assigned_worker_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (worker_id, task_id)
+        )
+        conn.commit()
     finally:
         conn.close()
-    
+    recalculate_brigade_load(brigade_id)
     return {"status": "assigned", "worker_id": worker_id, "task_id": task_id}
+
 
 # ================================================================
 # РАСПИСАНИЕ БРИГАД
 # ================================================================
 
 @app.get("/brigade-schedule/{brigade_id}")
-async def get_brigade_schedule(brigade_id: int, date: Optional[str] = None):
-    """Get brigade schedule for date"""
-    conn = get_db()
-    cursor = conn.cursor()
-    
-    if date:
-        cursor.execute("""
-            SELECT s.*, w.name as worker_name 
-            FROM brigade_schedule s
-            LEFT JOIN workers w ON s.assigned_worker_id = w.id
-            WHERE s.brigade_id = ? AND s.scheduled_date = ?
-            ORDER BY s.priority_order ASC, s.created_at ASC
-        """, (brigade_id, date))
+async def get_brigade_schedule(brigade_id: int, date: Optional[str] = None,
+                               user: dict = Depends(get_current_user)):
+    """Read schedule for admins, own brigade for brigadiers, assigned entries for workers."""
+    role = user.get("role")
+    if role == "admin":
+        allowed_brigade = brigade_id
     else:
-        cursor.execute("""
-            SELECT s.*, w.name as worker_name 
+        _require_brigade_role(user, brigade_id, allow_worker=True)
+        allowed_brigade = brigade_id
+    conn = get_db()
+    try:
+        cursor = conn.cursor()
+        sql = """
+            SELECT s.*, w.name as worker_name
             FROM brigade_schedule s
             LEFT JOIN workers w ON s.assigned_worker_id = w.id
             WHERE s.brigade_id = ?
-            ORDER BY s.scheduled_date DESC, s.priority_order ASC
-        """, (brigade_id,))
-    
-    rows = cursor.fetchall()
-    conn.close()
-    return [dict(row) for row in rows]
+        """
+        params: list = [allowed_brigade]
+        if role == "worker":
+            sql += " AND s.assigned_worker_id = ?"
+            params.append(int(user["id"]))
+        if date:
+            sql += " AND s.scheduled_date = ?"
+            params.append(date)
+        sql += " ORDER BY s.scheduled_date DESC, s.priority_order ASC, s.created_at ASC"
+        cursor.execute(sql, params)
+        return [dict(row) for row in cursor.fetchall()]
+    finally:
+        conn.close()
+
 
 @app.post("/brigade-schedule")
-async def create_schedule_task(task: ScheduleTaskCreate):
-    """Create schedule task"""
+async def create_schedule_task(task: ScheduleTaskCreate, user: dict = Depends(get_current_user)):
+    """Create schedule entries for admins or the brigadier's own brigade."""
+    role = user.get("role")
+    if role == "admin":
+        brigade_id = int(task.brigade_id)
+    elif role == "brigadier":
+        brigade_id = int(user.get("brigade_id") or 0)
+        if not brigade_id or int(task.brigade_id) != brigade_id:
+            raise HTTPException(status_code=403, detail="Можно планировать только свою бригаду")
+    else:
+        raise HTTPException(status_code=403, detail="Недостаточно прав")
+    priority_order = {"critical": 1, "high": 2, "medium": 3, "low": 4}
     conn = get_db()
-    cursor = conn.cursor()
-    
-    priority_order = {'critical': 1, 'high': 2, 'medium': 3, 'low': 4}
-    
     try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id FROM brigades WHERE id = ?", (brigade_id,))
+        if not cursor.fetchone():
+            raise HTTPException(status_code=404, detail="Бригада не найдена")
+        _validate_worker_in_brigade(cursor, task.assigned_worker_id, brigade_id)
+        priority = task.priority or "medium"
+        if priority not in priority_order:
+            raise HTTPException(status_code=400, detail="Недопустимый приоритет")
         cursor.execute("""
-            INSERT INTO brigade_schedule 
-            (brigade_id, title, description, scheduled_date, due_date, priority, priority_order, 
+            INSERT INTO brigade_schedule
+            (brigade_id, title, description, scheduled_date, due_date, priority, priority_order,
              assigned_worker_id, estimated_hours, status)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
         """, (
-            task.brigade_id, 
-            task.title, 
-            task.description or "", 
-            task.scheduled_date,
-            task.due_date, 
-            task.priority or "medium", 
-            priority_order.get(task.priority, 3),
-            task.assigned_worker_id, 
-            task.estimated_hours or 0
+            brigade_id, task.title, task.description or "", task.scheduled_date, task.due_date,
+            priority, priority_order[priority], task.assigned_worker_id, task.estimated_hours or 0
         ))
-        
-        conn.commit()
         task_id = cursor.lastrowid
+        conn.commit()
+    finally:
         conn.close()
-        
-        return {"id": task_id, **task.dict()}
-    except Exception as e:
-        conn.close()
-        raise HTTPException(status_code=500, detail=str(e))
+    return {"id": task_id, **task.dict(), "brigade_id": brigade_id}
+
 
 @app.put("/brigade-schedule/{task_id}")
-async def update_schedule_task(task_id: int, task: ScheduleTaskUpdate):
-    """Update schedule task"""
+async def update_schedule_task(task_id: int, task: ScheduleTaskUpdate,
+                               user: dict = Depends(get_current_user)):
+    """Update own-brigade schedule; workers may update assigned progress only."""
     conn = get_db()
-    cursor = conn.cursor()
-    
-    data = task.dict(exclude_unset=True)
-    if data:
-        updates = []
-        params = []
-        for field, value in data.items():
-            if field == 'priority':
-                priority_order = {'critical': 1, 'high': 2, 'medium': 3, 'low': 4}
-                updates.append("priority = ?")
-                params.append(value)
-                updates.append("priority_order = ?")
-                params.append(priority_order.get(value, 3))
-            else:
-                updates.append(f"{field} = ?")
-                params.append(value)
-        
-        if updates:
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT brigade_id, assigned_worker_id FROM brigade_schedule WHERE id = ?", (task_id,)
+        )
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Schedule task not found")
+        brigade_id, assigned_worker_id = int(row[0]), row[1]
+        role = user.get("role")
+        _require_task_access(user, brigade_id, assigned_worker_id, worker_may_update=True)
+        data = task.dict(exclude_unset=True)
+        if role == "worker":
+            allowed = {"status", "actual_hours"}
+            if set(data) - allowed:
+                raise HTTPException(status_code=403, detail="Работник может менять только статус и фактическое время")
+            if "status" in data and data["status"] not in {"in_progress", "completed"}:
+                raise HTTPException(status_code=400, detail="Недопустимый статус задачи")
+        elif role == "brigadier":
+            allowed = {"title", "description", "due_date", "priority", "assigned_worker_id",
+                       "estimated_hours", "actual_hours", "status"}
+            if set(data) - allowed:
+                raise HTTPException(status_code=403, detail="Недопустимые поля расписания")
+            if "assigned_worker_id" in data:
+                _validate_worker_in_brigade(cursor, data["assigned_worker_id"], brigade_id)
+        if "status" in data and data["status"] not in {"pending", "in_progress", "completed"}:
+            raise HTTPException(status_code=400, detail="Недопустимый статус задачи")
+        priority_order = {"critical": 1, "high": 2, "medium": 3, "low": 4}
+        if "priority" in data:
+            if data["priority"] not in priority_order:
+                raise HTTPException(status_code=400, detail="Недопустимый приоритет")
+            data["priority_order"] = priority_order[data["priority"]]
+        if data:
+            updates = [f"{field} = ?" for field in data]
+            params = list(data.values())
+            updates.append("updated_at = CURRENT_TIMESTAMP")
             params.append(task_id)
             cursor.execute(f"UPDATE brigade_schedule SET {', '.join(updates)} WHERE id = ?", params)
-            
-            if 'status' in data and data['status'] == 'completed':
-                cursor.execute("UPDATE brigade_schedule SET completed_at = CURRENT_TIMESTAMP WHERE id = ?", (task_id,))
-            
+            if data.get("status") == "completed":
+                cursor.execute(
+                    "UPDATE brigade_schedule SET completed_at = CURRENT_TIMESTAMP WHERE id = ?", (task_id,)
+                )
             conn.commit()
-    
-    conn.close()
+    finally:
+        conn.close()
     return {"status": "updated"}
 
+
 @app.delete("/brigade-schedule/{task_id}")
-async def delete_schedule_task(task_id: int):
-    """Delete schedule task"""
+async def delete_schedule_task(task_id: int, user: dict = Depends(get_current_user)):
+    """Delete schedule entries only as admin or owning brigadier."""
     conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM brigade_schedule WHERE id = ?", (task_id,))
-    conn.commit()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT brigade_id FROM brigade_schedule WHERE id = ?", (task_id,))
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Schedule task not found")
+        brigade_id = int(row[0])
+        if user.get("role") != "admin":
+            _require_brigade_role(user, brigade_id)
+        cursor.execute("DELETE FROM brigade_schedule WHERE id = ?", (task_id,))
+        conn.commit()
+    finally:
+        conn.close()
     return {"status": "deleted"}
 
+
 @app.put("/brigade-schedule/{task_id}/complete")
-async def complete_schedule_task(task_id: int):
-    """Complete schedule task"""
+async def complete_schedule_task(task_id: int, user: dict = Depends(get_current_user)):
+    """Complete an assigned schedule entry or an entry in the brigadier's own brigade."""
     conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("""
-        UPDATE brigade_schedule 
-        SET status = 'completed', completed_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-    """, (task_id,))
-    conn.commit()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT brigade_id, assigned_worker_id FROM brigade_schedule WHERE id = ?", (task_id,)
+        )
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Schedule task not found")
+        brigade_id, assigned_worker_id = int(row[0]), row[1]
+        _require_task_access(user, brigade_id, assigned_worker_id, worker_may_update=True)
+        cursor.execute("""
+            UPDATE brigade_schedule
+            SET status = 'completed', completed_at = CURRENT_TIMESTAMP,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+        """, (task_id,))
+        conn.commit()
+    finally:
+        conn.close()
     return {"status": "completed"}
+
 
 # ================================================================
 # CPM
