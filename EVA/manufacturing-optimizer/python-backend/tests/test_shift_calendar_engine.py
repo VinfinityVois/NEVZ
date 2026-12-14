@@ -51,6 +51,16 @@ class ShiftManagerTests(unittest.TestCase):
         with self.assertRaises(ShiftCalendarError):
             calendar.intervals(date(2026, 12, 14), date(2026, 12, 15))
 
+    def test_exception_shift_cannot_overlap_previous_night_shift(self):
+        night = ShiftTemplate("n", "Ночь", "22:00", "06:00")
+        morning = ShiftTemplate("m", "Особая утренняя", "05:00", "13:00")
+        calendar = WeeklyShiftCalendar(
+            {6: [night]},
+            {date(2026, 12, 14): CalendarException((morning,))}
+        )
+        with self.assertRaises(ShiftCalendarError):
+            calendar.intervals(date(2026, 12, 13), date(2026, 12, 14))
+
 
 class ResourceCalendarTests(unittest.TestCase):
     def test_intersection_and_maintenance_subtraction(self):
