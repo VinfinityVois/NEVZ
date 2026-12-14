@@ -551,6 +551,14 @@ class AssignBrigadierRequest(BaseModel):
     worker_id: int
     brigade_id: int
 
+def _reject_task_boolean_numbers(value):
+    if isinstance(value, bool):
+        raise ValueError("Boolean values are not valid task numeric fields")
+    if isinstance(value, float) and not value.is_integer():
+        raise ValueError("Fractional values are not valid integer task fields")
+    return value
+
+
 class BrigadeTaskCreate(BaseModel):
     brigade_id: int
     title: str
@@ -560,6 +568,16 @@ class BrigadeTaskCreate(BaseModel):
     assigned_worker_id: Optional[int] = None
     due_date: Optional[str] = None
     estimated_hours: Optional[float] = 0
+
+    @validator("brigade_id", "assigned_worker_id", pre=True)
+    def reject_boolean_ids(cls, value):
+        return _reject_task_boolean_numbers(value)
+
+    @validator("estimated_hours", pre=True)
+    def reject_boolean_hours(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("Boolean values are not valid hour values")
+        return value
 
 class BrigadeTaskUpdate(BaseModel):
     title: Optional[str] = None
@@ -572,6 +590,16 @@ class BrigadeTaskUpdate(BaseModel):
     estimated_hours: Optional[float] = None
     actual_hours: Optional[float] = None
 
+    @validator("assigned_worker_id", pre=True)
+    def reject_boolean_ids(cls, value):
+        return _reject_task_boolean_numbers(value)
+
+    @validator("estimated_hours", "actual_hours", pre=True)
+    def reject_boolean_hours(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("Boolean values are not valid hour values")
+        return value
+
 class ScheduleTaskCreate(BaseModel):
     brigade_id: int
     title: str
@@ -582,6 +610,16 @@ class ScheduleTaskCreate(BaseModel):
     assigned_worker_id: Optional[int] = None
     estimated_hours: Optional[float] = 0
 
+    @validator("brigade_id", "assigned_worker_id", pre=True)
+    def reject_boolean_ids(cls, value):
+        return _reject_task_boolean_numbers(value)
+
+    @validator("estimated_hours", pre=True)
+    def reject_boolean_hours(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("Boolean values are not valid hour values")
+        return value
+
 class ScheduleTaskUpdate(BaseModel):
     title: Optional[str] = None
     description: Optional[str] = None
@@ -591,6 +629,16 @@ class ScheduleTaskUpdate(BaseModel):
     estimated_hours: Optional[float] = None
     actual_hours: Optional[float] = None
     status: Optional[str] = None
+
+    @validator("assigned_worker_id", pre=True)
+    def reject_boolean_ids(cls, value):
+        return _reject_task_boolean_numbers(value)
+
+    @validator("estimated_hours", "actual_hours", pre=True)
+    def reject_boolean_hours(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("Boolean values are not valid hour values")
+        return value
 
 class ChatRequest(BaseModel):
     message: str
@@ -2510,6 +2558,14 @@ async def create_brigade_task(task: BrigadeTaskCreate, user: dict = Depends(get_
         ))
         task_id = cursor.lastrowid
         conn.commit()
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
     finally:
         conn.close()
     recalculate_brigade_load(brigade_id)
@@ -2564,6 +2620,14 @@ async def update_brigade_task(task_id: int, task: BrigadeTaskUpdate,
                     "UPDATE brigade_tasks SET completed_at = CURRENT_TIMESTAMP WHERE id = ?", (task_id,)
                 )
             conn.commit()
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
     finally:
         conn.close()
     recalculate_brigade_load(brigade_id)
@@ -2586,6 +2650,14 @@ async def delete_brigade_task(task_id: int, user: dict = Depends(get_current_use
             _require_brigade_role(user, brigade_id)
         cursor.execute("DELETE FROM brigade_tasks WHERE id = ?", (task_id,))
         conn.commit()
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
     finally:
         conn.close()
     recalculate_brigade_load(brigade_id)
@@ -2615,6 +2687,14 @@ async def assign_task_to_worker(task_id: int, worker_id: int,
             (worker_id, task_id)
         )
         conn.commit()
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
     finally:
         conn.close()
     recalculate_brigade_load(brigade_id)
@@ -2697,6 +2777,14 @@ async def create_schedule_task(task: ScheduleTaskCreate, user: dict = Depends(ge
         ))
         task_id = cursor.lastrowid
         conn.commit()
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
     finally:
         conn.close()
     return {"id": task_id, **task.dict(), "brigade_id": brigade_id}
@@ -2711,7 +2799,7 @@ async def update_schedule_task(task_id: int, task: ScheduleTaskUpdate,
         conn.execute("BEGIN IMMEDIATE")
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT brigade_id, assigned_worker_id FROM brigade_schedule WHERE id = ?", (task_id,)
+            "SELECT brigade_id, assigned_worker_id, scheduled_date FROM brigade_schedule WHERE id = ?", (task_id,)
         )
         row = cursor.fetchone()
         if not row:
@@ -2720,8 +2808,10 @@ async def update_schedule_task(task_id: int, task: ScheduleTaskUpdate,
         role = user.get("role")
         _require_task_access(user, brigade_id, assigned_worker_id, worker_may_update=True)
         data = task.dict(exclude_unset=True)
+        validation_data = dict(data)
+        validation_data["scheduled_date"] = row[2]
         try:
-            validate_task_payload(data, creating=False, schedule=True)
+            validate_task_payload(validation_data, creating=False, schedule=True)
         except BrigadeTaskValidationError as exc:
             raise HTTPException(status_code=422, detail=exc.errors)
         if role == "worker":
@@ -2755,6 +2845,14 @@ async def update_schedule_task(task_id: int, task: ScheduleTaskUpdate,
                     "UPDATE brigade_schedule SET completed_at = CURRENT_TIMESTAMP WHERE id = ?", (task_id,)
                 )
             conn.commit()
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
     finally:
         conn.close()
     return {"status": "updated"}
@@ -2776,6 +2874,14 @@ async def delete_schedule_task(task_id: int, user: dict = Depends(get_current_us
             _require_brigade_role(user, brigade_id)
         cursor.execute("DELETE FROM brigade_schedule WHERE id = ?", (task_id,))
         conn.commit()
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
     finally:
         conn.close()
     return {"status": "deleted"}
