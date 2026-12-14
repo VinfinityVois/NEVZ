@@ -355,9 +355,7 @@ def _resolve_calendar_timezone(name: str):
         raise ShiftCalendarError(f"Неизвестный часовой пояс: {name}") from exc
 
 
-def _calendar_profile_to_intervals(
-    profile: WeeklyCalendarIn, start_date: date, end_date: date
-) -> list[WorkingInterval]:
+def _calendar_profile_to_calendar(profile: WeeklyCalendarIn) -> WeeklyShiftCalendar:
     shifts = {}
     for weekday, templates in profile.shifts_by_weekday.items():
         if weekday not in range(7):
@@ -398,12 +396,32 @@ def _calendar_profile_to_intervals(
                 )
                 for item in templates
             ))
-    calendar = WeeklyShiftCalendar(shifts, exceptions, timezone_name=profile.timezone)
+    return WeeklyShiftCalendar(shifts, exceptions, timezone_name=profile.timezone)
+
+
+def _calendar_profile_to_intervals(
+    profile: WeeklyCalendarIn, start_date: date, end_date: date
+) -> list[WorkingInterval]:
+    calendar = _calendar_profile_to_calendar(profile)
     intervals = calendar.intervals(start_date, end_date)
     for exception_date in calendar.exceptions:
         if exception_date < start_date or exception_date > end_date:
             calendar.intervals(exception_date, exception_date)
     return [WorkingInterval(start, end) for start, end in intervals]
+
+
+def _calendar_profile_to_shift_windows(
+    profile: WeeklyCalendarIn, start_date: date, end_date: date
+) -> list[tuple[str, WorkingInterval]]:
+    calendar = _calendar_profile_to_calendar(profile)
+    return [
+        (
+            f"{name} · {shift_date.isoformat()}",
+            WorkingInterval(start, end),
+        )
+        for shift_date, shift_id, name, start, end
+        in calendar.shift_windows(start_date, end_date)
+    ]
 
 
 @router.get("/calendar/config")
@@ -487,6 +505,9 @@ def build_interval_schedule(req: IntervalScheduleRequest):
         calendar_start = start_at.date() - timedelta(days=1)
         calendar_end = req.end_date + timedelta(days=1)
         plant = _calendar_profile_to_intervals(req.plant_calendar, calendar_start, calendar_end)
+        plant_shift_windows = _calendar_profile_to_shift_windows(
+            req.plant_calendar, calendar_start, calendar_end
+        )
         posts = {}
         for raw_id, profile in req.post_calendars.items():
             try:
@@ -562,7 +583,9 @@ def build_interval_schedule(req: IntervalScheduleRequest):
                 **{f"brigade:{key}": value for key, value in brigades.items()},
                 **{f"equipment:{key}": value for key, value in equipment.items()},
             }
-            response["load_analytics"] = calculate_load_analytics(result["tasks"], analytics_calendars)
+            response["load_analytics"] = calculate_load_analytics(
+                result["tasks"], analytics_calendars, bucket_windows=plant_shift_windows
+            )
         return response
     except (ShiftCalendarError, IntervalSchedulingError, ProductionCalendarError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc))
