@@ -62,6 +62,7 @@ def validate_operation_write(
     brigade_ids: Iterable[int],
     *,
     exclude_operation_id: int | None = None,
+    validate_post: bool = True,
 ) -> None:
     """Validate the target operation and the resulting dependency graph."""
     errors: List[str] = []
@@ -76,7 +77,7 @@ def validate_operation_write(
         errors.append("Не задано наименование операции")
 
     post = operation.get("post")
-    if post is not None and (
+    if validate_post and post is not None and (
         isinstance(post, bool) or not isinstance(post, int) or not 1 <= post <= 6
     ):
         errors.append("Пост должен быть целым числом от 1 до 6")
