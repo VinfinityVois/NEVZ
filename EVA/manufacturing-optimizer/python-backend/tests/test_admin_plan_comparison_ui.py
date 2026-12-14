@@ -29,6 +29,7 @@ class AdminPlanComparisonUiTests(unittest.TestCase):
         self.assertIn("cmp.changed_operations", self.admin_main)
         self.assertIn("Загрузка и простой постов", self.admin_main)
         self.assertIn("Изменённые операции", self.admin_main)
+        self.assertIn("const utilizationBar = value =>", self.admin_main)
 
     def test_unknown_values_are_rendered_as_unavailable(self):
         self.assertIn("? '—' : Number(value).toFixed(2)", self.admin_main)
