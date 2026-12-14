@@ -30,7 +30,7 @@ These routes are disabled until a separately designed replacement workflow provi
 
 ## 3. Supported operations import
 
-`POST /import-excel` remains the current operations-import endpoint and is protected by `require_admin`. It inserts or updates operation records; it is not the legacy whole-database CSV replacement flow.
+`POST /import-excel` remains the current operations-import endpoint and is protected by `require_admin`. It inserts or updates operation records; it is not the legacy whole-database CSV replacement flow. The handler parses and validates the complete file before the first database write. A rejected file does not partially import its valid rows.
 
 Server-side upload size, file-format, archive-expansion, and row/column limits remain a separate hardening task. Client-side checks are not a security boundary.
 
@@ -72,3 +72,26 @@ Configured limits in `upload_security.py`:
 The client-side 10 MiB check remains useful for user experience but is not treated as a security control.
 
 Regression coverage is in `tests/test_upload_security.py`. These tests validate the helper and statically verify handler limits; runtime integration testing should still be performed against a disposable test database and representative XLS/XLSX/XLSM/XLSB/CSV files.
+
+## 6. Operation import integrity and transactionality
+
+The current operations import uses `operation_import_safety.py`:
+
+- Duplicate operation numbers inside one uploaded file are rejected before writes.
+- Operation numbers and dependency references must be positive integers.
+- Predecessor/successor references must resolve to an operation already in the database or included in the same file.
+- The combined dependency graph is checked for cycles before persistence.
+- A specified production post must be an integer from 1 through 6.
+- A specified brigade must resolve to an existing brigade.
+- Labor hours, duration, and time reserve must be finite and non-negative; worker count must be a positive integer.
+- An unknown brigade name, malformed numeric value, invalid reference, or other row parsing error rejects the entire file rather than silently skipping that row.
+
+After parsing, the endpoint acquires a SQLite `BEGIN IMMEDIATE` reservation, refreshes the operation and brigade snapshots, validates against that locked state, then inserts/updates the batch in one transaction. Any persistence error rolls back every write in the batch. The connection is closed on success and failure.
+
+The import does not delete existing operations. Existing operation numbers are updated; new operation numbers are inserted. Other operation fields not included in the import retain the endpoint's established behavior and are not part of this integrity guarantee.
+
+Regression coverage:
+- `tests/test_operation_import_safety.py` — duplicate numbers, missing references, dependency cycles, invalid posts/brigades, non-finite durations, valid references across existing/imported operations, update/insert behavior, and rollback after a simulated SQL failure.
+- The API integration test statically verifies that validation precedes atomic persistence and that failures roll back and close the connection.
+
+These tests use an in-memory SQLite database for persistence behavior. A final runtime check with representative user workbooks and a disposable copy of the real schema is still required; do not test imports against the production database.
