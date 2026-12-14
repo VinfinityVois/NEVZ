@@ -411,18 +411,25 @@ def save_production_calendar_config(req: ProductionCalendarConfigIn):
 @router.post("/calendar/interval-schedule")
 def build_interval_schedule(req: IntervalScheduleRequest):
     """Build a read-only schedule from explicit plant and resource shift calendars."""
-    if req.end_date < req.start_at.date():
-        raise HTTPException(status_code=422, detail="end_date не может быть раньше start_at")
-    # Include the previous date so a night shift already in progress at start_at
-    # is represented, and one extra date so overnight shifts at the horizon edge finish.
-    timezone = ZoneInfo(req.plant_calendar.timezone)
-    start_at = req.start_at.replace(tzinfo=timezone) if req.start_at.tzinfo is None else req.start_at.astimezone(timezone)
-    calendar_start = start_at.date() - timedelta(days=1)
-    calendar_end = req.end_date + timedelta(days=1)
     try:
-        plant = _calendar_profile_to_intervals(
-            req.plant_calendar, calendar_start, calendar_end
-        )
+        timezone = _resolve_calendar_timezone(req.plant_calendar.timezone)
+        start_at = req.start_at.replace(tzinfo=timezone) if req.start_at.tzinfo is None else req.start_at.astimezone(timezone)
+        if req.end_date < start_at.date():
+            raise ShiftCalendarError("end_date не может быть раньше start_at")
+        profiles = [
+            req.plant_calendar,
+            *req.post_calendars.values(),
+            *req.brigade_calendars.values(),
+            *req.equipment_calendars.values(),
+        ]
+        if any(profile.timezone != req.plant_calendar.timezone for profile in profiles):
+            raise ShiftCalendarError("Все календари ресурсов должны использовать один часовой пояс предприятия")
+        # Include the previous date for a night shift already in progress and
+        # one extra date for a shift crossing the end of the requested horizon.
+        calendar_start = start_at.date() - timedelta(days=1)
+        calendar_end = req.end_date + timedelta(days=1)
+        plant = _calendar_profile_to_intervals(req.plant_calendar, calendar_start, calendar_end)
+
         posts = {}
         for raw_id, profile in req.post_calendars.items():
             try:
@@ -431,9 +438,8 @@ def build_interval_schedule(req: IntervalScheduleRequest):
                 raise ShiftCalendarError(f"Некорректный ID поста: {raw_id}") from exc
             if post_id not in range(1, 7):
                 raise ShiftCalendarError("Календарь поста должен иметь ID от 1 до 6")
-            posts[str(post_id)] = _calendar_profile_to_intervals(
-                profile, calendar_start, calendar_end
-            )
+            posts[str(post_id)] = _calendar_profile_to_intervals(profile, calendar_start, calendar_end)
+
         brigades = {
             str(key): _calendar_profile_to_intervals(profile, calendar_start, calendar_end)
             for key, profile in req.brigade_calendars.items()
@@ -442,6 +448,7 @@ def build_interval_schedule(req: IntervalScheduleRequest):
             str(key): _calendar_profile_to_intervals(profile, calendar_start, calendar_end)
             for key, profile in req.equipment_calendars.items()
         }
+
         maintenance = {}
         for item in req.maintenance:
             block_start = item.start.replace(tzinfo=timezone) if item.start.tzinfo is None else item.start.astimezone(timezone)
@@ -460,10 +467,7 @@ def build_interval_schedule(req: IntervalScheduleRequest):
             maintenance=maintenance,
             hours_per_day=req.hours_per_day,
         )
-        result = scheduler.build(
-            [dict(task) for task in req.tasks],
-            start_at,
-        )
+        result = scheduler.build([dict(task) for task in req.tasks], start_at)
         response = {
             "success": True,
             "plan": result,
