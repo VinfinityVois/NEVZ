@@ -27,9 +27,11 @@ def login_request():
 class AuthSessionTests(unittest.TestCase):
     def setUp(self):
         auth_api._AUTH_SESSIONS.clear()
+        auth_api._LOGIN_FAILURES.clear()
 
     def tearDown(self):
         auth_api._AUTH_SESSIONS.clear()
+        auth_api._LOGIN_FAILURES.clear()
 
     def credentials(self, token):
         return HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
