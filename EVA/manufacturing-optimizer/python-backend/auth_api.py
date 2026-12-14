@@ -211,7 +211,7 @@ class QrConfirmRequest(BaseModel):
 
 
 @router.post("/login")
-def login(body: LoginRequest, request: Optional[Request] = None):
+def login(body: LoginRequest, request: Request):
     login_s = (body.login or "").strip()
     password = body.password or ""
     if not login_s or len(password) > 1024:
