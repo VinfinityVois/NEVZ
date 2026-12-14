@@ -495,6 +495,6 @@ def change_password(
         conn.close()
     revoke_user_sessions(
         body.worker_id,
-        except_token=credentials.credentials if credentials else None,
+        except_token=getattr(credentials, "credentials", None),
     )
     return {"success": True, "other_sessions_revoked": True}
