@@ -472,6 +472,7 @@ let graphFilters = {
 };
 
 async function initAdmin() {
+  applyAdminTheme(readAdminUiSetting('admin_theme', 'light'));
   document.getElementById('settingsSaveUiBtn')?.addEventListener('click', saveAdminUiSettings);
 
 document.getElementById('avatarChangeBtn')?.addEventListener('click', () => {
@@ -8879,6 +8880,22 @@ function renderChatThreadListAdmin() {
   
 }
 
+function applyAdminTheme(theme) {
+  const normalizedTheme = theme === 'dark' ? 'dark' : 'light';
+  const root = document.documentElement;
+  const stylesheet = document.getElementById('theme-stylesheet');
+  if (!root || !stylesheet) {
+    console.warn('[Settings] Не удалось применить тему: элементы темы не найдены');
+    return false;
+  }
+
+  root.setAttribute('data-theme', normalizedTheme);
+  stylesheet.href = normalizedTheme === 'dark'
+    ? 'css/themes/dark.css'
+    : 'css/themes/light.css';
+  return true;
+}
+
 const ADMIN_UI_SETTING_OPTIONS = Object.freeze({
   admin_lang: ['ru', 'en'],
   sidebarMode: ['click', 'hover', 'both'],
@@ -9003,6 +9020,7 @@ function saveAdminUiSettings() {
     return false;
   }
 
+  applyAdminTheme(entries.admin_theme);
   if (typeof initSidebarBehavior === 'function') initSidebarBehavior();
   showNotification?.('Настройки', 'Настройки интерфейса сохранены', 'success');
   return true;
