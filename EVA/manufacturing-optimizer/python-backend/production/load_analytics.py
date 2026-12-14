@@ -52,12 +52,26 @@ def calculate_load_analytics(
         raise LoadAnalyticsError("bucket_hours должен быть положительным целым числом")
     resources = set(calendars)
     bookings: dict[str, list[WorkingInterval]] = defaultdict(list)
+    actual_hours_by_resource: dict[str, float] = defaultdict(float)
+    actual_task_count_by_resource: dict[str, int] = defaultdict(int)
     for task in tasks:
         segments = _task_segments(task)
-        for resource in _resource_names(task):
+        task_resources = _resource_names(task)
+        for resource in task_resources:
             if resource not in calendars:
                 raise LoadAnalyticsError(f"Не задан календарь ресурса {resource}")
             bookings[resource].extend(segments)
+        actual_value = task.get("actual_hours")
+        if actual_value is not None:
+            try:
+                actual_hours = float(actual_value)
+            except (TypeError, ValueError) as exc:
+                raise LoadAnalyticsError(f"Некорректные фактические часы операции {task.get('id')}") from exc
+            if actual_hours < 0 or actual_hours != actual_hours or actual_hours == float("inf"):
+                raise LoadAnalyticsError(f"Фактические часы операции {task.get('id')} должны быть конечными и неотрицательными")
+            for resource in task_resources:
+                actual_hours_by_resource[resource] += actual_hours
+                actual_task_count_by_resource[resource] += 1
 
     output = []
     all_buckets: set[datetime] = set()
@@ -109,11 +123,15 @@ def calculate_load_analytics(
         booked_seconds = sum((item.end - item.start).total_seconds() for item in booked)
         available_hours = available_seconds / 3600
         booked_hours = booked_seconds / 3600
+        actual_hours = actual_hours_by_resource.get(resource)
         totals.append({
             "resource": resource,
             "available_hours": round(available_hours, 4),
             "booked_hours": round(booked_hours, 4),
             "utilization_percent": round(booked_hours / available_hours * 100, 2) if available_hours else None,
+            "actual_hours": round(actual_hours, 4) if actual_task_count_by_resource.get(resource) else None,
+            "actual_task_count": actual_task_count_by_resource.get(resource, 0),
+            "variance_hours": round(actual_hours - booked_hours, 4) if actual_task_count_by_resource.get(resource) else None,
             "overloaded": booked_hours > available_hours + 1e-8,
         })
 
