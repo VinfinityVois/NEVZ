@@ -181,6 +181,9 @@ def _task_interval(task: Dict[str, Any]) -> Optional[Tuple[float, float]]:
         if end_dt is None:
             duration = _first_present(task, ["duration_days", "duration"])
             end_dt = start_dt + timedelta(days=max(_num(duration), 0.0))
+        elif len(str(end_text).strip()) == 10:
+            # Дата без времени трактуется как полный календарный день.
+            end_dt = end_dt + timedelta(days=1)
         if start_dt is None or end_dt is None or end_dt < start_dt:
             return None
         return start_dt.timestamp() / 86400.0, end_dt.timestamp() / 86400.0
@@ -281,6 +284,7 @@ def extract_plan_metrics(plan: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         ]
         or []
     )
+    critical_path_known = "critical_path_ids" in plan or "critical_path" in plan
     crit_ids = [str(value) for value in crit_ids]
 
     floats = []
@@ -299,7 +303,7 @@ def extract_plan_metrics(plan: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         if abs(value) < 1e-6:
             zero_float += 1
 
-    gaps = plan.get("gaps") or {}
+    gaps = plan.get("gaps")
     if isinstance(gaps, dict):
         gap_count = gaps.get("count")
         if gap_count is None:
@@ -307,9 +311,9 @@ def extract_plan_metrics(plan: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     elif isinstance(gaps, list):
         gap_count = len(gaps)
     else:
-        gap_count = 0
+        gap_count = None
 
-    proposals = plan.get("bridge_proposals") or plan.get("proposals") or {}
+    proposals = plan.get("bridge_proposals", plan.get("proposals"))
     if isinstance(proposals, dict):
         proposal_count = proposals.get("count")
         if proposal_count is None:
@@ -317,7 +321,7 @@ def extract_plan_metrics(plan: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     elif isinstance(proposals, list):
         proposal_count = len(proposals)
     else:
-        proposal_count = 0
+        proposal_count = None
 
     leveling = plan.get("leveling") or {}
     if not isinstance(leveling, dict):
@@ -332,7 +336,9 @@ def extract_plan_metrics(plan: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         if any(item["idle_days"] is not None for item in posts) else None
     )
     resource_conflicts = plan.get("resource_conflicts_count")
-    if resource_conflicts is None:
+    if resource_conflicts is None and (
+        "post_conflicts" in plan or "brigade_conflicts" in plan
+    ):
         resource_conflicts = (
             len(plan.get("post_conflicts") or [])
             + len(plan.get("brigade_conflicts") or [])
@@ -365,16 +371,16 @@ def extract_plan_metrics(plan: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return {
         "project_duration_days": duration,
         "tasks_count": len(tasks),
-        "critical_tasks_count": len(crit_ids) if crit_ids else zero_float,
+        "critical_tasks_count": len(crit_ids) if critical_path_known else (zero_float if floats else None),
         "critical_path_ids": crit_ids,
-        "zero_float_count": zero_float,
+        "zero_float_count": zero_float if floats else None,
         "avg_total_float": round(sum(floats) / len(floats), 4) if floats else None,
         "min_total_float": round(min(floats), 4) if floats else None,
-        "gaps_count": int(gap_count or 0),
-        "bridge_proposals_count": int(proposal_count or 0),
+        "gaps_count": int(gap_count) if gap_count is not None else None,
+        "bridge_proposals_count": int(proposal_count) if proposal_count is not None else None,
         "leveled": bool(leveling.get("leveled", plan.get("leveled", False))),
         "max_brigade_load": _num(raw_max_brigade_load) if raw_max_brigade_load is not None else None,
-        "resource_conflicts_count": int(resource_conflicts or 0),
+        "resource_conflicts_count": int(resource_conflicts) if resource_conflicts is not None else None,
         "overdue_tasks_count": overdue_count,
         "max_post_utilization_pct": round(max(known_utilization), 2) if known_utilization else None,
         "total_post_idle_days": total_post_idle,
