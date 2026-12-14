@@ -2781,7 +2781,32 @@ async def import_excel(file: UploadFile = File(...)):
         conn.execute("BEGIN IMMEDIATE")
 
         errors = []
-        
+
+        def parse_import_number(value, excel_row, field, default=0, integer=False, minimum=0):
+            try:
+                number = float(str(value).strip().replace(",", "."))
+                if not np.isfinite(number) or number < minimum:
+                    raise ValueError
+                if integer and not number.is_integer():
+                    raise ValueError
+                return int(number) if integer else number
+            except (TypeError, ValueError, OverflowError):
+                errors.append(f"Row {excel_row}: некорректное значение поля '{field}'")
+                return default
+
+        def parse_import_references(value, excel_row, field):
+            references = []
+            for token in str(value).split(","):
+                token = token.strip()
+                if not token:
+                    continue
+                parsed = parse_import_number(
+                    token, excel_row, field, default=None, integer=True, minimum=1
+                )
+                if parsed is not None:
+                    references.append(parsed)
+            return references
+
         cursor.execute("SELECT op_number, prev_ops, next_ops FROM operations")
         existing_operations = {
             int(row["op_number"]): {
@@ -2807,14 +2832,14 @@ async def import_excel(file: UploadFile = File(...)):
                     if 'номер' in col_lower or 'операц' in col_lower or '№' in col_lower or 'op' in col_lower:
                         val = row[col]
                         if pd.notna(val):
-                            try:
-                                op_number = int(float(val))
-                                break
-                            except:
-                                pass
+                            op_number = parse_import_number(
+                                val, idx + 2, "номер операции", default=None,
+                                integer=True, minimum=1
+                            )
+                            break
                 
-                if not op_number:
-                    errors.append(f"Row {idx + 2}: Не найден номер операции")
+                if op_number is None:
+                    errors.append(f"Row {idx + 2}: Не найден корректный номер операции")
                     continue
                 
                 name = f"Операция {op_number}"
@@ -2832,11 +2857,10 @@ async def import_excel(file: UploadFile = File(...)):
                     if 'трудо' in col_lower or 'labor' in col_lower or 'часы' in col_lower:
                         val = row[col]
                         if pd.notna(val):
-                            try:
-                                labor_hours = float(str(val).replace(',', '.'))
-                                break
-                            except:
-                                pass
+                            labor_hours = parse_import_number(
+                                val, idx + 2, "трудоёмкость", default=0, minimum=0
+                            )
+                            break
                 
                 people_count = 1
                 for col in df.columns:
@@ -2844,11 +2868,11 @@ async def import_excel(file: UploadFile = File(...)):
                     if 'человек' in col_lower or 'люди' in col_lower or 'people' in col_lower or 'кол-во' in col_lower:
                         val = row[col]
                         if pd.notna(val):
-                            try:
-                                people_count = max(1, int(float(val)))
-                                break
-                            except:
-                                pass
+                            people_count = parse_import_number(
+                                val, idx + 2, "количество работников", default=1,
+                                integer=True, minimum=1
+                            )
+                            break
                 
                 duration = 0
                 for col in df.columns:
@@ -2856,11 +2880,10 @@ async def import_excel(file: UploadFile = File(...)):
                     if 'длительн' in col_lower or 'duration' in col_lower or 'время' in col_lower:
                         val = row[col]
                         if pd.notna(val):
-                            try:
-                                duration = float(str(val).replace(',', '.'))
-                                break
-                            except:
-                                pass
+                            duration = parse_import_number(
+                                val, idx + 2, "длительность", default=0, minimum=0
+                            )
+                            break
                 
                 if duration == 0 and labor_hours > 0 and people_count > 0:
                     duration = round(labor_hours / people_count, 2)
@@ -2873,7 +2896,9 @@ async def import_excel(file: UploadFile = File(...)):
                         if pd.notna(val):
                             prev_str = str(val).strip()
                             if prev_str and prev_str != '0':
-                                prev_ops = parse_list(prev_str)
+                                prev_ops = parse_import_references(
+                                    prev_str, idx + 2, "предшественники"
+                                )
                             break
                 
                 next_ops = []
@@ -2884,7 +2909,9 @@ async def import_excel(file: UploadFile = File(...)):
                         if pd.notna(val):
                             next_str = str(val).strip()
                             if next_str:
-                                next_ops = parse_list(next_str)
+                                next_ops = parse_import_references(
+                                    next_str, idx + 2, "последователи"
+                                )
                             break
                 
                 drawing = ""
@@ -2935,11 +2962,10 @@ async def import_excel(file: UploadFile = File(...)):
                     if 'резерв' in col_lower or 'reserve' in col_lower:
                         val = row[col]
                         if pd.notna(val):
-                            try:
-                                time_reserve = float(str(val).replace(',', '.'))
-                                break
-                            except:
-                                pass
+                            time_reserve = parse_import_number(
+                                val, idx + 2, "резерв времени", default=0, minimum=0
+                            )
+                            break
                 
                 post = None
                 for col in df.columns:
@@ -2947,11 +2973,11 @@ async def import_excel(file: UploadFile = File(...)):
                     if 'пост' in col_lower:
                         val = row[col]
                         if pd.notna(val):
-                            try:
-                                post = int(float(val))
-                                break
-                            except:
-                                pass
+                            post = parse_import_number(
+                                val, idx + 2, "производственный пост", default=None,
+                                integer=True, minimum=1
+                            )
+                            break
                 
                 status = 'pending'
                 for col in df.columns:
