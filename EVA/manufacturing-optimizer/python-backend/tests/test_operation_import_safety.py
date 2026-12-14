@@ -86,5 +86,28 @@ class OperationImportTransactionTests(unittest.TestCase):
         conn.close()
 
 
+class OperationImportApiIntegrationTests(unittest.TestCase):
+    def test_api_validates_before_atomic_persistence_and_rolls_back_failures(self):
+        import ast
+        from pathlib import Path
+
+        api_path = Path(__file__).resolve().parents[1] / "api.py"
+        source = api_path.read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        handler = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == "import_excel"
+        )
+        segment = ast.get_source_segment(source, handler)
+        self.assertIn('conn.execute("BEGIN IMMEDIATE")', segment)
+        self.assertIn("parse_import_number", segment)
+        self.assertIn("validate_import_batch", segment)
+        self.assertIn("persist_operations_atomically", segment)
+        self.assertLess(segment.index("validate_import_batch"), segment.index("persist_operations_atomically"))
+        self.assertIn("conn.rollback()", segment)
+        self.assertIn("conn.close()", segment)
+        self.assertNotIn("for op_data in temp_operations", segment)
+
+
 if __name__ == "__main__":
     unittest.main()
