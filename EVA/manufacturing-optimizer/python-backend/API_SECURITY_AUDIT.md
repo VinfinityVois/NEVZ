@@ -194,3 +194,16 @@ The admin renderer's existing request URLs and payload shape (`{name, descriptio
 
 Regression coverage:
 - `tests/test_brigade_group_write_safety.py` — payload validation, transaction boundaries, duplicate handling, missing references, and protection of brigade records.
+
+## 12. Retention of operation history on deletion
+
+Deleting an operation is now blocked with HTTP 409 when durable records reference it in either:
+- `operation_history` — execution history and recorded actual results;
+- `ai_training_data` — accumulated model-training examples.
+
+The current SQLite schema declares `ON DELETE CASCADE` for these references. Without this guard, deleting the parent operation would silently erase those records. The API checks both tables inside the same `BEGIN IMMEDIATE` transaction used for deletion. If either count is non-zero, it returns a conflict with the table names and record counts; no dependency links or operation rows are changed.
+
+If no history/training records exist, the existing deletion flow remains: references in other operations are cleaned transactionally, then the operation is deleted. Missing optional tables are tolerated for compatibility with incomplete test schemas; the canonical application schema creates both tables during migration.
+
+Regression coverage:
+- `tests/test_operation_write_safety.py` — blocker counts, zero-count behavior, missing-table compatibility, invalid IDs, and route ordering before the SQL delete.
