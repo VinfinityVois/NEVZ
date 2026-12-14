@@ -7899,13 +7899,16 @@ async function persistGanttDates(opNumber, startStr, endStr) {
 
 function openGanttTaskModal(opNumber) {
   const cache = window.allOperationsCache || AdminState.operations || [];
-  const op = cache.find(o => o.op_number === opNumber);
+  const op = cache.find((item) => String(item.op_number) === String(opNumber));
   if (!op) {
     showNotification('Гантт', `Операция #${opNumber} не найдена`, 'warning');
     return;
   }
-  let start = (op.start_date || new Date().toISOString()).toString().slice(0, 10);
-  let end = op.end_date ? String(op.end_date).slice(0, 10) : null;
+  const planTask = (window.aiPanel?.lastPlan?.tasks || []).find(
+    (task) => String(task.op_number ?? task.id) === String(opNumber)
+  );
+  let start = (op.start_date || planTask?.start || new Date().toISOString()).toString().slice(0, 10);
+  let end = (op.end_date || planTask?.end) ? String(op.end_date || planTask.end).slice(0, 10) : null;
   if (!end) {
     const d = new Date(start);
     d.setDate(d.getDate() + Math.max(1, Math.ceil((op.duration || 8) / 8)));
@@ -7930,7 +7933,7 @@ function openGanttTaskModal(opNumber) {
     <label style="font-size:12px;color:#64748b;">Окончание</label>
     <input type="date" id="ganttEnd" class="input" value="${end}" style="width:100%;margin:4px 0 10px;">
     <label style="font-size:12px;color:#64748b;">Длительность (ч)</label>
-    <input type="number" id="ganttDur" class="input" min="1" step="0.5" value="${op.duration || 8}" style="width:100%;margin:4px 0 14px;">
+    <input type="number" id="ganttDur" class="input" min="1" step="0.5" value="${op.duration || (planTask?.duration_days ? planTask.duration_days * 8 : 8)}" style="width:100%;margin:4px 0 14px;">
     <div style="display:flex;gap:8px;margin-bottom:14px;">
       <button type="button" class="btn btn-outline btn-sm" id="ganttMoveUp">↑ Выше</button>
       <button type="button" class="btn btn-outline btn-sm" id="ganttMoveDown">↓ Ниже</button>
@@ -8332,7 +8335,7 @@ function renderGantt() {
       // в 0.6.x нет полноценного readonly — блокируем CSS + игнор в колбэках
       custom_popup_html: function (task) {
         const cache = window.allOperationsCache || [];
-        const op = cache.find(o => o.op_number === task._op_number);
+        const op = cache.find(o => String(o.op_number) === String(task._op_number));
         const start = (op?.start_date || task.start || '').toString().slice(0, 10);
         const end = (op?.end_date || task.end || '').toString().slice(0, 10);
         const dur = op?.duration ?? task._duration;
