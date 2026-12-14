@@ -111,6 +111,28 @@ def revoke_session(token: str) -> None:
     _AUTH_SESSIONS.pop(token, None)
 
 
+def revoke_user_sessions(user_id: int, *, except_token: Optional[str] = None) -> int:
+    """Revoke all active sessions for a user, optionally keeping the current session."""
+    try:
+        target_id = int(user_id)
+    except (TypeError, ValueError):
+        return 0
+
+    revoked = 0
+    for token, session in list(_AUTH_SESSIONS.items()):
+        if token == except_token:
+            continue
+        session_user = session.get("user") or {}
+        try:
+            matches = int(session_user.get("id")) == target_id
+        except (TypeError, ValueError):
+            matches = False
+        if matches:
+            _AUTH_SESSIONS.pop(token, None)
+            revoked += 1
+    return revoked
+
+
 def _require_self_or_admin(user: dict, worker_id: int) -> None:
     """Allow a user to access their own worker record; admins may access any."""
     if user.get("role") == "admin":
@@ -448,6 +470,7 @@ def update_profile(
 def change_password(
     body: PasswordChange,
     user: dict = Depends(get_current_user),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer),
 ):
     _require_self_or_admin(user, body.worker_id)
     conn = get_conn()
@@ -470,4 +493,8 @@ def change_password(
         conn.commit()
     finally:
         conn.close()
-    return {"success": True}
+    revoke_user_sessions(
+        body.worker_id,
+        except_token=credentials.credentials if credentials else None,
+    )
+    return {"success": True, "other_sessions_revoked": True}
