@@ -79,6 +79,19 @@ class AdminUiSettingsSafetyTests(unittest.TestCase):
         self.assertIn("localStorage.setItem(key, previous[key])", save)
         self.assertIn("return false", save)
 
+    def test_theme_is_applied_on_startup_and_after_saving(self):
+        apply_theme = self.function("applyAdminTheme", "const ADMIN_UI_SETTING_OPTIONS")
+        self.assertIn("document.documentElement", apply_theme)
+        self.assertIn("setAttribute('data-theme', normalizedTheme)", apply_theme)
+        self.assertIn("css/themes/dark.css", apply_theme)
+        self.assertIn("css/themes/light.css", apply_theme)
+
+        init = self.function("initAdmin", "async function loadChatPeerOptionsAdmin")
+        self.assertIn("applyAdminTheme(readAdminUiSetting('admin_theme', 'light'))", init)
+
+        save = self.function("saveAdminUiSettings", "function applyAvatarFromStorageAdmin")
+        self.assertIn("applyAdminTheme(entries.admin_theme)", save)
+
     def test_sidebar_runtime_uses_validated_persisted_values(self):
         sidebar = self.function("initSidebarBehavior", "async function")
         self.assertIn("readAdminUiSetting('sidebarMode', 'click')", sidebar)
