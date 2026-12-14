@@ -673,6 +673,40 @@ export class ProductionCalendarManager {
     const plan = response.plan || {};
     summary.textContent = `Операций: ${plan.task_count || 0} · Рабочее время: ${plan.total_work_hours || 0} ч · Календарный интервал: ${plan.total_elapsed_hours || 0} ч · Период: ${plan.start || '—'} — ${plan.end || '—'}`;
     table.replaceChildren();
+    const scheduledTasks = plan.tasks || [];
+    if (scheduledTasks.length) {
+      table.appendChild(node('h4', 'calendar-result-heading', 'Рабочие интервалы операций'));
+      const scheduleWrap = node('div', 'calendar-bucket-table-wrap');
+      const scheduleTable = node('table', 'calendar-bucket-table');
+      const scheduleHead = node('thead');
+      const scheduleHeadRow = node('tr');
+      ['Операция', 'Сегмент', 'Начало', 'Окончание', 'Часы', 'Пост', 'Бригада', 'Правило'].forEach(label => {
+        scheduleHeadRow.appendChild(node('th', '', label));
+      });
+      scheduleHead.appendChild(scheduleHeadRow);
+      scheduleTable.appendChild(scheduleHead);
+      const scheduleBody = node('tbody');
+      scheduledTasks.forEach(task => {
+        const segments = task.segments?.length ? task.segments : [{ start: task.start, end: task.end }];
+        segments.forEach((segment, index) => {
+          const duration = (new Date(segment.end) - new Date(segment.start)) / 3600000;
+          const row = node('tr');
+          row.appendChild(node('td', '', `№${task.op_number ?? task.id} · ${task.name || ''}`));
+          row.appendChild(node('td', '', `${index + 1}/${segments.length}`));
+          row.appendChild(node('td', '', segment.start || '—'));
+          row.appendChild(node('td', '', segment.end || '—'));
+          row.appendChild(node('td', '', `${duration.toFixed(2)} ч`));
+          row.appendChild(node('td', '', task.post == null ? '—' : `№${task.post}`));
+          row.appendChild(node('td', '', task.brigade_id ?? '—'));
+          row.appendChild(node('td', '', task.interruption_policy || 'continuous'));
+          scheduleBody.appendChild(row);
+        });
+      });
+      scheduleTable.appendChild(scheduleBody);
+      scheduleWrap.appendChild(scheduleTable);
+      table.appendChild(scheduleWrap);
+    }
+
     const rows = response.load_analytics?.resources || [];
     if (!rows.length) {
       table.appendChild(node('div', 'calendar-day-empty', 'Нет назначенных постов, бригад или оборудования для расчёта загрузки.'));
