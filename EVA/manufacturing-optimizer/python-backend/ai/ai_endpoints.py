@@ -6,7 +6,7 @@ from typing import List, Dict, Optional, Any
 from dataclasses import asdict
 from datetime import datetime, timedelta
 from fastapi import APIRouter, HTTPException, Body
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool, StrictInt
 import json
 import logging
 import os
@@ -167,6 +167,19 @@ class BuildPlanRequest(BaseModel):
     constraints: Optional[Dict[str, Any]] = None
 
 
+class ProductionPostIn(BaseModel):
+    id: StrictInt = Field(..., ge=1, le=6)
+    name: str = Field(..., min_length=1, max_length=120)
+    is_active: StrictBool = True
+    description: str = Field("", max_length=1000)
+    capacity_hours_per_shift: Optional[float] = Field(None, gt=0)
+    allowed_operation_types: List[str] = Field(default_factory=list)
+
+
+class ProductionPostsValidationRequest(BaseModel):
+    posts: List[ProductionPostIn] = Field(..., min_items=6, max_items=6)
+
+
 class CalendarIntervalIn(BaseModel):
     start: datetime
     end: datetime
@@ -204,6 +217,32 @@ def production_posts():
     """Конфигурация шести производственных постов (без изменения БД)."""
     model = SixPostProductionModel()
     return {"count": 6, "posts": [asdict(post) for post in model.posts]}
+
+
+@router.post("/posts/validate")
+def validate_production_posts(req: ProductionPostsValidationRequest):
+    """Проверить черновик конфигурации шести постов без сохранения."""
+    try:
+        posts = [
+            ProductionPost(
+                id=item.id,
+                name=item.name.strip(),
+                is_active=item.is_active,
+                description=item.description.strip(),
+                capacity_hours_per_shift=item.capacity_hours_per_shift,
+                allowed_operation_types=tuple(item.allowed_operation_types),
+            )
+            for item in req.posts
+        ]
+        model = SixPostProductionModel(posts)
+        return {
+            "success": True,
+            "count": len(model.posts),
+            "posts": [asdict(post) for post in model.posts],
+            "persisted": False,
+        }
+    except ProductionModelError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
 @router.post("/calendar/preview")
