@@ -104,7 +104,7 @@ The server checks:
 
 - A positive, unique operation number.
 - A non-empty operation name.
-- A production post in the supported range 1–6 for the operation being created or changed.
+- A production post in the supported range 1–6 when an operation is created or its post is explicitly changed. Unmodified legacy post values are not rewritten or used to block unrelated edits.
 - An existing brigade when a brigade is assigned.
 - Worker count from 1 through 20.
 - Finite, non-negative labor hours, duration, and time reserve.
@@ -112,7 +112,7 @@ The server checks:
 - Valid ISO dates and chronological start/end ordering.
 - Dependency references that resolve to existing operations, with no duplicate references or cycles.
 
-The graph is checked against the database snapshot acquired under the write reservation. A failed validation or SQL write rolls back the transaction. Updating an operation number that is still referenced by another operation is rejected rather than leaving dangling references. Existing records are not rewritten as part of this validation; in particular, legacy post values on unrelated, unchanged operations do not block an otherwise valid write.
+The graph is checked against the database snapshot acquired under the write reservation. A failed validation or SQL write rolls back the transaction. Updating an operation number that is still referenced by another operation is rejected rather than leaving dangling references. Existing records are not rewritten as part of this validation; legacy post values on unrelated operations, or on the target operation when its post is not being changed, do not block an otherwise valid write.
 
 Role restrictions are preserved:
 - Administrators may create and edit operations.
