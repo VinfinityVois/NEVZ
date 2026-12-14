@@ -11,7 +11,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-from production.posts import analyze_post_conflicts
+from production.model import analyze_post_conflicts
 
 # Импорты из cpm (настоящий CPM)
 try:
