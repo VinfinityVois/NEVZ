@@ -23,6 +23,10 @@ from production.shift_manager import (CalendarException, ShiftBreak, ShiftCalend
 from production.interval_scheduler import IntervalScheduler, IntervalSchedulingError
 from production.load_analytics import calculate_load_analytics
 from production.config_store import (CalendarConfigStoreError, default_config_path, load_calendar_config, save_calendar_config)
+from production.plan_store import (
+    CalendarPlanStoreError, default_plan_path, save_calendar_plan,
+    load_latest_calendar_plan, list_calendar_plan_snapshots, get_calendar_plan_snapshot,
+)
 from production.resource_calendar import intersect_calendars, subtract_intervals
 
 # --- Real-data ML pipeline (no synthetic rows) ---
@@ -291,6 +295,10 @@ class IntervalScheduleRequest(ProductionCalendarConfigIn):
     tasks: List[Dict[str, Any]] = Field(..., min_items=1)
     include_load_analytics: bool = True
 
+
+class CalendarPlanSaveRequest(BaseModel):
+    plan: Dict[str, Any]
+    metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
 class ActualTaskIn(BaseModel):
@@ -657,6 +665,65 @@ def preview_calendar_load(req: IntervalScheduleRequest):
         },
         "persisted": False,
     }
+
+
+@router.get("/calendar/plan/latest")
+def get_latest_calendar_plan():
+    try:
+        snapshot = load_latest_calendar_plan(default_plan_path(get_db_path()))
+        return {"success": True, "snapshot": snapshot, "persisted": snapshot is not None}
+    except CalendarPlanStoreError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@router.get("/calendar/plan/history")
+def get_calendar_plan_history():
+    try:
+        snapshots = list_calendar_plan_snapshots(default_plan_path(get_db_path()))
+        return {"success": True, "snapshots": snapshots}
+    except CalendarPlanStoreError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@router.get("/calendar/plan/{snapshot_id}")
+def get_calendar_plan_version(snapshot_id: str):
+    try:
+        snapshot = get_calendar_plan_snapshot(default_plan_path(get_db_path()), snapshot_id)
+        if snapshot is None:
+            raise HTTPException(status_code=404, detail="Версия производственного плана не найдена")
+        return {"success": True, "snapshot": snapshot}
+    except CalendarPlanStoreError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@router.post("/calendar/plan/save")
+def save_calendar_plan_version(req: CalendarPlanSaveRequest):
+    plan = req.plan
+    tasks = plan.get("tasks")
+    if plan.get("calendar_aware") is not True:
+        raise HTTPException(status_code=422, detail="Сохранять можно только план, рассчитанный календарным планировщиком")
+    if not isinstance(tasks, list) or not tasks:
+        raise HTTPException(status_code=422, detail="В плане должен быть непустой массив tasks")
+    if not plan.get("start") or not plan.get("end"):
+        raise HTTPException(status_code=422, detail="В плане должны быть указаны начало и окончание")
+    try:
+        snapshot = save_calendar_plan(
+            default_plan_path(get_db_path()), plan, req.metadata
+        )
+        return {
+            "success": True,
+            "persisted": True,
+            "storage": "json-sidecar",
+            "snapshot": {
+                "id": snapshot["id"],
+                "created_at": snapshot["created_at"],
+                "task_count": len(tasks),
+                "start": plan.get("start"),
+                "end": plan.get("end"),
+            },
+        }
+    except CalendarPlanStoreError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
 @router.post("/calendar/preview")
