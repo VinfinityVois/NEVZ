@@ -64,6 +64,22 @@ def has_session_dependency(node):
             )
     return False
 
+def has_admin_dependency(decorator):
+    return any(
+        kw.arg == "dependencies"
+        and isinstance(kw.value, ast.List)
+        and any(
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Name)
+            and call.func.id == "Depends"
+            and call.args
+            and isinstance(call.args[0], ast.Name)
+            and call.args[0].id == "require_admin"
+            for call in kw.value.elts
+        )
+        for kw in decorator.keywords
+    )
+
 
 class OperationAuthorizationTests(unittest.TestCase):
     def test_operation_read_and_write_handlers_require_session(self):
@@ -75,25 +91,13 @@ class OperationAuthorizationTests(unittest.TestCase):
                 self.assertIn(name, funcs)
                 self.assertTrue(has_session_dependency(funcs[name]))
 
-    def test_analytics_and_cpm_routes_require_session(self):
+    def test_global_analytics_and_cpm_routes_are_admin_only(self):
         _, tree = parse_api()
         routes = route_decorators(tree)
         for route in sorted(AUTHENTICATED_ANALYTICS):
             with self.subTest(route=route):
                 self.assertIn(route, routes)
-                self.assertTrue(any(
-                    isinstance(kw.value, ast.List)
-                    and any(
-                        isinstance(call, ast.Call)
-                        and isinstance(call.func, ast.Name)
-                        and call.func.id == "Depends"
-                        and call.args
-                        and isinstance(call.args[0], ast.Name)
-                        and call.args[0].id == "get_current_user"
-                        for call in kw.value.elts
-                    )
-                    for kw in routes[route].keywords if kw.arg == "dependencies"
-                ))
+                self.assertTrue(has_admin_dependency(routes[route]))
 
     def test_operation_delete_is_admin_only(self):
         _, tree = parse_api()
