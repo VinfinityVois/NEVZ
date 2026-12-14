@@ -11,6 +11,7 @@ from typing import Any, Mapping, Sequence
 
 from production.calendar import WorkingInterval, ProductionCalendarError
 from production.resource_calendar import intersect_calendars, subtract_intervals, reserve_intervals
+from production.resource_balancer import choose_brigade
 
 
 class IntervalSchedulingError(ValueError):
@@ -169,6 +170,7 @@ class IntervalScheduler:
         equipment_calendars: Mapping[str, Sequence[WorkingInterval]] | None = None,
         maintenance: Mapping[str, Sequence[WorkingInterval]] | None = None,
         hours_per_day: float | None = None,
+        allow_brigade_reassignment: bool = False,
     ) -> None:
         if not plant_calendar:
             raise IntervalSchedulingError("Не задан производственный календарь предприятия")
@@ -192,8 +194,13 @@ class IntervalScheduler:
                 raise IntervalSchedulingError("Все календари ресурсов должны одинаково задавать часовой пояс")
         self.calendar_is_aware = bool(self.plant and self.plant[0].start.tzinfo is not None)
         self.hours_per_day = hours_per_day
+        if not isinstance(allow_brigade_reassignment, bool):
+            raise IntervalSchedulingError("allow_brigade_reassignment должен быть логическим значением")
+        self.allow_brigade_reassignment = allow_brigade_reassignment
 
-    def _resources_for(self, task: Mapping[str, Any]) -> list[str]:
+    def _resources_for(
+        self, task: Mapping[str, Any], *, include_brigade: bool = True
+    ) -> list[str]:
         resources: list[str] = []
         post = task.get("post_id", task.get("post"))
         if post is not None:
@@ -202,7 +209,7 @@ class IntervalScheduler:
                 raise IntervalSchedulingError(f"Для поста {key} не задан календарь")
             resources.append(f"post:{key}")
         brigade = task.get("brigade_id")
-        if brigade is not None:
+        if include_brigade and brigade is not None:
             key = str(brigade)
             if key not in self.brigades:
                 raise IntervalSchedulingError(f"Для бригады {key} не задан календарь")
@@ -236,6 +243,104 @@ class IntervalScheduler:
                 available = subtract_intervals(available, self.maintenance.get(resource, []))
         return available
 
+    def _availability_after_reservations(
+        self,
+        resources: Sequence[str],
+        reservations: Mapping[str, Sequence[WorkingInterval]],
+    ) -> list[WorkingInterval]:
+        available = self._base_availability(resources)
+        blocked = []
+        for resource in resources:
+            blocked.extend(reservations.get(resource, []))
+        return subtract_intervals(available, blocked) if blocked else available
+
+    def _select_brigade(
+        self,
+        task: Mapping[str, Any],
+        common_resources: Sequence[str],
+        reservations: Mapping[str, Sequence[WorkingInterval]],
+        earliest: datetime,
+        policy: str,
+    ) -> tuple[str | None, list[str], list[WorkingInterval]]:
+        raw_candidates = task.get("brigade_candidates")
+        if raw_candidates is not None and not isinstance(raw_candidates, (list, tuple, set)):
+            raise IntervalSchedulingError(
+                f"Операция {task.get('id')}: brigade_candidates должен быть списком ID"
+            )
+        candidates = [str(value) for value in (raw_candidates or self.brigades.keys())]
+        preferred = str(task.get("brigade_id")) if task.get("brigade_id") is not None else None
+        if preferred and preferred in self.brigades and preferred not in candidates:
+            candidates.insert(0, preferred)
+        candidates = list(dict.fromkeys(value for value in candidates if value in self.brigades))
+
+        if not candidates:
+            needs_brigade = preferred is not None or bool(raw_candidates) or (
+                task.get("people_count") is not None and float(task.get("people_count") or 0) > 0
+            )
+            if needs_brigade:
+                raise IntervalSchedulingError(
+                    f"Операция {task.get('id')}: нет доступных календарей бригад для автоматического назначения"
+                )
+            return None, list(common_resources), self._availability_after_reservations(
+                common_resources, reservations
+            )
+
+        if policy == "phase_boundary":
+            raw_phases = task.get("phases_hours")
+            if not isinstance(raw_phases, list) or not raw_phases:
+                raise IntervalSchedulingError(
+                    f"Операция {task.get('id')}: для phase_boundary задайте непустой phases_hours"
+                )
+            phases = []
+            for index, value in enumerate(raw_phases, start=1):
+                if isinstance(value, bool):
+                    raise IntervalSchedulingError(
+                        f"Операция {task.get('id')}: некорректная длительность этапа {index}"
+                    )
+                try:
+                    phase = float(value)
+                except (TypeError, ValueError) as exc:
+                    raise IntervalSchedulingError(
+                        f"Операция {task.get('id')}: некорректная длительность этапа {index}"
+                    ) from exc
+                if phase <= 0 or phase != phase or phase == float("inf"):
+                    raise IntervalSchedulingError(
+                        f"Операция {task.get('id')}: некорректная длительность этапа {index}"
+                    )
+                phases.append(phase)
+            duration_hours = sum(phases)
+        else:
+            phases = None
+            duration_hours = _task_duration(task, self.hours_per_day)
+
+        availability_by_brigade = {}
+        for brigade_id in candidates:
+            resources = [*common_resources, f"brigade:{brigade_id}"]
+            availability_by_brigade[brigade_id] = self._availability_after_reservations(
+                resources, reservations
+            )
+        reservations_by_brigade = {
+            brigade_id: reservations.get(f"brigade:{brigade_id}", [])
+            for brigade_id in candidates
+        }
+        selected = choose_brigade(
+            candidates,
+            availability_by_brigade,
+            reservations_by_brigade,
+            earliest,
+            policy=policy,
+            duration_hours=duration_hours,
+            phases_hours=phases,
+            preferred_brigade=preferred,
+        )
+        if selected is None:
+            raise IntervalSchedulingError(
+                f"Операция {task.get('id')}: ни одна из доступных бригад не может выполнить работу "
+                "в заданном календарном горизонте"
+            )
+        resources = [*common_resources, f"brigade:{selected}"]
+        return selected, resources, availability_by_brigade[selected]
+
     def build(self, tasks: Sequence[Mapping[str, Any]], start_at: datetime | str) -> dict[str, Any]:
         if not tasks:
             raise IntervalSchedulingError("Нет операций для планирования")
@@ -255,15 +360,23 @@ class IntervalScheduler:
             earliest = max(start, dependency_finish)
             if task.get("earliest_start"):
                 earliest = max(earliest, _parse_datetime(task["earliest_start"], f"{task_id}.earliest_start"))
-            resources = self._resources_for(task)
-            available = self._base_availability(resources)
-            blocked = []
-            for resource in resources:
-                blocked.extend(reservations.get(resource, []))
-            if blocked:
-                available = subtract_intervals(available, blocked)
-
             policy = str(task.get("interruption_policy", "continuous")).strip().lower()
+            if policy not in ("continuous", "interruptible", "phase_boundary"):
+                raise IntervalSchedulingError(
+                    f"Операция {task_id}: неизвестная политика прерывания {policy!r}"
+                )
+
+            if self.allow_brigade_reassignment:
+                common_resources = self._resources_for(task, include_brigade=False)
+                selected_brigade, resources, available = self._select_brigade(
+                    task, common_resources, reservations, earliest, policy
+                )
+                if selected_brigade is not None:
+                    task = {**dict(task), "brigade_id": selected_brigade}
+            else:
+                resources = self._resources_for(task)
+                available = self._availability_after_reservations(resources, reservations)
+
             segments: list[WorkingInterval] = []
             if policy == "continuous":
                 duration = timedelta(hours=_task_duration(task, self.hours_per_day))
