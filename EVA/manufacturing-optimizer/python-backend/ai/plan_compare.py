@@ -183,7 +183,7 @@ def _task_interval(task: Dict[str, Any]) -> Optional[Tuple[float, float]]:
             end_dt = start_dt + timedelta(days=max(_num(duration), 0.0))
         if start_dt is None or end_dt is None or end_dt < start_dt:
             return None
-        return 0.0, (end_dt - start_dt).total_seconds() / 86400.0
+        return start_dt.timestamp() / 86400.0, end_dt.timestamp() / 86400.0
     except (TypeError, ValueError, OverflowError):
         return None
 
@@ -246,6 +246,8 @@ def _post_metrics(tasks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                     union_start, union_end = start, end
             if union_start is not None:
                 covered += union_end - union_start
+            interval_work = sum(max(0.0, end - start) for start, end in ordered)
+            overlap_days = max(0.0, interval_work - covered)
             idle = max(0.0, span - covered)
             utilization = (covered / span * 100.0) if span > 1e-12 else (100.0 if covered > 0 else 0.0)
 
