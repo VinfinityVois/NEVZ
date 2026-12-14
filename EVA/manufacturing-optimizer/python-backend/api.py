@@ -51,6 +51,10 @@ from operation_import_safety import (
     validate_import_batch,
     persist_operations_atomically,
 )
+from brigade_write_safety import (
+    BrigadeWriteValidationError,
+    validate_brigade_payload,
+)
 from operation_write_safety import (
     OperationWriteValidationError,
     validate_operation_write,
@@ -1625,46 +1629,96 @@ async def get_brigade(brigade_id: int, user: dict = Depends(get_current_user)):
     return brigade
 
 @app.post("/brigades", dependencies=[Depends(require_admin)])
-async def create_brigade(brigade: BrigadeCreate):
-    conn = get_db()
-    cursor = conn.cursor()
+async def create_brigade(brigade: Dict):
     try:
+        payload = validate_brigade_payload(brigade, creating=True)
+    except BrigadeWriteValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.cursor()
         cursor.execute(
-            "INSERT INTO brigades (name, description, max_capacity, efficiency_rating) VALUES (?, ?, ?, ?)",
-            (brigade.name, brigade.description, brigade.max_capacity, brigade.efficiency_rating)
+            """
+            INSERT INTO brigades
+                (name, description, max_capacity, efficiency_rating, importance)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                payload["name"],
+                payload["description"],
+                payload["max_capacity"],
+                payload["efficiency_rating"],
+                payload["importance"],
+            ),
         )
-        conn.commit()
         brigade_id = cursor.lastrowid
-        cursor.execute("SELECT * FROM brigades WHERE id = ?", (brigade_id,))
-        row = cursor.fetchone()
-        conn.close()
+        row = cursor.execute(
+            "SELECT * FROM brigades WHERE id = ?", (brigade_id,)
+        ).fetchone()
+        conn.commit()
         return dict(row)
     except sqlite3.IntegrityError:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=409, detail="Бригада с таким названием уже существует")
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=500, detail="Не удалось создать бригаду")
+    finally:
         conn.close()
-        raise HTTPException(status_code=400, detail="Бригада с таким названием уже существует")
+
 
 @app.put("/brigades/{brigade_id}", dependencies=[Depends(require_admin)])
 async def update_brigade(brigade_id: int, data: Dict):
+    try:
+        payload = validate_brigade_payload(data, creating=False)
+    except BrigadeWriteValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
     conn = get_db()
-    cursor = conn.cursor()
-    
-    updates = []
-    params = []
-    for field, value in data.items():
-        if field in ['name', 'description', 'max_capacity', 'efficiency_rating', 'importance', 'current_load']:
-            updates.append(f"{field} = ?")
-            params.append(value)
-    
-    if updates:
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.cursor()
+        current = cursor.execute(
+            "SELECT id FROM brigades WHERE id = ?", (brigade_id,)
+        ).fetchone()
+        if not current:
+            raise HTTPException(status_code=404, detail="Бригада не найдена")
+
+        updates = [f"{field} = ?" for field in payload]
+        params = list(payload.values())
         updates.append("updated_at = CURRENT_TIMESTAMP")
         params.append(brigade_id)
-        cursor.execute(f"UPDATE brigades SET {', '.join(updates)} WHERE id = ?", params)
+        cursor.execute(
+            f"UPDATE brigades SET {', '.join(updates)} WHERE id = ?",
+            params,
+        )
+        row = cursor.execute(
+            "SELECT * FROM brigades WHERE id = ?", (brigade_id,)
+        ).fetchone()
         conn.commit()
-    
-    cursor.execute("SELECT * FROM brigades WHERE id = ?", (brigade_id,))
-    row = cursor.fetchone()
-    conn.close()
-    return dict(row) if row else None
+        return dict(row)
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except sqlite3.IntegrityError:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=409, detail="Бригада с таким названием уже существует")
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=500, detail="Не удалось обновить бригаду")
+    finally:
+        conn.close()
 
 @app.delete("/brigades/{brigade_id}", dependencies=[Depends(require_admin)])
 async def delete_brigade(brigade_id: int):
