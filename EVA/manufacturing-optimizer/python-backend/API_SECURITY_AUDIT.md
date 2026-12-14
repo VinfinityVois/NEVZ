@@ -242,3 +242,21 @@ All write handlers explicitly roll back on HTTP and unexpected errors and close 
 
 Regression coverage:
 - `tests/test_brigade_task_write_safety.py` — payload validation, date ordering, numeric boundaries, transaction boundaries, assignment checks, role restrictions, and schedule update date validation.
+
+## 14. Brigade headcount capacity and membership integrity
+
+The configured `brigades.max_capacity` field is used by the existing application as the maximum number of workers in a brigade (the administrator UI displays `workers / max_capacity`). The API now enforces this existing meaning during membership changes:
+
+- Worker creation checks the target brigade's current occupancy before inserting.
+- Worker updates check capacity only when the worker is moved to another brigade.
+- The explicit worker-transfer route checks target capacity before changing membership.
+- Brigadier assignment checks target capacity when it also moves the worker into that brigade.
+- Transferring a brigadier preserves the single-brigadier invariant in the destination brigade by clearing its previous brigadier flag; transferring a brigadier out of all brigades clears that flag.
+- Brigade updates cannot lower `max_capacity` below the number of workers already assigned.
+- All checks run after `BEGIN IMMEDIATE`, in the same transaction as the membership write. Capacity conflicts return HTTP 409 and do not partially change assignments.
+- Worker creation now rejects boolean/coerced brigade IDs and non-boolean `is_brigadier` values.
+
+No arbitrary daily-hour limit or schedule-overlap prohibition was introduced. The current schema stores date-only schedule entries and has no configured shift duration, working calendar, or per-worker daily availability. Treating every same-day assignment as a conflict would incorrectly reject legitimate work. Such time-conflict rules require a confirmed production calendar/shift model first.
+
+Regression coverage:
+- `tests/test_brigade_capacity_safety.py` — capacity checks, moving-worker exclusions, full brigade rejection, capacity reduction protection, transaction placement, brigadier uniqueness, and strict input validation.
