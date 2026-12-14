@@ -340,10 +340,19 @@ export class ProductionCalendarManager {
     });
     card.appendChild(breaksRoot);
     card.appendChild(button('+ Перерыв', 'btn btn-ghost btn-sm calendar-add-break', () => {
+      const startClock = shift.start || '08:00';
+      const startMinute = clockMinutes(startClock);
+      const endMinute = clockMinutes(shift.end || '16:00');
+      const shiftDuration = (endMinute - startMinute + 1440) % 1440;
+      if (shiftDuration < 30) {
+        this.showStatus('Смена короче 30 минут: для неё нельзя добавить стандартный перерыв.', 'error');
+        return;
+      }
+      const pauseOffset = Math.min(240, Math.max(0, shiftDuration - 30));
       const row = node('div', 'calendar-break-row');
       row.appendChild(node('span', 'calendar-break-label', 'Перерыв'));
-      row.appendChild(input('time', '12:00', 'break-start'));
-      row.appendChild(input('time', '12:30', 'break-end'));
+      row.appendChild(input('time', clockFromOffset(startClock, pauseOffset), 'break-start'));
+      row.appendChild(input('time', clockFromOffset(startClock, pauseOffset + 30), 'break-end'));
       row.appendChild(button('×', 'btn btn-ghost btn-xs', () => row.remove()));
       breaksRoot.appendChild(row);
     }));
@@ -428,11 +437,14 @@ export class ProductionCalendarManager {
           if (to > duration) throw new Error('Перерыв исключения выходит за пределы смены.');
           breaks.push({ start_minute: from, end_minute: to });
         }
-        profile.exceptions[date] = [{
-          id: `exception-${date}`,
-          name: document.getElementById('calendarExceptionName')?.value || 'Особая смена',
+        const existing = profile.exceptions[date];
+        const shifts = Array.isArray(existing) ? existing : [];
+        shifts.push({
+          id: `exception-${date}-${shifts.length + 1}`,
+          name: document.getElementById('calendarExceptionName')?.value || `Особая смена ${shifts.length + 1}`,
           start, end, breaks
-        }];
+        });
+        profile.exceptions[date] = shifts;
       }
       this.renderExceptions(profile);
       this.showStatus(`Исключение на ${date} добавлено в черновик. Не забудьте сохранить календарь.`, 'info');
@@ -522,8 +534,13 @@ export class ProductionCalendarManager {
       const rule = { interruption_policy: policy };
       if (policy === 'phase_boundary') {
         const raw = document.querySelector(`[data-phases-id="${CSS.escape(id)}"]`)?.value || '';
-        rule.phases_hours = raw.split(',').map(value => Number(value.trim())).filter(value => Number.isFinite(value) && value > 0);
-        if (!rule.phases_hours.length) throw new Error(`Для операции №${id} укажите длительности этапов через запятую.`);
+        const tokens = raw.split(',').map(value => value.trim());
+        const values = tokens.map(value => Number(value));
+        if (!tokens.length || tokens.some(value => !value) ||
+            values.some(value => !Number.isFinite(value) || value <= 0)) {
+          throw new Error(`Для операции №${id} укажите только положительные числа этапов через запятую, без пустых или текстовых значений.`);
+        }
+        rule.phases_hours = values;
       }
       rules[id] = rule;
     });
