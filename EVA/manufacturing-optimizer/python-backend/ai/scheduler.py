@@ -294,36 +294,46 @@ class Scheduler:
         start: datetime,
         horizon: str
     ) -> Dict[str, Any]:
-        """Упрощённый планировщик, если cpm не доступен"""
-        scheduled = []
-        current = start
-        for task in tasks:
-            duration = task.get("duration_days", task.get("duration", 5))
-            task_start = current
-            task_end = current + timedelta(days=duration)
-            scheduled.append({
-                **task,
-                "start": task_start.isoformat(),
-                "end": task_end.isoformat(),
-                "es": 0,
-                "ef": duration,
-                "is_critical": True,
-                "status": "planned"
-            })
-            current = task_end
+        """Упрощённое последовательное расписание без CPM.
 
+        Даже в fallback-режиме сохраняем зависимости и проверяем занятость
+        постов. Параллельное планирование здесь намеренно не выполняется.
+        """
+        relative_tasks = []
+        current_day = 0.0
+        for task in tasks:
+            duration = float(task.get("duration_days", task.get("duration", 5)))
+            if duration <= 0:
+                raise ValueError(f"Некорректная длительность операции {task.get('id')}")
+            relative_tasks.append({
+                **deepcopy(task),
+                "duration": duration,
+                "es": current_day,
+                "ef": current_day + duration,
+                "is_critical": True,
+                "status": "planned",
+            })
+            current_day += duration
+
+        adjusted_tasks, post_leveling = apply_post_constraints(relative_tasks, tasks)
+        scheduled = self._to_real_dates(adjusted_tasks, start)
         post_conflicts = analyze_post_conflicts(scheduled)
+        end_day = max((task.get("ef", 0) for task in adjusted_tasks), default=0.0)
+        project_end = start + timedelta(days=end_day)
+
         return {
             "leveled": False,
             "tasks": scheduled,
             "post_conflicts": post_conflicts,
             "post_conflicts_count": len(post_conflicts),
+            "post_leveling": post_leveling,
             "critical_path": scheduled,
             "critical_path_ids": [t["id"] for t in scheduled],
             "start_date": start.isoformat(),
-            "end_date": current.isoformat(),
+            "end_date": project_end.isoformat(),
             "horizon": horizon,
-            "total_duration_days": (current - start).days,
+            "total_duration_days": post_leveling["new_duration_days"],
             "leveling": {"leveled": False, "message": "Fallback mode"},
             "generated_at": datetime.now().isoformat()
         }
+}
