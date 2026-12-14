@@ -58,7 +58,11 @@ class PasswordStoragePathTests(unittest.TestCase):
         seed_source = DB_UNIFIED.read_text(encoding="utf-8")
         core_source, functions, _ = source_and_functions(CORE_DB)
         self.assertIn("hash_password", seed_source)
-        self.assertIn("hash_password(data.get('password'))", ast.get_source_segment(core_source, functions["create_worker"]))
+        self.assertIn("secrets.token_urlsafe(24)", seed_source)
+        self.assertNotIn('hash_password("admin123")', seed_source)
+        core_create = ast.get_source_segment(core_source, functions["create_worker"])
+        self.assertIn("hash_password(password)", core_create)
+        self.assertIn("8 <= len(password) <= 1024", core_create)
 
     def test_admin_worker_form_hashes_are_not_logged_and_validate_length(self):
         admin = ADMIN_JS.read_text(encoding="utf-8")
