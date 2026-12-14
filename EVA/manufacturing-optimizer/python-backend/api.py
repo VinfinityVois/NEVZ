@@ -408,9 +408,11 @@ def get_brigade_tasks_sync(brigade_id: Optional[int] = None):
 # PYDANTIC МОДЕЛИ
 # ================================================================
 
-def _reject_boolean_numeric(value):
+def _reject_boolean_numeric(value, *, integer=False):
     if isinstance(value, bool):
         raise ValueError("Boolean values are not valid numeric operation fields")
+    if integer and isinstance(value, float) and not value.is_integer():
+        raise ValueError("Fractional values are not valid integer operation fields")
     return value
 
 
@@ -434,7 +436,7 @@ class OperationCreate(BaseModel):
 
     @validator("op_number", "people_count", "post", "brigade_id", pre=True)
     def reject_boolean_integer_fields(cls, value):
-        return _reject_boolean_numeric(value)
+        return _reject_boolean_numeric(value, integer=True)
 
     @validator("labor_hours", "duration", "time_reserve", pre=True)
     def reject_boolean_float_fields(cls, value):
@@ -442,8 +444,12 @@ class OperationCreate(BaseModel):
 
     @validator("prev_ops", "next_ops", pre=True)
     def reject_boolean_dependency_numbers(cls, value):
-        if isinstance(value, (list, tuple)) and any(isinstance(item, bool) for item in value):
-            raise ValueError("Boolean dependency references are not allowed")
+        if isinstance(value, (list, tuple)):
+            for item in value:
+                if isinstance(item, bool):
+                    raise ValueError("Boolean dependency references are not allowed")
+                if isinstance(item, float) and not item.is_integer():
+                    raise ValueError("Fractional dependency references are not allowed")
         return value
 
 
