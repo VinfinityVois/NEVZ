@@ -63,6 +63,8 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("getOptimizationOptions", self.main)
         self.assertIn("schedulePlan", self.main)
         self.assertIn("nevz:calendar-plan-updated", self.main)
+        self.assertIn("_segments", self.main)
+        self.assertIn("calendarAwarePlan", self.main)
         self.assertIn("Number(options.hoursPerDay)", self.ai_panel)
         self.assertIn("brigadeHours[String(b.id)]", self.ai_panel)
 
