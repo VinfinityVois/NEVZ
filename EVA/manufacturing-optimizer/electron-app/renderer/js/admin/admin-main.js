@@ -5371,7 +5371,7 @@ async function saveWorker(id) {
         }
     }
     
-    console.log('Saving worker:', data);
+    console.log('Saving worker:', { ...data, password: data.password ? '[REDACTED]' : undefined });
     
     try {
         if (id && id !== 'null') {
