@@ -342,4 +342,3 @@ class Scheduler:
             "leveling": {"leveled": False, "message": "Fallback mode"},
             "generated_at": datetime.now().isoformat()
         }
-}
