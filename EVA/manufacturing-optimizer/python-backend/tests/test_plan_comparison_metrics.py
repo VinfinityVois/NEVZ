@@ -24,6 +24,9 @@ class PlanComparisonMetricsTests(unittest.TestCase):
         self.assertEqual(post_1["idle_days"], 1)
         self.assertAlmostEqual(post_1["utilization_pct"], 66.67, places=2)
         self.assertEqual(metrics["posts"][5]["operations_count"], 1)
+        self.assertEqual(metrics["posts"][1]["operations_count"], 0)
+        self.assertEqual(metrics["posts"][1]["idle_days"], 3)
+        self.assertEqual(metrics["posts"][1]["utilization_pct"], 0)
 
     def test_iso_dates_are_compared_as_absolute_intervals(self):
         plan = {
