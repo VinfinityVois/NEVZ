@@ -52,6 +52,7 @@ def validate_import_batch(
 ) -> None:
     """Validate identifiers, references, numeric values and dependency cycles."""
     errors: List[str] = []
+    valid_brigade_ids = set(brigade_ids)
     batch: Dict[int, Mapping[str, Any]] = {}
 
     for index, operation in enumerate(operations, start=1):
@@ -77,7 +78,7 @@ def validate_import_batch(
         if brigade_id is not None and (
             isinstance(brigade_id, bool)
             or not isinstance(brigade_id, int)
-            or brigade_id not in set(brigade_ids)
+            or brigade_id not in valid_brigade_ids
         ):
             errors.append(f"Операция {number}: указанная бригада не существует")
 
