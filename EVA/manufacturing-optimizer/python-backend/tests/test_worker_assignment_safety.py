@@ -45,6 +45,18 @@ class WorkerAssignmentSafetyTests(unittest.TestCase):
         self.assertIn('conn.rollback()', segment)
         self.assertIn('conn.close()', segment)
 
+
+    def test_brigade_delete_blocks_all_records_that_would_be_orphaned_or_cascaded(self):
+        source, functions = handlers()
+        segment = ast.get_source_segment(source, functions["delete_brigade"])
+        self.assertIn('conn.execute("BEGIN IMMEDIATE")', segment)
+        for table in ("workers", "operations", "brigade_tasks", "brigade_schedule", "brigade_group_members"):
+            with self.subTest(table=table):
+                self.assertIn(table, segment)
+        self.assertIn('status_code=409', segment)
+        self.assertIn('conn.rollback()', segment)
+        self.assertIn('conn.close()', segment)
+
     def test_worker_update_does_not_log_request_values(self):
         source, functions = handlers()
         segment = ast.get_source_segment(source, functions["update_worker"])
