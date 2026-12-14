@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-API = ROOT / "ai" / "ai_endpoints.py"
+API = ROOT / "api" / "ai_endpoints.py"
 ADMIN_HTML = ROOT.parent / "electron-app" / "renderer" / "admin.html"
 ADMIN_JS = ROOT.parent / "electron-app" / "renderer" / "js" / "admin" / "calendar-manager.js"
 MAIN_JS = ROOT.parent / "electron-app" / "renderer" / "js" / "admin" / "admin-main.js"
