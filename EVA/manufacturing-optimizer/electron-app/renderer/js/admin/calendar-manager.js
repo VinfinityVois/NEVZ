@@ -455,8 +455,10 @@ export class ProductionCalendarManager {
   }
 
   readPolicies() {
+    const selectors = document.querySelectorAll('[data-policy-id]');
+    if (!selectors.length) return;
     const rules = {};
-    document.querySelectorAll('[data-policy-id]').forEach(select => {
+    selectors.forEach(select => {
       const id = select.dataset.policyId;
       const policy = select.value;
       const rule = { interruption_policy: policy };
@@ -509,6 +511,43 @@ export class ProductionCalendarManager {
         ...(rule.interruption_policy === 'phase_boundary' ? { phases_hours: rule.phases_hours } : {})
       };
     });
+  }
+
+  averageHoursPerDay(profile) {
+    if (!profile?.shifts_by_weekday) return null;
+    let totalMinutes = 0;
+    for (const shifts of Object.values(profile.shifts_by_weekday)) {
+      for (const shift of shifts || []) {
+        const start = clockMinutes(shift.start);
+        const end = clockMinutes(shift.end);
+        const duration = (end - start + 1440) % 1440;
+        const breaks = (shift.breaks || []).reduce((sum, item) => sum + (Number(item.end_minute) - Number(item.start_minute)), 0);
+        totalMinutes += Math.max(0, duration - breaks);
+      }
+    }
+    return totalMinutes > 0 ? totalMinutes / 60 / 7 : null;
+  }
+
+  async getOptimizationOptions(brigades = []) {
+    try {
+      const loaded = await this.request('GET', '/ai/calendar/config');
+      if (!loaded.configured || !loaded.config) return {};
+      this.config = loaded.config;
+      const plantHours = Number(this.config.hours_per_day) > 0
+        ? Number(this.config.hours_per_day)
+        : this.averageHoursPerDay(this.config.plant_calendar);
+      if (!(plantHours > 0)) return {};
+      const brigadeHours = {};
+      for (const brigade of brigades || []) {
+        const id = String(brigade.id);
+        const profile = this.config.brigade_calendars?.[id];
+        brigadeHours[id] = this.averageHoursPerDay(profile) || plantHours;
+      }
+      return { hoursPerDay: plantHours, brigadeHours };
+    } catch (error) {
+      console.warn('Не удалось получить календарные параметры для AI:', error);
+      return {};
+    }
   }
 
   async schedulePlan(plan, operations) {
