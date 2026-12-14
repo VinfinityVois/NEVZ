@@ -840,6 +840,34 @@
     
     <div class="card" style="margin-bottom:16px;">
         <div class="card-header">
+            <h3 class="card-title">🗓️ Производственный календарь — проверка интервалов</h3>
+        </div>
+        <div style="padding:16px;">
+            <p style="font-size:13px;color:#64748b;margin:0 0 12px;">
+                Предварительный расчёт по явно заданным рабочим интервалам. Значения не сохраняются и пока не влияют на AI-план.
+            </p>
+            <label for="productionCalendarIntervals" style="display:block;font-size:13px;margin-bottom:6px;">Рабочие интервалы (JSON-массив)</label>
+            <textarea id="productionCalendarIntervals" rows="4" placeholder='[{"start":"2026-12-14T08:00:00","end":"2026-12-14T12:00:00"},{"start":"2026-12-14T13:00:00","end":"2026-12-14T17:00:00"}]' style="width:100%;box-sizing:border-box;font-family:monospace;font-size:12px;padding:10px;border:1px solid #cbd5e1;border-radius:6px;"></textarea>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:12px;">
+                <div>
+                    <label for="productionCalendarStart" style="display:block;font-size:13px;margin-bottom:6px;">Начало операции</label>
+                    <input id="productionCalendarStart" type="datetime-local" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #cbd5e1;border-radius:6px;">
+                </div>
+                <div>
+                    <label for="productionCalendarDuration" style="display:block;font-size:13px;margin-bottom:6px;">Длительность, рабочие часы</label>
+                    <input id="productionCalendarDuration" type="number" min="0.01" step="0.25" placeholder="Например, 3" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #cbd5e1;border-radius:6px;">
+                </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary" onclick="window.aiPanel&&window.aiPanel.previewProductionCalendar()">Проверить календарь</button>
+                <span id="productionCalendarStatus" role="status" aria-live="polite" style="font-size:13px;color:#64748b;">Ожидает ввод данных</span>
+            </div>
+            <div id="productionCalendarResult" style="margin-top:12px;font-size:13px;color:#334155;"></div>
+        </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px;">
+        <div class="card-header">
             <h3 class="card-title">📈 Сводка плана</h3>
         </div>
         <div id="aiPlanSummary" style="padding:16px;">
