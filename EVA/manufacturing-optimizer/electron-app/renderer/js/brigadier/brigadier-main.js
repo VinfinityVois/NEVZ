@@ -5,6 +5,23 @@
 
 const API = 'http://127.0.0.1:8000';
 
+// Attach the authenticated Electron session to every backend request.
+// This keeps existing screens and request payloads unchanged.
+const _brigadierNativeFetch = window.fetch.bind(window);
+window.fetch = (input, init = {}) => {
+  const requestUrl = typeof input === 'string' ? input : input?.url;
+  if (typeof requestUrl !== 'string' || !requestUrl.startsWith(API + '/')) {
+    return _brigadierNativeFetch(input, init);
+  }
+  let token = null;
+  try {
+    token = window.electronAPI?.storage?.get?.('auth')?.token || null;
+  } catch (_) {}
+  const headers = new Headers(init.headers || (typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined));
+  if (token) headers.set('Authorization', 'Bearer ' + token);
+  return _brigadierNativeFetch(input, { ...init, headers });
+};
+
 const State = {
   userId: null,
   brigadeId: null,
