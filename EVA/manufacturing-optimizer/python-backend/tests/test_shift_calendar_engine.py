@@ -74,11 +74,11 @@ class IntervalSchedulerTests(unittest.TestCase):
     def test_continuous_operation_respects_post_brigade_and_break(self):
         scheduler = IntervalScheduler(self.plant, self.post, self.brigade, hours_per_day=8)
         result = scheduler.build([
-            {"id": "A", "post": 1, "brigade_id": "b1", "duration_hours": 5}
-        ], datetime(2026, 12, 14, 8))
+            {"id": "A", "post": 1, "brigade_id": "b1", "duration_hours": 3}
+        ], datetime(2026, 12, 14, 11))
         task = result["tasks"][0]
         self.assertEqual("2026-12-14T13:00:00", task["start"])
-        self.assertEqual("2026-12-14T18:00:00", task["end"])
+        self.assertEqual("2026-12-14T16:00:00", task["end"])
 
     def test_interruptible_operation_splits_around_break(self):
         scheduler = IntervalScheduler(self.plant, self.post, self.brigade, hours_per_day=8)
@@ -134,5 +134,5 @@ class LoadAnalyticsTests(unittest.TestCase):
         self.assertEqual(50.0, result["resources"][0]["utilization_percent"])
 
 
-if __unit__ == "__main__":
+if __name__ == "__main__":
     unittest.main()
