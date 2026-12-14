@@ -116,19 +116,6 @@ class Scheduler:
         post_conflicts = analyze_post_conflicts(scheduled_tasks)
         brigade_conflicts = analyze_brigade_conflicts(scheduled_tasks)
 
-        # 5. Критический путь в реальных датах
-        critical_path = []
-        for t in scheduled_tasks:
-            if t.get("is_critical"):
-                critical_path.append({
-                    "id": t["id"],
-                    "name": t.get("name"),
-                    "start": t["start"],
-                    "end": t["end"],
-                    "duration": t["duration"],
-                    "brigade_id": t.get("brigade_id")
-                })
-
         project_end = max(t["end"] for t in scheduled_tasks) if scheduled_tasks else start.isoformat()
 
         return {
@@ -151,7 +138,7 @@ class Scheduler:
             "total_duration_days": post_leveling["new_duration_days"],
             "cpm_duration_days": cpm_result["project_duration_days"],
             "leveling": leveling_info,
-                        "leveled": bool(leveling_info.get("leveled", False)),
+            "leveled": bool(leveling_info.get("leveled", False)),
             "cpm_stats": {
                 "total_tasks": cpm_result["total_tasks"],
                 "critical_tasks_count": critical_path_info["critical_tasks_count"],
