@@ -92,6 +92,25 @@ class AdminUiSettingsSafetyTests(unittest.TestCase):
         save = self.function("saveAdminUiSettings", "function applyAvatarFromStorageAdmin")
         self.assertIn("applyAdminTheme(entries.admin_theme)", save)
 
+    def test_dashboard_density_is_applied_on_startup_and_after_saving(self):
+        apply_density = self.function("applyAdminDashboardDensity", "function applyAdminTheme")
+        self.assertIn("getElementById('dashboard-tab')", apply_density)
+        self.assertIn("setAttribute('data-density', normalizedDensity)", apply_density)
+        self.assertIn("density === 'compact'", apply_density)
+
+        init = self.function("initAdmin", "async function loadChatPeerOptionsAdmin")
+        self.assertIn("applyAdminDashboardDensity(readAdminUiSetting('admin_dash_density', 'comfortable'))", init)
+
+        save = self.function("saveAdminUiSettings", "function applyAvatarFromStorageAdmin")
+        self.assertIn("applyAdminDashboardDensity(entries.admin_dash_density)", save)
+
+    def test_compact_density_styles_are_scoped_to_admin_dashboard(self):
+        css = (RENDERER.parent.parent / "css" / "admin.css").read_text(encoding="utf-8")
+        self.assertIn('#dashboard-tab[data-density="compact"] .stat-card', css)
+        self.assertIn('#dashboard-tab[data-density="compact"] .chart-card', css)
+        self.assertIn('#dashboard-tab[data-density="compact"] .info-card', css)
+        self.assertNotIn('body[data-density="compact"]', css)
+
     def test_sidebar_runtime_uses_validated_persisted_values(self):
         sidebar = self.function("initSidebarBehavior", "async function")
         self.assertIn("readAdminUiSetting('sidebarMode', 'click')", sidebar)
