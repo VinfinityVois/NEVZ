@@ -59,6 +59,10 @@ from brigade_write_safety import (
     BrigadeWriteValidationError,
     validate_brigade_payload,
 )
+from brigade_task_write_safety import (
+    BrigadeTaskValidationError,
+    validate_task_payload,
+)
 from operation_write_safety import (
     OperationWriteValidationError,
     validate_operation_write,
@@ -2483,8 +2487,13 @@ async def create_brigade_task(task: BrigadeTaskCreate, user: dict = Depends(get_
             raise HTTPException(status_code=403, detail="Можно создавать задачи только своей бригады")
     else:
         raise HTTPException(status_code=403, detail="Недостаточно прав")
+    try:
+        validate_task_payload(task.dict(), creating=True)
+    except BrigadeTaskValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.errors)
     conn = get_db()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         cursor = conn.cursor()
         cursor.execute("SELECT id FROM brigades WHERE id = ?", (brigade_id,))
         if not cursor.fetchone():
@@ -2513,6 +2522,7 @@ async def update_brigade_task(task_id: int, task: BrigadeTaskUpdate,
     """Update an own-brigade task; workers may update only their assigned task progress."""
     conn = get_db()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         cursor = conn.cursor()
         cursor.execute(
             "SELECT brigade_id, assigned_worker_id FROM brigade_tasks WHERE id = ?", (task_id,)
@@ -2524,6 +2534,10 @@ async def update_brigade_task(task_id: int, task: BrigadeTaskUpdate,
         role = user.get("role")
         _require_task_access(user, brigade_id, assigned_worker_id, worker_may_update=True)
         data = task.dict(exclude_unset=True)
+        try:
+            validate_task_payload(data, creating=False)
+        except BrigadeTaskValidationError as exc:
+            raise HTTPException(status_code=422, detail=exc.errors)
         if role == "worker":
             allowed = {"status", "actual_hours"}
             if set(data) - allowed:
@@ -2561,6 +2575,7 @@ async def delete_brigade_task(task_id: int, user: dict = Depends(get_current_use
     """Delete tasks only as admin or as the brigadier of the owning brigade."""
     conn = get_db()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         cursor = conn.cursor()
         cursor.execute("SELECT brigade_id FROM brigade_tasks WHERE id = ?", (task_id,))
         row = cursor.fetchone()
@@ -2581,8 +2596,11 @@ async def delete_brigade_task(task_id: int, user: dict = Depends(get_current_use
 async def assign_task_to_worker(task_id: int, worker_id: int,
                                 user: dict = Depends(get_current_user)):
     """Assign a task only within the authenticated brigadier's brigade or as admin."""
+    if isinstance(worker_id, bool) or worker_id <= 0:
+        raise HTTPException(status_code=422, detail="ID работника должен быть положительным целым числом")
     conn = get_db()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         cursor = conn.cursor()
         cursor.execute("SELECT brigade_id FROM brigade_tasks WHERE id = ?", (task_id,))
         row = cursor.fetchone()
@@ -2653,8 +2671,13 @@ async def create_schedule_task(task: ScheduleTaskCreate, user: dict = Depends(ge
     else:
         raise HTTPException(status_code=403, detail="Недостаточно прав")
     priority_order = {"critical": 1, "high": 2, "medium": 3, "low": 4}
+    try:
+        validate_task_payload(task.dict(), creating=True, schedule=True)
+    except BrigadeTaskValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.errors)
     conn = get_db()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         cursor = conn.cursor()
         cursor.execute("SELECT id FROM brigades WHERE id = ?", (brigade_id,))
         if not cursor.fetchone():
@@ -2685,6 +2708,7 @@ async def update_schedule_task(task_id: int, task: ScheduleTaskUpdate,
     """Update own-brigade schedule; workers may update assigned progress only."""
     conn = get_db()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         cursor = conn.cursor()
         cursor.execute(
             "SELECT brigade_id, assigned_worker_id FROM brigade_schedule WHERE id = ?", (task_id,)
@@ -2696,6 +2720,10 @@ async def update_schedule_task(task_id: int, task: ScheduleTaskUpdate,
         role = user.get("role")
         _require_task_access(user, brigade_id, assigned_worker_id, worker_may_update=True)
         data = task.dict(exclude_unset=True)
+        try:
+            validate_task_payload(data, creating=False, schedule=True)
+        except BrigadeTaskValidationError as exc:
+            raise HTTPException(status_code=422, detail=exc.errors)
         if role == "worker":
             allowed = {"status", "actual_hours"}
             if set(data) - allowed:
@@ -2737,6 +2765,7 @@ async def delete_schedule_task(task_id: int, user: dict = Depends(get_current_us
     """Delete schedule entries only as admin or owning brigadier."""
     conn = get_db()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         cursor = conn.cursor()
         cursor.execute("SELECT brigade_id FROM brigade_schedule WHERE id = ?", (task_id,))
         row = cursor.fetchone()
