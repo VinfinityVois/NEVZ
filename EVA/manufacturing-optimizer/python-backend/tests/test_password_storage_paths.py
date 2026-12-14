@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
-ROOT = BACKEND.parents[1]
+ROOT = BACKEND.parent
 API = BACKEND / "api.py"
 AUTH = BACKEND / "auth_api.py"
 DB_UNIFIED = BACKEND / "db_unified.py"
