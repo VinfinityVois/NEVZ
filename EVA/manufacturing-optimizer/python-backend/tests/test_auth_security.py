@@ -29,6 +29,11 @@ class AuthSessionTests(unittest.TestCase):
         auth_api.create_session({"id": 2, "role": "admin"})
         self.assertNotIn(expired, auth_api._AUTH_SESSIONS)
 
+    def test_missing_credentials_are_rejected(self):
+        with self.assertRaises(HTTPException) as ctx:
+            auth_api.get_current_user(None)
+        self.assertEqual(ctx.exception.status_code, 401)
+
     def test_unknown_token_is_rejected(self):
         with self.assertRaises(HTTPException) as ctx:
             auth_api.get_current_user(self.credentials("not-a-session"))
@@ -41,6 +46,13 @@ class AuthSessionTests(unittest.TestCase):
             auth_api.get_current_user(self.credentials(token))
         self.assertEqual(ctx.exception.status_code, 401)
         self.assertNotIn(token, auth_api._AUTH_SESSIONS)
+
+    def test_revoked_session_is_rejected(self):
+        token = auth_api.create_session({"id": 7, "role": "admin"})
+        auth_api.revoke_session(token)
+        with self.assertRaises(HTTPException) as ctx:
+            auth_api.get_current_user(self.credentials(token))
+        self.assertEqual(ctx.exception.status_code, 401)
 
     def test_worker_cannot_use_admin_dependency(self):
         with self.assertRaises(HTTPException) as ctx:
