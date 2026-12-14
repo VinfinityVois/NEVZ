@@ -768,7 +768,11 @@ export class ProductionCalendarManager {
           brigadeHours[id] = inheritBrigadeCalendar ? plantHours : 0;
         }
       }
-      return { hoursPerDay: plantHours, brigadeHours };
+      return {
+        hoursPerDay: plantHours,
+        brigadeHours,
+        calendarAwareScheduling: true
+      };
     } catch (error) {
       console.warn('Не удалось получить календарные параметры для AI:', error);
       throw error;
