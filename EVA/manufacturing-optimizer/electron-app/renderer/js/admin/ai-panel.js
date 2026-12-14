@@ -117,21 +117,27 @@ export class AIPanel {
             };
             console.log('📊 Фильтр операций:', filterReport);
             
+            const hoursPerDay = Number(options.hoursPerDay) > 0
+              ? Number(options.hoursPerDay)
+              : 8;
+            const brigadeHours = options.brigadeHours || {};
             const planData = {
-                tasks: planOps.map(op => ({
+                tasks: planOps.map(op => {
+                  const operationHours = op.status === 'completed'
+                    ? hoursPerDay * 0.01
+                    : Math.max(
+                        0.1,
+                        Number((op.duration ||
+                          (op.labor_hours && op.people_count
+                            ? op.labor_hours / op.people_count
+                            : 0)) || 1)
+                      );
+                  return ({
                     id: String(op.op_number),
                     op_number: String(op.op_number),
                     name: op.name,
-                    // completed — почти нулевая длительность, но узел в графе есть
-                    duration_days: op.status === 'completed'
-                      ? 0.01
-                      : Math.max(
-                          0.1,
-                          ((op.duration ||
-                            (op.labor_hours && op.people_count
-                              ? op.labor_hours / op.people_count
-                              : 0)) || 1) / 8.0
-                        ),
+                    duration_hours: operationHours,
+                    duration_days: operationHours / hoursPerDay,
                     dependencies: (op.prev_ops || []).map((p) => String(p)),
                     prev_ops: (op.prev_ops || []).map((p) => String(p)),
                     next_ops: (op.next_ops || []).map((p) => String(p)),
@@ -141,7 +147,8 @@ export class AIPanel {
                     priority: op.priority === 'critical' ? 1 : op.priority === 'high' ? 2 : 3,
                     brigade_id: op.brigade_id ? String(op.brigade_id) : null,
                     required_skills: []
-                })),
+                  });
+                }),
                 brigades: (brigades || []).map(b => {
                     const workersCount = (typeof AdminState !== 'undefined' && AdminState.workers)
                       ? AdminState.workers.filter(w => w.brigade_id === b.id).length
@@ -150,7 +157,9 @@ export class AIPanel {
                     return {
                       id: String(b.id),
                       name: b.name,
-                      capacity: Number(seats) * 8,
+                      capacity: Number(seats) * (Number(brigadeHours[String(b.id)]) > 0
+                        ? Number(brigadeHours[String(b.id)])
+                        : hoursPerDay),
                       max_capacity: Number(seats),
                       current_load: Number(b.current_load) || 0,
                       skills: []
