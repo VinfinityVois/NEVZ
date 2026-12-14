@@ -152,6 +152,25 @@ class PasswordAuthenticationTests(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 429)
         self.assertIn("Retry-After", ctx.exception.headers)
 
+    def test_cooldown_starts_a_fresh_failure_window(self):
+        now = [1000.0]
+        request = make_request("192.0.2.24")
+        with patch("auth_api.time.monotonic", side_effect=lambda: now[0]):
+            for _ in range(auth_api._LOGIN_IP_FAILURE_LIMIT):
+                with self.assertRaises(HTTPException):
+                    auth_api.login(
+                        auth_api.LoginRequest(login="missing-user", password="wrong"),
+                        request=request,
+                    )
+            now[0] += auth_api._LOGIN_BLOCK_SECONDS + 1
+            for _ in range(2):
+                with self.assertRaises(HTTPException) as ctx:
+                    auth_api.login(
+                        auth_api.LoginRequest(login="missing-user", password="wrong"),
+                        request=request,
+                    )
+                self.assertEqual(ctx.exception.status_code, 401)
+
     def test_admin_hash_environment_variable_is_supported(self):
         encoded = hash_password("admin-secret-password")
         with patch.dict(os.environ, {"NEVZ_ADMIN_PASSWORD_HASH": encoded}, clear=True):
