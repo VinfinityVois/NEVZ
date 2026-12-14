@@ -147,8 +147,9 @@ except Exception:
     import traceback
     print("[WARN] AI endpoints FULL module failed:")
     traceback.print_exc()
-    from fastapi import APIRouter
-    _ai_fb = APIRouter(prefix="/ai", tags=["AI-fallback"])
+    from fastapi import APIRouter, Depends
+    from auth_api import require_admin as _fallback_require_admin
+    _ai_fb = APIRouter(prefix="/ai", tags=["AI-fallback"], dependencies=[Depends(_fallback_require_admin)])
 
     @_ai_fb.get("/status")
     def _ai_status_fb():
