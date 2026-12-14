@@ -40,6 +40,8 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("operation_policies", self.api)
         self.assertIn("phase_boundary", self.api)
         self.assertIn("inherit_plant_calendar_for_brigades", self.api)
+        self.assertIn("plant_shift_windows", self.api)
+        self.assertIn("intersect_calendars(plant, resource_intervals)", self.api)
 
     def test_admin_calendar_ui_exposes_shift_exception_and_maintenance_editors(self):
         for element_id in (
@@ -55,6 +57,7 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("duration_hours", self.manager)
         self.assertIn("interruption_policy", self.manager)
         self.assertIn("load_analytics", self.manager)
+        self.assertIn("bucket_label", self.manager)
 
     def test_ai_optimization_uses_configured_shift_capacity_and_updates_gantt(self):
         self.assertIn("getOptimizationOptions", self.main)
