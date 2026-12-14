@@ -104,6 +104,14 @@ class IntervalSchedulerTests(unittest.TestCase):
         self.assertEqual(2, len(result["tasks"][0]["segments"]))
         self.assertEqual("2026-12-14T16:00:00", result["tasks"][0]["end"])
 
+    def test_phase_durations_must_match_operation_duration(self):
+        scheduler = IntervalScheduler(self.plant, self.post, self.brigade, hours_per_day=8)
+        with self.assertRaises(IntervalSchedulingError):
+            scheduler.build([
+                {"id": "A", "post": 1, "brigade_id": "b1", "duration_hours": 5,
+                 "interruption_policy": "phase_boundary", "phases_hours": [2, 2]}
+            ], datetime(2026, 12, 14, 8))
+
     def test_shared_post_is_reserved_and_dependency_is_respected(self):
         scheduler = IntervalScheduler(self.plant, self.post, self.brigade, hours_per_day=8)
         result = scheduler.build([
