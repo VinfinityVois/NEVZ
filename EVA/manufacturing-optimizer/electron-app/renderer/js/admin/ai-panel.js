@@ -1196,6 +1196,68 @@ export class AIPanel {
         }).join('');
     }
 
+    async loadProductionPostsDraft() {
+        const statusEl = document.getElementById('productionPostsStatus');
+        const editor = document.getElementById('productionPostsDraft');
+        const resultEl = document.getElementById('productionPostsValidationResult');
+        if (!statusEl || !editor || !resultEl) return;
+
+        statusEl.textContent = 'Загрузка конфигурации…';
+        resultEl.textContent = '';
+        try {
+            const response = await fetch(`${this.API_BASE}/ai/posts`);
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
+            editor.value = JSON.stringify(payload.posts || [], null, 2);
+            statusEl.textContent = `Загружено постов: ${(payload.posts || []).length}. Это локальный черновик.`;
+        } catch (error) {
+            statusEl.textContent = 'Не удалось загрузить конфигурацию';
+            resultEl.textContent = error.message || String(error);
+        }
+    }
+
+    async validateProductionPostsDraft() {
+        const statusEl = document.getElementById('productionPostsStatus');
+        const editor = document.getElementById('productionPostsDraft');
+        const resultEl = document.getElementById('productionPostsValidationResult');
+        if (!statusEl || !editor || !resultEl) return;
+
+        resultEl.textContent = '';
+        let posts;
+        try {
+            posts = JSON.parse(editor.value);
+        } catch (error) {
+            statusEl.textContent = 'Некорректный JSON';
+            resultEl.textContent = error.message;
+            return;
+        }
+        if (!Array.isArray(posts) || posts.length !== 6) {
+            statusEl.textContent = 'Нужно передать ровно шесть постов';
+            return;
+        }
+
+        statusEl.textContent = 'Проверка конфигурации…';
+        try {
+            const response = await fetch(`${this.API_BASE}/ai/posts/validate`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ posts })
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
+
+            editor.value = JSON.stringify(payload.posts, null, 2);
+            statusEl.textContent = 'Конфигурация корректна. Изменения не сохранены.';
+            resultEl.textContent = JSON.stringify({
+                count: payload.count,
+                persisted: payload.persisted
+            }, null, 2);
+        } catch (error) {
+            statusEl.textContent = 'Конфигурация не прошла проверку';
+            resultEl.textContent = error.message || String(error);
+        }
+    }
+
     async previewProductionCalendar() {
         const statusEl = document.getElementById('productionCalendarStatus');
         const resultEl = document.getElementById('productionCalendarResult');
