@@ -223,7 +223,14 @@ def apply_post_constraints(
     finish_by_id: dict[str, float] = {}
     shifts: list[dict] = []
 
-    for task_id in nx.topological_sort(graph):
+    ordered_ids = nx.lexicographical_topological_sort(
+        graph,
+        key=lambda task_id: (
+            float(scheduled_by_id[task_id].get("es", 0) or 0),
+            task_id,
+        ),
+    )
+    for task_id in ordered_ids:
         task = scheduled_by_id[task_id]
         source = source_by_id.get(task_id, {})
         original_start = float(task.get("es", 0) or 0)
