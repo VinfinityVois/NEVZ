@@ -96,6 +96,7 @@ class AccountAndReportingAuthorizationTests(unittest.TestCase):
         worker_detail = ast.get_source_segment(source, handlers["get_worker"])
         self.assertIn("own_brigade", workers)
         self.assertIn("user.get(\"id\")", workers)
+        self.assertIn("except HTTPException:", workers)
         self.assertIn("Нет доступа к сотруднику другой бригады", worker_detail)
 
     def test_worker_serializers_never_return_password_fields(self):
