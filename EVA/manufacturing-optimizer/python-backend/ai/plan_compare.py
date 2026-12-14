@@ -145,47 +145,163 @@ def _num(x: Any, default: float = 0.0) -> float:
         return default
 
 
+def _first_present(data: Dict[str, Any], keys: List[str]) -> Any:
+    for key in keys:
+        value = data.get(key)
+        if value is not None and value != "":
+            return value
+    return None
+
+
+def _task_interval(task: Dict[str, Any]) -> Optional[Tuple[float, float]]:
+    """Возвращает интервал задачи в днях относительно начала плана."""
+    start = _first_present(task, ["start_day", "es"])
+    end = _first_present(task, ["end_day", "ef"])
+    if start is not None:
+        try:
+            start_value = float(start)
+            end_value = float(end) if end is not None else None
+            if end_value is None:
+                duration = _first_present(task, ["duration_days", "duration"])
+                end_value = start_value + max(_num(duration), 0.0)
+            if end_value >= start_value:
+                return start_value, end_value
+        except (TypeError, ValueError):
+            pass
+
+    start_text = _first_present(task, ["start", "start_date", "planned_start", "es_date"])
+    end_text = _first_present(task, ["end", "end_date", "planned_end", "ef_date"])
+    if start_text is None and end_text is None:
+        return None
+    try:
+        start_dt = datetime.fromisoformat(str(start_text).replace("Z", "+00:00")) if start_text else None
+        end_dt = datetime.fromisoformat(str(end_text).replace("Z", "+00:00")) if end_text else None
+        if start_dt is None:
+            start_dt = end_dt
+        if end_dt is None:
+            duration = _first_present(task, ["duration_days", "duration"])
+            end_dt = start_dt + timedelta(days=max(_num(duration), 0.0))
+        if start_dt is None or end_dt is None or end_dt < start_dt:
+            return None
+        return 0.0, (end_dt - start_dt).total_seconds() / 86400.0
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _plan_duration_days(plan: Dict[str, Any], tasks: List[Dict[str, Any]]) -> Optional[float]:
+    for value in (
+        plan.get("total_duration_days"),
+        plan.get("project_duration_days"),
+        plan.get("project_duration"),
+        (plan.get("cpm_stats") or {}).get("project_duration")
+        if isinstance(plan.get("cpm_stats"), dict) else None,
+    ):
+        if value is not None:
+            try:
+                return round(max(float(value), 0.0), 4)
+            except (TypeError, ValueError):
+                continue
+
+    intervals = [_task_interval(task) for task in tasks if isinstance(task, dict)]
+    intervals = [item for item in intervals if item is not None]
+    if intervals:
+        return round(max(item[1] for item in intervals) - min(item[0] for item in intervals), 4)
+    return None
+
+
+def _post_metrics(tasks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Шесть строк постов; неизвестные интервальные метрики остаются None."""
+    result = []
+    for post_id in range(1, 7):
+        post_tasks = [
+            task for task in tasks
+            if isinstance(task, dict)
+            and str(task.get("post", task.get("post_id", ""))) == str(post_id)
+        ]
+        intervals = [_task_interval(task) for task in post_tasks]
+        intervals = [item for item in intervals if item is not None]
+        work_days = 0.0
+        for task in post_tasks:
+            raw = _first_present(task, ["duration_days", "duration"])
+            if raw is not None:
+                work_days += max(_num(raw), 0.0)
+
+        span = None
+        idle = None
+        utilization = None
+        overlap_days = 0.0
+        if intervals:
+            ordered = sorted(intervals, key=lambda item: (item[0], item[1]))
+            span = max(item[1] for item in ordered) - min(item[0] for item in ordered)
+            covered = 0.0
+            union_start = union_end = None
+            for start, end in ordered:
+                if union_start is None:
+                    union_start, union_end = start, end
+                elif start <= union_end:
+                    overlap_days += max(0.0, min(union_end, end) - start)
+                    union_end = max(union_end, end)
+                else:
+                    covered += union_end - union_start
+                    union_start, union_end = start, end
+            if union_start is not None:
+                covered += union_end - union_start
+            idle = max(0.0, span - covered)
+            utilization = (covered / span * 100.0) if span > 1e-12 else (100.0 if covered > 0 else 0.0)
+
+        result.append({
+            "post": post_id,
+            "operations_count": len(post_tasks),
+            "scheduled_work_days": round(work_days, 4),
+            "span_days": round(span, 4) if span is not None else None,
+            "idle_days": round(idle, 4) if idle is not None else None,
+            "utilization_pct": round(utilization, 2) if utilization is not None else None,
+            "overlap_days": round(overlap_days, 4) if intervals else None,
+            "intervals_known": len(intervals) == len(post_tasks),
+        })
+    return result
+
+
 def extract_plan_metrics(plan: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """
-    Унифицированная сводка из ответа build_plan / cpm.
-    """
+    """Единая сводка из ответа build_plan / CPM без подмены отсутствующих данных нулями."""
     plan = plan or {}
     tasks = plan.get("tasks") or plan.get("scheduled_tasks") or []
     if not isinstance(tasks, list):
         tasks = []
+    tasks = [task for task in tasks if isinstance(task, dict)]
 
-    duration = _num(
-        plan.get("total_duration_days")
-        or plan.get("project_duration_days")
-        or plan.get("project_duration")
-        or (plan.get("cpm_stats") or {}).get("project_duration")
-    )
-
+    duration = _plan_duration_days(plan, tasks)
     crit_ids = (
         plan.get("critical_path_ids")
-        or [x.get("id") for x in (plan.get("critical_path") or []) if isinstance(x, dict)]
+        or [
+            task.get("id") for task in (plan.get("critical_path") or [])
+            if isinstance(task, dict) and task.get("id") is not None
+        ]
         or []
     )
-    crit_ids = [str(x) for x in crit_ids]
+    crit_ids = [str(value) for value in crit_ids]
 
-    floats: List[float] = []
+    floats = []
     zero_float = 0
-    for t in tasks:
-        if not isinstance(t, dict):
+    for task in tasks:
+        raw = task.get("total_float")
+        if raw is None:
+            raw = task.get("time_reserve")
+        if raw is None:
             continue
-        tf = t.get("total_float")
-        if tf is None:
-            tf = t.get("time_reserve")
-        if tf is None:
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
             continue
-        v = _num(tf)
-        floats.append(v)
-        if abs(v) < 1e-6:
+        floats.append(value)
+        if abs(value) < 1e-6:
             zero_float += 1
 
     gaps = plan.get("gaps") or {}
     if isinstance(gaps, dict):
-        gap_count = int(gaps.get("count") or len(gaps.get("gaps") or []) or 0)
+        gap_count = gaps.get("count")
+        if gap_count is None:
+            gap_count = len(gaps.get("gaps") or [])
     elif isinstance(gaps, list):
         gap_count = len(gaps)
     else:
@@ -193,38 +309,118 @@ def extract_plan_metrics(plan: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
     proposals = plan.get("bridge_proposals") or plan.get("proposals") or {}
     if isinstance(proposals, dict):
-        prop_count = int(proposals.get("count") or len(proposals.get("proposals") or []) or 0)
+        proposal_count = proposals.get("count")
+        if proposal_count is None:
+            proposal_count = len(proposals.get("proposals") or [])
     elif isinstance(proposals, list):
-        prop_count = len(proposals)
+        proposal_count = len(proposals)
     else:
-        prop_count = 0
+        proposal_count = 0
 
     leveling = plan.get("leveling") or {}
-    max_load = _num(
-        plan.get("max_brigade_load")
-        or leveling.get("max_load")
-        or (plan.get("stats") or {}).get("max_brigade_load")
+    if not isinstance(leveling, dict):
+        leveling = {}
+    posts = _post_metrics(tasks)
+    known_utilization = [
+        item["utilization_pct"] for item in posts
+        if item["utilization_pct"] is not None and item["operations_count"] > 0
+    ]
+    total_post_idle = (
+        round(sum(item["idle_days"] for item in posts if item["idle_days"] is not None), 4)
+        if any(item["idle_days"] is not None for item in posts) else None
     )
+    resource_conflicts = plan.get("resource_conflicts_count")
+    if resource_conflicts is None:
+        resource_conflicts = (
+            len(plan.get("post_conflicts") or [])
+            + len(plan.get("brigade_conflicts") or [])
+        )
+
+    overdue_count = None
+    overdue_known = False
+    overdue = 0
+    for task in tasks:
+        due = _first_present(task, ["due_date", "deadline", "required_end", "target_end"])
+        end = _first_present(task, ["end", "end_date", "planned_end"])
+        if due is None or end is None:
+            continue
+        try:
+            due_dt = datetime.fromisoformat(str(due).replace("Z", "+00:00"))
+            end_dt = datetime.fromisoformat(str(end).replace("Z", "+00:00"))
+            overdue += int(end_dt > due_dt)
+            overdue_known = True
+        except (TypeError, ValueError):
+            continue
+    if overdue_known:
+        overdue_count = overdue
+
+    raw_max_brigade_load = plan.get("max_brigade_load")
+    if raw_max_brigade_load is None:
+        raw_max_brigade_load = leveling.get("max_load")
+    if raw_max_brigade_load is None and isinstance(plan.get("stats"), dict):
+        raw_max_brigade_load = plan["stats"].get("max_brigade_load")
 
     return {
-        "project_duration_days": round(duration, 4),
+        "project_duration_days": duration,
         "tasks_count": len(tasks),
         "critical_tasks_count": len(crit_ids) if crit_ids else zero_float,
         "critical_path_ids": crit_ids,
         "zero_float_count": zero_float,
         "avg_total_float": round(sum(floats) / len(floats), 4) if floats else None,
         "min_total_float": round(min(floats), 4) if floats else None,
-        "gaps_count": gap_count,
-        "bridge_proposals_count": prop_count,
-        "leveled": bool(leveling.get("leveled") if isinstance(leveling, dict) else plan.get("leveled")),
-        "max_brigade_load": max_load if max_load else None,
+        "gaps_count": int(gap_count or 0),
+        "bridge_proposals_count": int(proposal_count or 0),
+        "leveled": bool(leveling.get("leveled", plan.get("leveled", False))),
+        "max_brigade_load": _num(raw_max_brigade_load) if raw_max_brigade_load is not None else None,
+        "resource_conflicts_count": int(resource_conflicts or 0),
+        "overdue_tasks_count": overdue_count,
+        "max_post_utilization_pct": round(max(known_utilization), 2) if known_utilization else None,
+        "total_post_idle_days": total_post_idle,
+        "posts": posts,
+        "plan_id": plan.get("plan_id") or plan.get("id"),
+        "plan_version": plan.get("version"),
+        "generated_at": plan.get("generated_at"),
         "horizon": plan.get("horizon"),
         "formula_note": {
             "total_float": "TF = LS - ES = LF - EF",
             "critical": "is_critical ⇔ |TF| ≈ 0",
-            "free_float": "FF = min(ES_succ) - EF (or TF if no successors)",
+            "post_utilization": "covered scheduled interval / post schedule span × 100%",
+            "post_idle": "post schedule span - covered scheduled intervals",
         },
     }
+
+
+def _task_changes(before: Dict[str, Any], after: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def task_map(plan: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+        tasks = plan.get("tasks") or plan.get("scheduled_tasks") or []
+        result = {}
+        for task in tasks if isinstance(tasks, list) else []:
+            if not isinstance(task, dict):
+                continue
+            key = task.get("id", task.get("op_number"))
+            if key is not None:
+                result[str(key)] = task
+        return result
+
+    old_tasks, new_tasks = task_map(before), task_map(after)
+    changes = []
+    for task_id in sorted(set(old_tasks) | set(new_tasks)):
+        old = old_tasks.get(task_id)
+        new = new_tasks.get(task_id)
+        if old is None:
+            changes.append({"task_id": task_id, "change_type": "added", "changes": {}})
+            continue
+        if new is None:
+            changes.append({"task_id": task_id, "change_type": "removed", "changes": {}})
+            continue
+        fields = {}
+        for field in ("post", "brigade_id", "start", "end", "start_day", "end_day"):
+            old_value, new_value = old.get(field), new.get(field)
+            if old_value != new_value:
+                fields[field] = {"before": old_value, "after": new_value}
+        if fields:
+            changes.append({"task_id": task_id, "change_type": "modified", "changes": fields})
+    return changes
 
 
 def _pct_change(before: float, after: float) -> Optional[float]:
@@ -245,86 +441,105 @@ def compare_plans(
     *,
     labels: Tuple[str, str] = ("before", "after"),
 ) -> Dict[str, Any]:
-    """
-    Сводка сравнения в абсолютах и процентах.
-    Улучшение срока: отрицательный pct по duration = сокращение.
-    """
-    m0 = extract_plan_metrics(before) if before.get("project_duration_days") is None and "tasks" in before else (
-        extract_plan_metrics(before) if "total_duration_days" in before or "tasks" in before or "critical_path_ids" in before
-        else before
-    )
-    # if already metrics-like
-    if "project_duration_days" in before and "tasks" not in before and "critical_path" not in before:
-        m0 = before
-    else:
-        m0 = extract_plan_metrics(before)
+    """Сравнивает планы по одинаковым метрикам и показывает изменения назначений."""
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        raise ValueError("Оба плана должны быть объектами")
 
-    if "project_duration_days" in after and "tasks" not in after and "critical_path" not in after:
-        m1 = after
-    else:
-        m1 = extract_plan_metrics(after)
+    before_is_metrics = "tasks" not in before and "scheduled_tasks" not in before
+    after_is_metrics = "tasks" not in after and "scheduled_tasks" not in after
+    m0 = before if before_is_metrics else extract_plan_metrics(before)
+    m1 = after if after_is_metrics else extract_plan_metrics(after)
 
-    keys = [
-        "project_duration_days",
-        "tasks_count",
-        "critical_tasks_count",
-        "zero_float_count",
-        "gaps_count",
-        "bridge_proposals_count",
-        "max_brigade_load",
-        "avg_total_float",
+    metric_config = [
+        ("project_duration_days", "Длительность цикла (дн)", "lower"),
+        ("tasks_count", "Количество операций", "neutral"),
+        ("critical_tasks_count", "Критические операции", "lower"),
+        ("zero_float_count", "Операции без резерва", "lower"),
+        ("gaps_count", "Разрывы цепочки", "lower"),
+        ("bridge_proposals_count", "Предложения связей", "neutral"),
+        ("max_brigade_load", "Максимальная загрузка бригады", "lower"),
+        ("avg_total_float", "Средний временной резерв (дн)", "higher"),
+        ("max_post_utilization_pct", "Максимальная загрузка поста (%)", "lower"),
+        ("total_post_idle_days", "Суммарный простой постов (дн)", "lower"),
+        ("resource_conflicts_count", "Конфликты ресурсов", "lower"),
+        ("overdue_tasks_count", "Просроченные операции", "lower"),
     ]
 
     rows = []
-    for k in keys:
-        b = m0.get(k)
-        a = m1.get(k)
-        if b is None and a is None:
+    for key, label, direction in metric_config:
+        old_value, new_value = m0.get(key), m1.get(key)
+        if old_value is None and new_value is None:
             continue
-        b_n = _num(b) if b is not None else None
-        a_n = _num(a) if a is not None else None
-        delta = None if b_n is None or a_n is None else round(a_n - b_n, 4)
-        pct = _pct_change(b_n, a_n) if b_n is not None and a_n is not None else None
+        try:
+            old_num = float(old_value) if old_value is not None else None
+            new_num = float(new_value) if new_value is not None else None
+        except (TypeError, ValueError):
+            continue
+        delta = round(new_num - old_num, 4) if old_num is not None and new_num is not None else None
+        pct = _pct_change(old_num, new_num) if old_num is not None and new_num is not None else None
+        if direction == "lower":
+            improvement = "better" if delta is not None and delta < -1e-9 else "worse" if delta is not None and delta > 1e-9 else "unchanged" if delta is not None else "unknown"
+        elif direction == "higher":
+            improvement = "better" if delta is not None and delta > 1e-9 else "worse" if delta is not None and delta < -1e-9 else "unchanged" if delta is not None else "unknown"
+        else:
+            improvement = "unchanged" if delta is not None and abs(delta) <= 1e-9 else "changed" if delta is not None else "unknown"
         rows.append({
-            "metric": k,
-            "label_ru": {
-                "project_duration_days": "Длительность проекта (дн)",
-                "tasks_count": "Число операций",
-                "critical_tasks_count": "Критических операций",
-                "zero_float_count": "Операций с TF=0",
-                "gaps_count": "Разрывов цепочки",
-                "bridge_proposals_count": "Предложений связей",
-                "max_brigade_load": "Макс. загрузка бригады",
-                "avg_total_float": "Средний Total Float (дн)",
-            }.get(k, k),
-            labels[0]: b_n,
-            labels[1]: a_n,
+            "metric": key,
+            "label_ru": label,
+            "direction": direction,
+            labels[0]: old_num,
+            labels[1]: new_num,
             "delta": delta,
             "pct_change": pct,
+            "improvement": improvement,
         })
 
-    # интерпретация срока
-    dur_row = next((r for r in rows if r["metric"] == "project_duration_days"), None)
-    summary_ru = []
-    if dur_row and dur_row.get("pct_change") is not None:
-        p = dur_row["pct_change"]
-        if p < -0.5:
-            summary_ru.append(f"Срок проекта сокращён на {abs(p):.1f}%")
-        elif p > 0.5:
-            summary_ru.append(f"Срок проекта вырос на {p:.1f}%")
-        else:
-            summary_ru.append("Срок проекта почти не изменился")
+    before_posts = {item["post"]: item for item in m0.get("posts", []) if isinstance(item, dict) and item.get("post") is not None}
+    after_posts = {item["post"]: item for item in m1.get("posts", []) if isinstance(item, dict) and item.get("post") is not None}
+    posts_comparison = []
+    for post_id in range(1, 7):
+        old = before_posts.get(post_id, {})
+        new = after_posts.get(post_id, {})
+        posts_comparison.append({
+            "post": post_id,
+            "before": old,
+            "after": new,
+            "utilization_delta_pct": (
+                round(new["utilization_pct"] - old["utilization_pct"], 2)
+                if old.get("utilization_pct") is not None and new.get("utilization_pct") is not None
+                else None
+            ),
+            "idle_delta_days": (
+                round(new["idle_days"] - old["idle_days"], 4)
+                if old.get("idle_days") is not None and new.get("idle_days") is not None
+                else None
+            ),
+        })
 
-    g = next((r for r in rows if r["metric"] == "gaps_count"), None)
-    if g and g.get("delta") is not None and g["delta"] < 0:
-        summary_ru.append(f"Разрывов меньше на {int(abs(g['delta']))}")
+    changed_operations = _task_changes(before, after) if not before_is_metrics and not after_is_metrics else []
+    duration_row = next((row for row in rows if row["metric"] == "project_duration_days"), None)
+    summary = []
+    if duration_row and duration_row["delta"] is not None:
+        if duration_row["improvement"] == "better":
+            summary.append(f"Длительность цикла сокращена на {abs(duration_row['delta']):.2f} дн.")
+        elif duration_row["improvement"] == "worse":
+            summary.append(f"Длительность цикла увеличилась на {duration_row['delta']:.2f} дн.")
+        else:
+            summary.append("Длительность цикла не изменилась.")
+    improved_posts = sum(1 for item in posts_comparison if item["utilization_delta_pct"] is not None and item["utilization_delta_pct"] < -0.01)
+    worsened_posts = sum(1 for item in posts_comparison if item["utilization_delta_pct"] is not None and item["utilization_delta_pct"] > 0.01)
+    if improved_posts or worsened_posts:
+        summary.append(f"Загрузка снизилась на {improved_posts} постах и выросла на {worsened_posts} постах.")
+    summary.append(f"Изменено назначений/интервалов: {len(changed_operations)}.")
 
     return {
         "success": True,
         labels[0]: m0,
         labels[1]: m1,
         "comparison": rows,
-        "summary_ru": "; ".join(summary_ru) if summary_ru else "Сводка сформирована",
+        "posts_comparison": posts_comparison,
+        "changed_operations": changed_operations,
+        "summary_ru": " ".join(summary),
         "compared_at": datetime.now().isoformat(),
     }
 
