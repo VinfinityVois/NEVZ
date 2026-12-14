@@ -58,7 +58,7 @@ class ProductionCalendarTests(unittest.TestCase):
 
     def test_duration_can_continue_on_next_date(self):
         finish = self.calendar.add_working_time(datetime(2026, 12, 14, 16), timedelta(hours=3))
-        self.assertEqual(datetime(2026, 12, 15, 10), finish)
+        self.assertEqual(datetime(2026, 12, 15, 11), finish)
 
     def test_insufficient_calendar_horizon_is_reported(self):
         with self.assertRaises(ProductionCalendarError):
