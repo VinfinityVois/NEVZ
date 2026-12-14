@@ -154,12 +154,15 @@ export class AIPanel {
                       ? AdminState.workers.filter(w => w.brigade_id === b.id).length
                       : (b.workers_count || 0);
                     const seats = b.max_capacity || b.capacity || Math.max(workersCount, 4);
+                    const brigadeId = String(b.id);
+                    const hasCalendarHours = Object.prototype.hasOwnProperty.call(brigadeHours, brigadeId);
+                    const configuredHours = hasCalendarHours ? Number(brigadeHours[brigadeId]) : hoursPerDay;
+                    const availableHours = Number.isFinite(configuredHours) && configuredHours > 0
+                      ? configuredHours : 0;
                     return {
-                      id: String(b.id),
+                      id: brigadeId,
                       name: b.name,
-                      capacity: Number(seats) * (Number(brigadeHours[String(b.id)]) > 0
-                        ? Number(brigadeHours[String(b.id)])
-                        : hoursPerDay),
+                      capacity: Number(seats) * availableHours,
                       max_capacity: Number(seats),
                       current_load: Number(b.current_load) || 0,
                       skills: []
