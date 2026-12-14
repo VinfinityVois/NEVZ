@@ -28,6 +28,18 @@ class AdminUiSettingsSafetyTests(unittest.TestCase):
         end = self.source.index(next_marker, start)
         return self.source[start:end]
 
+
+    def test_avatar_upload_has_type_and_size_limits_and_handles_storage_errors(self):
+        init = self.function("initAdmin", "async function")
+        self.assertIn("image/png", init)
+        self.assertIn("image/jpeg", init)
+        self.assertIn("image/webp", init)
+        self.assertIn("2 * 1024 * 1024", init)
+        self.assertIn("localStorage.setItem('adminAvatarDataUrl', dataUrl)", init)
+        self.assertIn("reader.onerror", init)
+        self.assertIn("catch (error)", init)
+        self.assertIn("localStorage.removeItem('adminAvatarDataUrl')", init)
+
     def test_select_settings_have_explicit_allowlists(self):
         for expected in (
             "admin_lang: ['ru', 'en']",
