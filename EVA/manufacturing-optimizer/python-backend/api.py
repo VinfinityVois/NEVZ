@@ -54,6 +54,7 @@ from operation_import_safety import (
 from operation_write_safety import (
     OperationWriteValidationError,
     validate_operation_write,
+    remove_operation_dependencies,
 )
 
 # from api.ai_endpoints import router as ai_router
@@ -1495,11 +1496,53 @@ async def update_operation(op_id: int, op: OperationUpdate, user: dict = Depends
 @app.delete("/operations/{op_id}", dependencies=[Depends(require_admin)])
 async def delete_operation(op_id: int):
     conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM operations WHERE id = ?", (op_id,))
-    conn.commit()
-    conn.close()
-    return {"status": "deleted", "id": op_id}
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.cursor()
+        target = cursor.execute(
+            "SELECT id, op_number FROM operations WHERE id = ?", (op_id,)
+        ).fetchone()
+        if not target:
+            raise HTTPException(status_code=404, detail="Операция не найдена")
+
+        remaining = [
+            dict(row) for row in cursor.execute(
+                """SELECT id, op_number, prev_ops, next_ops
+                   FROM operations WHERE id != ?""",
+                (op_id,),
+            ).fetchall()
+        ]
+        dependency_updates = remove_operation_dependencies(target["op_number"], remaining)
+        for operation_id, prev_ops_json, next_ops_json in dependency_updates:
+            cursor.execute(
+                """UPDATE operations
+                   SET prev_ops = ?, next_ops = ?, updated_at = CURRENT_TIMESTAMP
+                   WHERE id = ?""",
+                (prev_ops_json, next_ops_json, operation_id),
+            )
+
+        cursor.execute("DELETE FROM operations WHERE id = ?", (op_id,))
+        conn.commit()
+        return {
+            "status": "deleted",
+            "id": op_id,
+            "op_number": target["op_number"],
+            "dependencies_updated": len(dependency_updates),
+        }
+    except OperationWriteValidationError as exc:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=409, detail=exc.errors)
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 # ================================================================
 # БРИГАДЫ
