@@ -99,7 +99,12 @@ export class ProductionCalendarManager {
     document.getElementById('calendarAddExceptionBtn')?.addEventListener('click', () => this.addException());
     document.getElementById('calendarAddMaintenanceBtn')?.addEventListener('click', () => this.addMaintenance());
     document.getElementById('calendarTimezone')?.addEventListener('change', e => {
-      this.setAllTimezones(e.target.value);
+      try {
+        this.readCurrentProfile();
+        this.setAllTimezones(e.target.value);
+      } catch (error) {
+        this.showStatus(error.message, 'error');
+      }
     });
     document.getElementById('calendarHorizonDays')?.addEventListener('change', e => {
       this.config.planning_horizon_days = Math.min(730, Math.max(1, Number(e.target.value) || 90));
@@ -186,6 +191,8 @@ export class ProductionCalendarManager {
   }
 
   addProfile() {
+    try { this.readCurrentProfile(); }
+    catch (error) { return this.showStatus(error.message, 'error'); }
     const kind = document.getElementById('calendarNewProfileType')?.value || 'post';
     const id = String(document.getElementById('calendarNewProfileId')?.value || '').trim();
     if (!id) return this.showStatus('Укажите ID нового ресурса.', 'error');
@@ -197,7 +204,6 @@ export class ProductionCalendarManager {
     const map = kind === 'post' ? this.config.post_calendars
       : kind === 'brigade' ? this.config.brigade_calendars : this.config.equipment_calendars;
     map[id] = emptyProfile(document.getElementById('calendarTimezone')?.value || 'Europe/Moscow');
-    this.readCurrentProfile();
     this.selectedKey = key;
     document.getElementById('calendarNewProfileId').value = '';
     this.render();
@@ -592,7 +598,6 @@ export class ProductionCalendarManager {
       this.readPolicies();
       const operations = window.allOperationsCache || [];
       if (!operations.length) throw new Error('Сначала загрузите операции.');
-      this.readPolicies();
       this.config.planning_horizon_days = Number(document.getElementById('calendarHorizonDays')?.value || 90);
       this.config.inherit_plant_calendar_for_brigades = document.getElementById('calendarInheritBrigade')?.checked !== false;
       const timezone = document.getElementById('calendarTimezone')?.value || 'Europe/Moscow';
@@ -615,13 +620,15 @@ export class ProductionCalendarManager {
     const table = document.getElementById('calendarLoadTable');
     if (!summary || !table) return;
     const plan = response.plan || {};
-    summary.textContent = `Операций: ${plan.task_count || 0} · Рабочее время: ${plan.total_work_hours || 0} ч · Период: ${plan.start || '—'} — ${plan.end || '—'}`;
+    summary.textContent = `Операций: ${plan.task_count || 0} · Рабочее время: ${plan.total_work_hours || 0} ч · Календарный интервал: ${plan.total_elapsed_hours || 0} ч · Период: ${plan.start || '—'} — ${plan.end || '—'}`;
     table.replaceChildren();
     const rows = response.load_analytics?.resources || [];
     if (!rows.length) {
       table.appendChild(node('div', 'calendar-day-empty', 'Нет назначенных постов, бригад или оборудования для расчёта загрузки.'));
       return;
     }
+    const heading = node('h4', 'calendar-result-heading', 'Сводная загрузка ресурсов');
+    table.appendChild(heading);
     const grid = node('div', 'calendar-load-grid');
     ['Ресурс', 'Занято', 'Доступно', 'Загрузка'].forEach(label => grid.appendChild(node('strong', '', label)));
     rows.forEach(item => {
@@ -631,6 +638,31 @@ export class ProductionCalendarManager {
       grid.appendChild(node('span', item.overloaded ? 'is-overloaded' : '', item.utilization_percent == null ? '—' : `${item.utilization_percent}%`));
     });
     table.appendChild(grid);
+
+    const buckets = response.load_analytics?.buckets || [];
+    if (buckets.length) {
+      table.appendChild(node('h4', 'calendar-result-heading', 'Загрузка по временным интервалам'));
+      const detail = node('div', 'calendar-bucket-table-wrap');
+      const detailTable = node('table', 'calendar-bucket-table');
+      const head = node('thead');
+      const headRow = node('tr');
+      ['Ресурс', 'Интервал', 'Занято', 'Доступно', 'Загрузка'].forEach(label => headRow.appendChild(node('th', '', label)));
+      head.appendChild(headRow);
+      detailTable.appendChild(head);
+      const body = node('tbody');
+      buckets.forEach(item => {
+        const row = node('tr', item.overloaded ? 'is-overloaded' : '');
+        row.appendChild(node('td', '', this.profileLabel(item.resource)));
+        row.appendChild(node('td', '', `${item.bucket_start} — ${item.bucket_end}`));
+        row.appendChild(node('td', '', `${item.booked_hours} ч`));
+        row.appendChild(node('td', '', `${item.available_hours} ч`));
+        row.appendChild(node('td', '', item.utilization_percent == null ? '—' : `${item.utilization_percent}%`));
+        body.appendChild(row);
+      });
+      detailTable.appendChild(body);
+      detail.appendChild(detailTable);
+      table.appendChild(detail);
+    }
   }
 
   showStatus(message, kind = 'info') {
