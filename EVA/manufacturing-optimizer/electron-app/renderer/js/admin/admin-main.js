@@ -8359,7 +8359,8 @@ function renderGantt() {
           ? getBrigadeName(operation.brigade_id ?? getOperationBrigadeId(sourceOperation))
           : '—',
         _duration: durationHours,
-        _status: status
+        _status: status,
+        _segments: Array.isArray(operation.segments) ? operation.segments : []
       };
     });
   
@@ -8375,16 +8376,20 @@ function renderGantt() {
       custom_popup_html: function (task) {
         const cache = window.allOperationsCache || [];
         const op = cache.find(o => String(o.op_number) === String(task._op_number));
-        const start = (op?.start_date || task.start || '').toString().slice(0, 10);
-        const end = (op?.end_date || task.end || '').toString().slice(0, 10);
-        const dur = op?.duration ?? task._duration;
+        const start = (task.start || op?.start_date || '').toString();
+        const end = (task.end || op?.end_date || '').toString();
+        const dur = task._duration;
+        const segments = (task._segments || []).map((segment, index) =>
+          `<div>Интервал ${index + 1}: ${segment.start} → ${segment.end}</div>`
+        ).join('');
         return `
-          <div style="padding:12px 14px;background:#1e293b;color:#fff;border-radius:10px;font-size:12px;min-width:220px;">
+          <div style="padding:12px 14px;background:#1e293b;color:#fff;border-radius:10px;font-size:12px;min-width:260px;max-width:360px;">
             <div style="font-weight:700;margin-bottom:4px;">#${task._op_number} · ${task.name}</div>
             <div style="color:#94a3b8;line-height:1.55;">
-              <div>📅 ${start} → ${end}</div>
-              <div>👥 ${task._brigade}</div>
-              <div>⏱ ${dur} ч · ${task.progress}%</div>
+              <div>Период: ${start} → ${end}</div>
+              <div>Бригада: ${task._brigade}</div>
+              <div>Рабочее время: ${dur} ч · Выполнение: ${task.progress}%</div>
+              ${segments ? `<div style="margin-top:6px;color:#cbd5e1;">${segments}</div>` : ''}
             </div>
             <button type="button" onclick="openGanttTaskModal(${task._op_number})"
               style="margin-top:10px;width:100%;padding:6px;border:0;border-radius:6px;background:#0961f6;color:#fff;cursor:pointer;font-size:12px;">
