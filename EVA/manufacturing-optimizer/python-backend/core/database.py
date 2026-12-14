@@ -201,11 +201,14 @@ class Database:
         return self.fetch_one("SELECT * FROM workers WHERE login = ?", (login,))
     
     def create_worker(self, data: Dict) -> int:
+        password = data.get('password')
+        if not isinstance(password, str) or not 8 <= len(password) <= 1024:
+            raise ValueError("Пароль должен содержать от 8 до 1024 символов")
         cursor = self.execute(
             """INSERT INTO workers (name, role, brigade_id, skills, login, password)
                VALUES (?, ?, ?, ?, ?, ?)""",
             (data.get('name'), data.get('role', 'worker'), data.get('brigade_id'),
-             json.dumps(data.get('skills', [])), data.get('login'), hash_password(data.get('password')))
+             json.dumps(data.get('skills', [])), data.get('login'), hash_password(password))
         )
         return cursor.lastrowid
     
