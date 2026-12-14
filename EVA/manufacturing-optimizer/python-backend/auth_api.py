@@ -27,6 +27,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 # Токены хранятся на сервере; случайный токен без записи в реестр недействителен.
 _AUTH_SESSIONS: Dict[str, Dict[str, Any]] = {}
+_SESSION_LOCK = threading.RLock()
 _SESSION_TTL_SECONDS = 8 * 60 * 60
 _bearer = HTTPBearer(auto_error=False)
 
@@ -92,23 +93,25 @@ def _clear_login_failures(keys: tuple[str, str]) -> None:
 
 
 def create_session(user: dict) -> str:
-    now = time.time()
-    # Удаляем просроченные записи, чтобы реестр не рос бесконечно.
-    for old_token, session in list(_AUTH_SESSIONS.items()):
-        if now >= session.get("expires", 0):
-            _AUTH_SESSIONS.pop(old_token, None)
-
+    now = time.monotonic()
     token = secrets.token_urlsafe(32)
-    _AUTH_SESSIONS[token] = {
-        "user": dict(user),
-        "created": now,
-        "expires": now + _SESSION_TTL_SECONDS,
-    }
+    with _SESSION_LOCK:
+        # Удаляем просроченные записи, чтобы реестр не рос бесконечно.
+        for old_token, session in list(_AUTH_SESSIONS.items()):
+            if now >= session.get("expires", 0):
+                _AUTH_SESSIONS.pop(old_token, None)
+
+        _AUTH_SESSIONS[token] = {
+            "user": dict(user),
+            "created": now,
+            "expires": now + _SESSION_TTL_SECONDS,
+        }
     return token
 
 
 def revoke_session(token: str) -> None:
-    _AUTH_SESSIONS.pop(token, None)
+    with _SESSION_LOCK:
+        _AUTH_SESSIONS.pop(token, None)
 
 
 def revoke_user_sessions(user_id: int, *, except_token: Optional[str] = None) -> int:
@@ -119,17 +122,18 @@ def revoke_user_sessions(user_id: int, *, except_token: Optional[str] = None) ->
         return 0
 
     revoked = 0
-    for token, session in list(_AUTH_SESSIONS.items()):
-        if token == except_token:
-            continue
-        session_user = session.get("user") or {}
-        try:
-            matches = int(session_user.get("id")) == target_id
-        except (TypeError, ValueError):
-            matches = False
-        if matches:
-            _AUTH_SESSIONS.pop(token, None)
-            revoked += 1
+    with _SESSION_LOCK:
+        for token, session in list(_AUTH_SESSIONS.items()):
+            if token == except_token:
+                continue
+            session_user = session.get("user") or {}
+            try:
+                matches = int(session_user.get("id")) == target_id
+            except (TypeError, ValueError):
+                matches = False
+            if matches:
+                _AUTH_SESSIONS.pop(token, None)
+                revoked += 1
     return revoked
 
 
@@ -150,12 +154,12 @@ def get_current_user(
 ) -> dict:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(status_code=401, detail="Требуется авторизация")
-    session = _AUTH_SESSIONS.get(credentials.credentials)
-    if not session or time.time() >= session["expires"]:
-        if session:
-            revoke_session(credentials.credentials)
-        raise HTTPException(status_code=401, detail="Сессия недействительна или истекла")
-    return dict(session["user"])
+    with _SESSION_LOCK:
+        session = _AUTH_SESSIONS.get(credentials.credentials)
+        if not session or time.monotonic() >= session.get("expires", 0):
+            _AUTH_SESSIONS.pop(credentials.credentials, None)
+            raise HTTPException(status_code=401, detail="Сессия недействительна или истекла")
+        return dict(session["user"])
 
 
 def require_admin(user: dict = Depends(get_current_user)) -> dict:
