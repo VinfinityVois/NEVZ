@@ -5,6 +5,7 @@ from operation_write_safety import (
     OperationWriteValidationError,
     validate_operation_write,
     remove_operation_dependencies,
+    get_operation_delete_blockers,
 )
 
 
@@ -214,6 +215,59 @@ class OperationWriteApiIntegrationTests(unittest.TestCase):
         self.assertIn("remove_operation_dependencies", segment)
         self.assertIn("conn.rollback()", segment)
         self.assertIn("conn.close()", segment)
+
+
+
+class OperationDeleteRetentionTests(unittest.TestCase):
+    def test_delete_blockers_count_history_and_ai_training_rows(self):
+        import sqlite3
+
+        conn = sqlite3.connect(":memory:")
+        conn.executescript("""
+            CREATE TABLE operation_history (id INTEGER PRIMARY KEY, operation_id INTEGER);
+            CREATE TABLE ai_training_data (id INTEGER PRIMARY KEY, operation_id INTEGER);
+            INSERT INTO operation_history (operation_id) VALUES (7), (7);
+            INSERT INTO ai_training_data (operation_id) VALUES (7), (8);
+        """)
+        self.assertEqual(
+            get_operation_delete_blockers(conn, 7),
+            {"operation_history": 2, "ai_training_data": 1},
+        )
+        self.assertEqual(get_operation_delete_blockers(conn, 8), {"ai_training_data": 1})
+        self.assertEqual(get_operation_delete_blockers(conn, 9), {})
+        conn.close()
+
+    def test_delete_blocker_check_tolerates_missing_optional_tables(self):
+        import sqlite3
+
+        conn = sqlite3.connect(":memory:")
+        self.assertEqual(get_operation_delete_blockers(conn, 1), {})
+        conn.close()
+
+    def test_delete_blocker_check_rejects_invalid_operation_id(self):
+        for value in (True, 0, -1, "7"):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    get_operation_delete_blockers(None, value)
+
+    def test_delete_route_checks_cascade_tables_before_deleting(self):
+        import ast
+        from pathlib import Path
+
+        backend = Path(__file__).resolve().parents[1]
+        source = (backend / "api.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        handler = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == "delete_operation"
+        )
+        segment = ast.get_source_segment(source, handler)
+        self.assertIn("get_operation_delete_blockers(conn, op_id)", segment)
+        self.assertIn("status_code=409", segment)
+        self.assertLess(
+            segment.index("get_operation_delete_blockers"),
+            segment.index('cursor.execute("DELETE FROM operations'),
+        )
 
 if __name__ == "__main__":
     unittest.main()
