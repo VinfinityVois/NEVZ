@@ -26,7 +26,7 @@ def validate_task_payload(
     errors: List[str] = []
 
     allowed = {
-        "title", "description", "priority", "assigned_worker_id",
+        "brigade_id", "title", "description", "priority", "assigned_worker_id",
         "due_date", "estimated_hours", "actual_hours", "status",
     }
     if schedule:
@@ -37,6 +37,11 @@ def validate_task_payload(
     unknown = set(data) - allowed
     if unknown:
         errors.append("Недопустимые поля задачи: " + ", ".join(sorted(unknown)))
+
+    if "brigade_id" in data:
+        brigade_id = data["brigade_id"]
+        if isinstance(brigade_id, bool) or not isinstance(brigade_id, int) or brigade_id <= 0:
+            errors.append("ID бригады должен быть положительным целым числом")
 
     if creating or "title" in data:
         title = data.get("title")
