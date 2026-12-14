@@ -127,3 +127,12 @@ Regression coverage:
 - `tests/test_operation_import_safety.py` remains the separate regression suite for bulk imports.
 
 The static API tests do not replace runtime tests. Validate create/update success and rejection paths against a disposable database copy before using the endpoints with operational data.
+
+## 8. Destructive demo-data reset endpoint
+
+`POST /seed-test-data` is retained as a compatibility route but always returns HTTP 410. The previous implementation deleted operations, brigade tasks, schedules, brigade groups, workers, and brigades before inserting synthetic demonstration records. It could therefore destroy operational data even when called by an authenticated administrator.
+
+The route has no caller in the current administrator renderer. It now exits before opening a database connection. Creating demonstration data must use a separate isolated demo database and must not be exposed as a reset operation against the active application database.
+
+Regression coverage:
+- `tests/test_destructive_seed_route.py` — verifies HTTP 410, no database access or SQL mutations, and retention of the administrator-only route guard.
