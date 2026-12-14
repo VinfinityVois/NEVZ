@@ -11,6 +11,8 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+from production.posts import analyze_post_conflicts
+
 # Импорты из cpm (настоящий CPM)
 try:
     from cpm.critical_path import CriticalPathCalculator, calculate_critical_path
@@ -107,6 +109,13 @@ class Scheduler:
        
         # 4. Переводим относительные дни → реальные даты
         scheduled_tasks = self._to_real_dates(final_tasks, start)
+        # CPM может возвращать только расчётные поля; сохраняем производственные атрибуты.
+        source_by_id = {str(task.get("id")): task for task in tasks_with_brigades}
+        for scheduled in scheduled_tasks:
+            source = source_by_id.get(str(scheduled.get("id")), {})
+            if source.get("post") is not None:
+                scheduled["post"] = source["post"]
+        post_conflicts = analyze_post_conflicts(scheduled_tasks)
 
         # 5. Критический путь в реальных датах
         critical_path = []
@@ -125,6 +134,8 @@ class Scheduler:
 
         return {
             "tasks": scheduled_tasks,
+            "post_conflicts": post_conflicts,
+            "post_conflicts_count": len(post_conflicts),
             "critical_path": critical_path,
             "critical_path_ids": [t["id"] for t in critical_path],
             "start_date": start.isoformat(),
@@ -302,9 +313,12 @@ class Scheduler:
             })
             current = task_end
 
+        post_conflicts = analyze_post_conflicts(scheduled)
         return {
             "leveled": False,
             "tasks": scheduled,
+            "post_conflicts": post_conflicts,
+            "post_conflicts_count": len(post_conflicts),
             "critical_path": scheduled,
             "critical_path_ids": [t["id"] for t in scheduled],
             "start_date": start.isoformat(),
