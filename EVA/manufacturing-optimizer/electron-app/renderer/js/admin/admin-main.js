@@ -384,8 +384,16 @@ if (typeof cytoscape !== 'undefined') {
   }
 
 import { AIPanel } from './ai-panel.js';
+import { ProductionCalendarManager } from './calendar-manager.js';
 const aiPanel = new AIPanel();
 window.aiPanel = aiPanel;
+const productionCalendarManager = new ProductionCalendarManager();
+window.productionCalendarManager = productionCalendarManager;
+window.addEventListener('nevz:calendar-plan-updated', () => {
+  if (AdminState?.currentTab === 'gantt' && typeof renderGantt === 'function') {
+    renderGantt();
+  }
+});
 // ================================================================
 // DOM ЭЛЕМЕНТЫ
 // ================================================================
@@ -7263,12 +7271,35 @@ async function runOptimization() {
 
         const beforeOpt = captureOpsSnapshot('before_optimize');
 
+        const calendarOptions = await productionCalendarManager.getOptimizationOptions(
+          AdminState.brigades || []
+        );
         const result = await aiPanel.runOptimization(
           ops2,
           AdminState.brigades || [],
-          { availableWorkers: AdminState.workers?.length || 50 }
+          {
+            availableWorkers: AdminState.workers?.length || 50,
+            ...calendarOptions
+          }
         );
-        
+
+        // If an administrator has saved shift calendars, replace the abstract
+        // day-based dates with a resource- and shift-aware interval plan.
+        try {
+          const calendarPlan = await productionCalendarManager.schedulePlan(
+            result?.plan,
+            ops2
+          );
+          if (calendarPlan) result.plan = calendarPlan;
+        } catch (calendarError) {
+          console.warn('Календарное планирование не выполнено:', calendarError);
+          showNotification(
+            'Планирование по сменам',
+            calendarError.message || 'AI-план построен, но календарное расписание не рассчитано.',
+            'warning'
+          );
+        }
+
         const DOM = getDOM();
         
         if (DOM.aiPlanSummary) {
@@ -7708,6 +7739,7 @@ function switchTab(tabId) {
         dashboard: 'Дашборд',
         graph: 'Граф процессов',
         gantt: 'Диаграмма Ганта',
+        calendar: 'Календарь производства',
         operations: 'Операции',
         brigades: 'Бригады',
         'brigade-groups': 'Группы бригад',
@@ -7739,6 +7771,13 @@ function switchTab(tabId) {
     if (tabId === 'gantt') setTimeout(() => {
         if (typeof renderGantt === 'function') renderGantt();
     }, 100);
+    if (tabId === 'calendar') {
+      setTimeout(() => {
+        window.productionCalendarManager?.load().catch(error => {
+          window.productionCalendarManager?.showStatus(error.message, 'error');
+        });
+      }, 60);
+    }
     if (tabId === 'dashboard') {
       setTimeout(() => {
         if (typeof updateDashboardCards === 'function') {
