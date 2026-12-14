@@ -1351,6 +1351,9 @@ async def update_operation(op_id: int, op: OperationUpdate, user: dict = Depends
         had_actual_end = existing.get("actual_end") is not None
         current_brigade_id = existing.get("brigade_id")
         data = op.dict(exclude_unset=True)
+        for dependency_field in ("prev_ops", "next_ops"):
+            if dependency_field in data and data[dependency_field] is None:
+                data[dependency_field] = []
 
         role = user.get("role")
         if role != "admin":
