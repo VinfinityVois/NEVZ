@@ -747,12 +747,125 @@ export class ProductionCalendarManager {
     }
   }
 
+  renderTimeline(plan) {
+    const root = document.getElementById('calendarTimeline');
+    if (!root) return;
+    root.replaceChildren();
+
+    const tasks = Array.isArray(plan?.tasks) ? plan.tasks : [];
+    const startMs = Date.parse(plan?.start || '');
+    const endMs = Date.parse(plan?.end || '');
+    if (!tasks.length || !Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+      root.appendChild(node('div', 'calendar-timeline-empty', 'Почасовая диаграмма появится после успешного расчёта расписания.'));
+      return;
+    }
+
+    const maxVisibleMs = 7 * 24 * 60 * 60 * 1000;
+    const visibleEndMs = Math.min(endMs, startMs + maxVisibleMs);
+    const totalHours = (visibleEndMs - startMs) / 3600000;
+    const pixelsPerHour = 14;
+    const trackWidth = Math.max(1, totalHours * pixelsPerHour);
+    const timezone = this.config?.plant_calendar?.timezone || 'Europe/Moscow';
+    const formatter = new Intl.DateTimeFormat('ru-RU', {
+      timeZone: timezone,
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23'
+    });
+
+    const heading = node('div', 'calendar-timeline-heading');
+    heading.appendChild(node('strong', '', 'Почасовая диаграмма загрузки ресурсов'));
+    heading.appendChild(node('span', '', endMs - startMs > maxVisibleMs
+      ? 'Показаны первые 7 суток. Полный график и все интервалы — в таблице ниже.'
+      : 'Показан весь рассчитанный интервал. Пустые участки соответствуют нерабочему времени и перерывам.'));
+    root.appendChild(heading);
+
+    const axisRow = node('div', 'calendar-timeline-axis-row');
+    const axisLabel = node('div', 'calendar-timeline-resource-label', 'Ресурс');
+    axisRow.appendChild(axisLabel);
+    const axis = node('div', 'calendar-timeline-axis');
+    axis.style.width = `${trackWidth}px`;
+    for (let hour = 0; hour < totalHours; hour += 6) {
+      const tick = node('span', 'calendar-timeline-tick');
+      tick.style.width = `${Math.min(6, totalHours - hour) * pixelsPerHour}px`;
+      tick.textContent = formatter.format(new Date(startMs + hour * 3600000));
+      axis.appendChild(tick);
+    }
+    axisRow.appendChild(axis);
+    root.appendChild(axisRow);
+
+    const lanes = new Map();
+    for (const task of tasks) {
+      let keys = Array.isArray(task.resource_keys) ? task.resource_keys.map(String) : [];
+      if (!keys.length) {
+        if (task.post != null) keys.push(`post:${task.post}`);
+        if (task.brigade_id != null) keys.push(`brigade:${task.brigade_id}`);
+        for (const id of task.resource_ids || []) keys.push(`equipment:${id}`);
+      }
+      if (!keys.length) keys = ['unassigned'];
+      for (const key of new Set(keys)) {
+        if (!lanes.has(key)) lanes.set(key, []);
+        lanes.get(key).push(task);
+      }
+    }
+
+    const sortedLanes = [...lanes.entries()].sort(([left], [right]) => {
+      const order = key => key === 'unassigned' ? 9 : key.startsWith('post:') ? 0 : key.startsWith('brigade:') ? 1 : 2;
+      return order(left) - order(right) || left.localeCompare(right, 'ru');
+    });
+
+    for (const [resourceKey, laneTasks] of sortedLanes) {
+      const row = node('div', 'calendar-timeline-row');
+      const label = node('div', 'calendar-timeline-resource-label');
+      label.textContent = resourceKey === 'unassigned' ? 'Без ресурса' : this.profileLabel(resourceKey);
+      row.appendChild(label);
+
+      const track = node('div', 'calendar-timeline-track');
+      track.style.width = `${trackWidth}px`;
+      const kind = resourceKey.split(':')[0];
+      track.dataset.resourceKind = kind;
+      for (let hour = 0; hour < totalHours; hour += 6) {
+        const gridline = node('span', 'calendar-timeline-gridline');
+        gridline.style.left = `${hour * pixelsPerHour}px`;
+        track.appendChild(gridline);
+      }
+
+      for (const task of laneTasks) {
+        const segments = Array.isArray(task.segments) && task.segments.length
+          ? task.segments
+          : [{ start: task.start, end: task.end }];
+        segments.forEach((segment, index) => {
+          const segmentStart = Date.parse(segment.start || '');
+          const segmentEnd = Date.parse(segment.end || '');
+          if (!Number.isFinite(segmentStart) || !Number.isFinite(segmentEnd) ||
+              segmentEnd <= startMs || segmentStart >= visibleEndMs) return;
+          const clippedStart = Math.max(startMs, segmentStart);
+          const clippedEnd = Math.min(visibleEndMs, segmentEnd);
+          const left = (clippedStart - startMs) / 3600000 * pixelsPerHour;
+          const width = Math.max(3, (clippedEnd - clippedStart) / 3600000 * pixelsPerHour);
+          const operationNumber = task.op_number ?? task.id;
+          const bar = node('div', 'calendar-timeline-bar');
+          bar.style.left = `${left}px`;
+          bar.style.width = `${width}px`;
+          bar.textContent = width >= 54 ? `№${operationNumber}` : '';
+          bar.title = `Операция №${operationNumber} · ${task.name || ''}\n${formatter.format(new Date(segmentStart))} — ${formatter.format(new Date(segmentEnd))}\nСегмент ${index + 1}/${segments.length}`;
+          track.appendChild(bar);
+        });
+      }
+      row.appendChild(track);
+      root.appendChild(row);
+    }
+  }
+
   renderResult(response) {
     const summary = document.getElementById('calendarResultSummary');
     const table = document.getElementById('calendarLoadTable');
     if (!summary || !table) return;
     const plan = response.plan || {};
     summary.textContent = `Операций: ${plan.task_count || 0} · Рабочее время: ${plan.total_work_hours || 0} ч · Календарный интервал: ${plan.total_elapsed_hours || 0} ч · Период: ${plan.start || '—'} — ${plan.end || '—'}`;
+    this.renderTimeline(plan);
     table.replaceChildren();
     const scheduledTasks = plan.tasks || [];
     if (scheduledTasks.length) {
