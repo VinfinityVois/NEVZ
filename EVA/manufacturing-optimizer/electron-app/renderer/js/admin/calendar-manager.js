@@ -517,7 +517,7 @@ export class ProductionCalendarManager {
       row.appendChild(select);
       const phases = input('text', (rule.phases_hours || []).join(', '), 'phases');
       phases.dataset.phasesId = id;
-      phases.placeholder = 'Этапы, ч: 2, 3, 1.5';
+      phases.placeholder = 'Оставшиеся этапы, ч: 2, 3, 1.5';
       phases.hidden = select.value !== 'phase_boundary';
       select.addEventListener('change', () => { phases.hidden = select.value !== 'phase_boundary'; });
       row.appendChild(phases);
@@ -585,10 +585,19 @@ export class ProductionCalendarManager {
           laborHours > 0 && peopleCount > 0 ? laborHours / peopleCount : null],
         ['planned_hours', op.planned_hours]
       ];
-      const durationSource = candidates.find(([, value]) =>
-        value !== null && value !== undefined && value !== '' &&
-        Number.isFinite(Number(value)) && Number(value) > 0
-      );
+      let durationSource = null;
+      for (const candidate of candidates) {
+        const [label, value] = candidate;
+        if (value === null || value === undefined || value === '') continue;
+        const numeric = Number(value);
+        if (!Number.isFinite(numeric) || numeric < 0) {
+          throw new Error(`Операция №${id}: поле длительности «${label}» содержит некорректное значение. Исправьте исходные данные.`);
+        }
+        if (numeric > 0) {
+          durationSource = [label, numeric];
+          break;
+        }
+      }
       if (!durationSource) {
         missingDurations.push(id);
         return null;
