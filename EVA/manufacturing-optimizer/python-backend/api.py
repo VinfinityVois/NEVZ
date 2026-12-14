@@ -51,6 +51,10 @@ from operation_import_safety import (
     validate_import_batch,
     persist_operations_atomically,
 )
+from brigade_group_write_safety import (
+    BrigadeGroupWriteValidationError,
+    validate_brigade_group_payload,
+)
 from brigade_write_safety import (
     BrigadeWriteValidationError,
     validate_brigade_payload,
@@ -1851,86 +1855,210 @@ async def get_brigade_groups():
 
 @app.post("/brigade-groups", dependencies=[Depends(require_admin)])
 async def create_brigade_group(data: Dict):
-    """Создать группу бригад"""
+    """Create a brigade group after validating its public fields."""
+    try:
+        payload = validate_brigade_group_payload(data, creating=True)
+    except BrigadeGroupWriteValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
     conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "INSERT INTO brigade_groups (name, description) VALUES (?, ?)",
-        (data.get('name'), data.get('description', ''))
-    )
-    conn.commit()
-    group_id = cursor.lastrowid
-    conn.close()
-    return {"id": group_id, **data}
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.cursor()
+        duplicate = cursor.execute(
+            "SELECT id FROM brigade_groups WHERE name = ? COLLATE NOCASE",
+            (payload["name"],),
+        ).fetchone()
+        if duplicate:
+            raise HTTPException(status_code=409, detail="Группа с таким названием уже существует")
+        cursor.execute(
+            "INSERT INTO brigade_groups (name, description) VALUES (?, ?)",
+            (payload["name"], payload["description"]),
+        )
+        group_id = cursor.lastrowid
+        row = cursor.execute("SELECT * FROM brigade_groups WHERE id = ?", (group_id,)).fetchone()
+        conn.commit()
+        return dict(row)
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except sqlite3.IntegrityError:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=409, detail="Нарушено ограничение целостности группы")
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=500, detail="Не удалось создать группу бригад")
+    finally:
+        conn.close()
+
 
 @app.put("/brigade-groups/{group_id}", dependencies=[Depends(require_admin)])
 async def update_brigade_group(group_id: int, data: Dict):
-    """Обновить группу бригад"""
+    """Update only supplied group fields."""
+    try:
+        payload = validate_brigade_group_payload(data, creating=False)
+    except BrigadeGroupWriteValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
     conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "UPDATE brigade_groups SET name = ?, description = ? WHERE id = ?",
-        (data.get('name'), data.get('description', ''), group_id)
-    )
-    conn.commit()
-    conn.close()
-    return {"status": "updated"}
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.cursor()
+        current = cursor.execute("SELECT id FROM brigade_groups WHERE id = ?", (group_id,)).fetchone()
+        if not current:
+            raise HTTPException(status_code=404, detail="Группа бригад не найдена")
+        if "name" in payload:
+            duplicate = cursor.execute(
+                "SELECT id FROM brigade_groups WHERE name = ? COLLATE NOCASE AND id != ?",
+                (payload["name"], group_id),
+            ).fetchone()
+            if duplicate:
+                raise HTTPException(status_code=409, detail="Группа с таким названием уже существует")
+
+        assignments = [f"{field} = ?" for field in payload]
+        cursor.execute(
+            f"UPDATE brigade_groups SET {', '.join(assignments)} WHERE id = ?",
+            list(payload.values()) + [group_id],
+        )
+        row = cursor.execute("SELECT * FROM brigade_groups WHERE id = ?", (group_id,)).fetchone()
+        conn.commit()
+        return dict(row)
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except sqlite3.IntegrityError:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=409, detail="Нарушено ограничение целостности группы")
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=500, detail="Не удалось обновить группу бригад")
+    finally:
+        conn.close()
+
 
 @app.delete("/brigade-groups/{group_id}", dependencies=[Depends(require_admin)])
 async def delete_brigade_group(group_id: int):
-    """Удалить группу бригад"""
+    """Delete a group and its memberships, never the brigades themselves."""
     conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM brigade_groups WHERE id = ?", (group_id,))
-    conn.commit()
-    conn.close()
-    return {"status": "deleted"}
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.cursor()
+        group = cursor.execute("SELECT id FROM brigade_groups WHERE id = ?", (group_id,)).fetchone()
+        if not group:
+            raise HTTPException(status_code=404, detail="Группа бригад не найдена")
+        cursor.execute("DELETE FROM brigade_group_members WHERE group_id = ?", (group_id,))
+        cursor.execute("DELETE FROM brigade_groups WHERE id = ?", (group_id,))
+        conn.commit()
+        return {"status": "deleted", "group_id": group_id}
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=500, detail="Не удалось удалить группу бригад")
+    finally:
+        conn.close()
+
 
 @app.post("/brigade-groups/{group_id}/add-brigade", dependencies=[Depends(require_admin)])
 async def add_brigade_to_group(group_id: int, brigade_id: int):
-    """Добавить бригаду в группу"""
+    """Add an existing brigade to an existing group exactly once."""
+    if group_id <= 0 or brigade_id <= 0:
+        raise HTTPException(status_code=422, detail="Идентификаторы должны быть положительными")
     conn = get_db()
-    cursor = conn.cursor()
     try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.cursor()
+        if not cursor.execute("SELECT id FROM brigade_groups WHERE id = ?", (group_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Группа бригад не найдена")
+        if not cursor.execute("SELECT id FROM brigades WHERE id = ?", (brigade_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Бригада не найдена")
+        if cursor.execute(
+            "SELECT 1 FROM brigade_group_members WHERE group_id = ? AND brigade_id = ?",
+            (group_id, brigade_id),
+        ).fetchone():
+            raise HTTPException(status_code=409, detail="Бригада уже входит в эту группу")
         cursor.execute(
             "INSERT INTO brigade_group_members (group_id, brigade_id) VALUES (?, ?)",
-            (group_id, brigade_id)
+            (group_id, brigade_id),
         )
         conn.commit()
+        return {"status": "added", "group_id": group_id, "brigade_id": brigade_id}
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
     except sqlite3.IntegrityError:
-        pass
-    conn.close()
-    return {"status": "added", "group_id": group_id, "brigade_id": brigade_id}
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=409, detail="Не удалось создать связь группы и бригады")
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=500, detail="Не удалось добавить бригаду в группу")
+    finally:
+        conn.close()
+
 
 @app.post("/brigade-groups/{group_id}/remove-brigade", dependencies=[Depends(require_admin)])
 async def remove_brigade_from_group(group_id: int, brigade_id: int):
-    """Убрать бригаду из группы"""
+    """Remove only the membership relation; keep the brigade intact."""
+    if group_id <= 0 or brigade_id <= 0:
+        raise HTTPException(status_code=422, detail="Идентификаторы должны быть положительными")
     conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "DELETE FROM brigade_group_members WHERE group_id = ? AND brigade_id = ?",
-        (group_id, brigade_id)
-    )
-    conn.commit()
-    conn.close()
-    return {"status": "removed", "group_id": group_id, "brigade_id": brigade_id}
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.cursor()
+        if not cursor.execute("SELECT id FROM brigade_groups WHERE id = ?", (group_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Группа бригад не найдена")
+        if not cursor.execute("SELECT id FROM brigades WHERE id = ?", (brigade_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Бригада не найдена")
+        cursor.execute(
+            "DELETE FROM brigade_group_members WHERE group_id = ? AND brigade_id = ?",
+            (group_id, brigade_id),
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Бригада не состоит в этой группе")
+        conn.commit()
+        return {"status": "removed", "group_id": group_id, "brigade_id": brigade_id}
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise HTTPException(status_code=500, detail="Не удалось убрать бригаду из группы")
+    finally:
+        conn.close()
+
 
 @app.get("/brigade-groups/{group_id}/brigades", dependencies=[Depends(require_admin)])
 async def get_group_brigades(group_id: int):
-    """Получить бригады в группе"""
+    """Return brigades belonging to an existing group."""
     conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT b.* FROM brigades b
-        JOIN brigade_group_members m ON b.id = m.brigade_id
-        WHERE m.group_id = ?
-        ORDER BY b.name
-    """, (group_id,))
-    rows = cursor.fetchall()
-    conn.close()
-    return [dict(row) for row in rows]
+    try:
+        cursor = conn.cursor()
+        if not cursor.execute("SELECT id FROM brigade_groups WHERE id = ?", (group_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Группа бригад не найдена")
+        rows = cursor.execute("""
+            SELECT b.* FROM brigades b
+            JOIN brigade_group_members m ON b.id = m.brigade_id
+            WHERE m.group_id = ?
+            ORDER BY b.name
+        """, (group_id,)).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
 
-# ================================================================
 # РАБОЧИЕ
 # ================================================================
 
