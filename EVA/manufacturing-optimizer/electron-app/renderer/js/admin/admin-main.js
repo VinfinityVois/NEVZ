@@ -7071,73 +7071,88 @@ function getOptimizeCompare() {
     }
 }
 
+
 function renderReportsCompare() {
     const periodBox = document.getElementById('reportPeriodTable');
     const optBox = document.getElementById('reportOptimizeTable');
 
     if (periodBox) {
         const rows = buildPeriodReportRows();
-        periodBox.innerHTML = `
-          <table class="report-table" style="width:100%;border-collapse:collapse;font-size:13px;">
-            <thead>
-              <tr style="text-align:left;color:#64748b;border-bottom:1px solid #e2e8f0;">
-                <th style="padding:8px 6px;">Период</th>
-                <th style="padding:8px 6px;">Δ Завершено</th>
-                <th style="padding:8px 6px;">Δ В работе</th>
-                <th style="padding:8px 6px;">% сейчас</th>
-                <th style="padding:8px 6px;">% тогда</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${rows.map((r) => `
-                <tr style="border-bottom:1px solid #f1f5f9;">
-                  <td style="padding:8px 6px;font-weight:600;">${r.label}</td>
-                  <td style="padding:8px 6px;">${r.completed}</td>
-                  <td style="padding:8px 6px;">${r.inProgress}</td>
-                  <td style="padding:8px 6px;">${r.pctNow}%</td>
-                  <td style="padding:8px 6px;">${r.pctThen}${r.pctThen !== '—' ? '%' : ''}</td>
-                </tr>`).join('')}
-            </tbody>
-          </table>
-          <p style="font-size:11px;color:#94a3b8;margin-top:8px;">
-            Снимки дня пишутся при обновлении дашборда. Пока нет снимка за период — «нет данных».
-          </p>`;
+        periodBox.innerHTML = '<table class="report-table" style="width:100%;border-collapse:collapse;font-size:13px;">' +
+            '<thead><tr style="text-align:left;color:#64748b;border-bottom:1px solid #e2e8f0;">' +
+            '<th style="padding:8px 6px;">Период</th><th style="padding:8px 6px;">Δ Завершено</th>' +
+            '<th style="padding:8px 6px;">Δ В работе</th><th style="padding:8px 6px;">% сейчас</th><th style="padding:8px 6px;">% тогда</th></tr></thead><tbody>' +
+            rows.map(r => '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:8px 6px;font-weight:600;">' +
+                escapeHtml(r.label) + '</td><td>' + escapeHtml(r.completed) + '</td><td>' +
+                escapeHtml(r.inProgress) + '</td><td>' + escapeHtml(r.pctNow) + '%</td><td>' +
+                escapeHtml(r.pctThen) + (r.pctThen !== '—' ? '%' : '') + '</td></tr>').join('') +
+            '</tbody></table><p style="font-size:11px;color:#94a3b8;margin-top:8px;">' +
+            'Снимки дня пишутся при обновлении дашборда. Пока нет снимка за период — «нет данных».</p>';
     }
 
-    if (optBox) {
-        const cmp = getOptimizeCompare();
-        if (!cmp) {
-            optBox.innerHTML = `<p style="color:#64748b;font-size:13px;">Ещё не было оптимизации в этой сессии. Нажмите «AI оптимизация».</p>`;
-        } else {
-            const b = cmp.before || {};
-            const a = cmp.after || {};
-            const d = cmp.delta || {};
-            const fmtD = (v) => (v > 0 ? `+${v}` : String(v ?? '—'));
-            optBox.innerHTML = `
-              <div style="font-size:12px;color:#64748b;margin-bottom:8px;">
-                Последняя оптимизация: ${new Date(cmp.date).toLocaleString('ru-RU')}
-              </div>
-              <table class="report-table" style="width:100%;border-collapse:collapse;font-size:13px;">
-                <thead>
-                  <tr style="text-align:left;color:#64748b;border-bottom:1px solid #e2e8f0;">
-                    <th style="padding:8px 6px;">Метрика</th>
-                    <th style="padding:8px 6px;">До</th>
-                    <th style="padding:8px 6px;">После</th>
-                    <th style="padding:8px 6px;">Δ</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:8px 6px;">Завершено</td><td>${b.completed ?? '—'}</td><td>${a.completed ?? '—'}</td><td>${fmtD(d.completed)}</td></tr>
-                  <tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:8px 6px;">В работе</td><td>${b.inProgress ?? '—'}</td><td>${a.inProgress ?? '—'}</td><td>${fmtD(d.inProgress)}</td></tr>
-                  <tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:8px 6px;">Блок</td><td>${b.blocked ?? '—'}</td><td>${a.blocked ?? '—'}</td><td>${fmtD(d.blocked)}</td></tr>
-                  <tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:8px 6px;">% выполнения</td><td>${b.pct ?? '—'}%</td><td>${a.pct ?? '—'}%</td><td>—</td></tr>
-                  <tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:8px 6px;">Крит. путь (длина)</td><td>${b.criticalLen ?? '—'}</td><td>${a.criticalLen ?? '—'}</td><td>${fmtD(d.criticalLen)}</td></tr>
-                  <tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:8px 6px;">Разрывы</td><td>${b.gaps ?? '—'}</td><td>${a.gaps ?? '—'}</td><td>${fmtD(d.gaps)}</td></tr>
-                  <tr><td style="padding:8px 6px;">Длительность проекта</td><td>—</td><td>${a.projectDuration != null ? Number(a.projectDuration).toFixed(1) + ' дн' : '—'}</td><td>—</td></tr>
-                </tbody>
-              </table>`;
-        }
+    if (!optBox) return;
+    const saved = getOptimizeCompare();
+    const cmp = saved && saved.planComparison;
+    if (!cmp || cmp.success === false) {
+        const message = saved && saved.comparisonError
+            ? 'Сравнение плана недоступно: ' + escapeHtml(saved.comparisonError)
+            : 'Сравнение появится после успешного запуска оптимизации.';
+        optBox.innerHTML = '<p style="color:#64748b;font-size:13px;">' + message + '</p>';
+        return;
     }
+
+    const fmt = (value, suffix) => value == null || !Number.isFinite(Number(value))
+        ? '—' : Number(value).toFixed(2) + (suffix || '');
+    const metricRows = (cmp.comparison || []).map(row =>
+        '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:8px 6px;">' +
+        escapeHtml(row.label_ru || row.metric) + '</td><td style="padding:8px 6px;">' +
+        fmt(row.before) + '</td><td style="padding:8px 6px;">' + fmt(row.after) +
+        '</td><td style="padding:8px 6px;">' + fmt(row.delta) + '</td><td style="padding:8px 6px;">' +
+        fmt(row.pct_change, '%') + '</td></tr>'
+    ).join('');
+
+    const postRows = (cmp.posts_comparison || []).map(row =>
+        '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:7px 6px;font-weight:600;">Пост ' +
+        escapeHtml(row.post) + '</td><td style="padding:7px 6px;">' + fmt(row.before && row.before.utilization_pct, '%') +
+        '</td><td style="padding:7px 6px;">' + fmt(row.after && row.after.utilization_pct, '%') +
+        '</td><td style="padding:7px 6px;">' + fmt(row.before && row.before.idle_days, ' дн') +
+        '</td><td style="padding:7px 6px;">' + fmt(row.after && row.after.idle_days, ' дн') + '</td></tr>'
+    ).join('');
+
+    const changed = (cmp.changed_operations || []).slice(0, 20).map(item => {
+        const labels = { post: 'пост', brigade_id: 'бригада', start: 'начало', end: 'окончание', start_day: 'начало (день)', end_day: 'окончание (день)' };
+        const fields = Object.entries(item.changes || {}).map(entry => {
+            const key = entry[0], value = entry[1];
+            return (labels[key] || key) + ': ' + String(value.before == null ? '—' : value.before) +
+                ' → ' + String(value.after == null ? '—' : value.after);
+        });
+        const title = item.change_type === 'added' ? 'добавлена' :
+            item.change_type === 'removed' ? 'удалена' : fields.join('; ');
+        return '<li>Операция ' + escapeHtml(item.task_id) + ': ' + escapeHtml(title) + '</li>';
+    }).join('');
+
+    const changedCount = (cmp.changed_operations || []).length;
+    optBox.innerHTML =
+        '<div style="font-size:12px;color:#64748b;margin-bottom:8px;">Сравнение сформировано: ' +
+        (saved.date ? new Date(saved.date).toLocaleString('ru-RU') : '—') + '</div>' +
+        '<p style="font-size:13px;font-weight:600;margin:0 0 12px;">' + escapeHtml(cmp.summary_ru || 'Сравнение выполнено') + '</p>' +
+        '<h4 style="font-size:13px;margin:12px 0 6px;">Основные показатели</h4>' +
+        '<div style="overflow-x:auto;"><table class="report-table" style="width:100%;border-collapse:collapse;font-size:12px;">' +
+        '<thead><tr style="text-align:left;color:#64748b;border-bottom:1px solid #e2e8f0;">' +
+        '<th style="padding:8px 6px;">Метрика</th><th style="padding:8px 6px;">До</th><th style="padding:8px 6px;">После</th>' +
+        '<th style="padding:8px 6px;">Δ</th><th style="padding:8px 6px;">Δ %</th></tr></thead><tbody>' +
+        (metricRows || '<tr><td colspan="5" style="padding:8px;">Нет сопоставимых метрик</td></tr>') +
+        '</tbody></table></div>' +
+        '<h4 style="font-size:13px;margin:16px 0 6px;">Загрузка и простой постов</h4>' +
+        '<div style="overflow-x:auto;"><table class="report-table" style="width:100%;border-collapse:collapse;font-size:12px;">' +
+        '<thead><tr style="text-align:left;color:#64748b;border-bottom:1px solid #e2e8f0;">' +
+        '<th style="padding:7px 6px;">Пост</th><th style="padding:7px 6px;">Загрузка до</th><th style="padding:7px 6px;">Загрузка после</th>' +
+        '<th style="padding:7px 6px;">Простой до</th><th style="padding:7px 6px;">Простой после</th></tr></thead><tbody>' +
+        postRows + '</tbody></table></div>' +
+        '<h4 style="font-size:13px;margin:16px 0 6px;">Изменённые операции (' + changedCount + ')</h4>' +
+        (changed ? '<ul style="font-size:12px;padding-left:18px;margin:0;">' + changed + '</ul>' :
+            '<p style="font-size:12px;color:#64748b;">Назначения и интервалы не изменились либо исходные данные отсутствуют.</p>') +
+        '<p style="font-size:11px;color:#94a3b8;margin-top:10px;">Загрузка и простой рассчитываются только при наличии временных интервалов. Неизвестные значения отображаются как «—».</p>';
 }
 
 window.renderReportsCompare = renderReportsCompare;
@@ -7413,9 +7428,10 @@ async function runOptimization() {
         
         await loadAIRecommendations();
         
-        // --- снимок ПОСЛЕ + сравнение ---
+
+        // --- Сравнение исходного производственного плана с результатом оптимизации ---
         const afterOpt = captureOpsSnapshot('after_optimize');
-        if (result?.summary) {
+        if (result && result.summary) {
             afterOpt.criticalLen = (result.summary.criticalPath || []).length || afterOpt.criticalLen;
             afterOpt.projectDuration = result.summary.projectDuration ?? result.summary.duration ?? null;
         }
@@ -7423,17 +7439,54 @@ async function runOptimization() {
             ?? window.aiPanel?.lastGaps?.gaps?.length
             ?? afterOpt.gaps;
 
+        const beforePlan = {
+            tasks: ops2.map(op => {
+                const rawHours = Number(op.duration) > 0
+                    ? Number(op.duration)
+                    : (Number(op.labor_hours) > 0
+                        ? Number(op.labor_hours) / Math.max(1, Number(op.people_count) || 1)
+                        : null);
+                const startDate = op.start_date || op.planned_start || null;
+                const endDate = op.end_date || op.planned_end || null;
+                return {
+                    id: String(op.op_number ?? op.id),
+                    op_number: op.op_number ?? null,
+                    post: op.post ?? null,
+                    brigade_id: op.brigade_id ?? null,
+                    start: startDate ? (String(startDate).length === 10 ? String(startDate) + 'T00:00:00' : startDate) : null,
+                    end: endDate ? (String(endDate).length === 10 ? String(endDate) + 'T00:00:00' : endDate) : null,
+                    duration: rawHours != null ? rawHours / 8 : null,
+                    duration_days: rawHours != null ? rawHours / 8 : null
+                };
+            })
+        };
+        const optimizedPlan = result && (result.plan || result);
+        let planComparison = null;
+        let comparisonError = null;
+        if (result && result.success && optimizedPlan && Array.isArray(optimizedPlan.tasks)) {
+            const compared = await aiPanel.comparePlans(beforePlan, optimizedPlan);
+            if (compared && compared.success) {
+                planComparison = compared;
+            } else {
+                comparisonError = compared && compared.error ? compared.error : 'Сервер не вернул результат сравнения';
+            }
+        } else {
+            comparisonError = 'Оптимизация не вернула готовый план';
+        }
+
         const optCompare = {
             date: new Date().toISOString(),
             before: beforeOpt,
             after: afterOpt,
+            planComparison,
+            comparisonError,
             delta: {
                 completed: afterOpt.completed - beforeOpt.completed,
                 inProgress: afterOpt.inProgress - beforeOpt.inProgress,
                 blocked: afterOpt.blocked - beforeOpt.blocked,
                 gaps: (afterOpt.gaps ?? 0) - (beforeOpt.gaps ?? 0),
                 criticalLen: afterOpt.criticalLen - beforeOpt.criticalLen,
-                projectDuration: (afterOpt.projectDuration ?? null),
+                projectDuration: afterOpt.projectDuration ?? null,
             }
         };
         try {
