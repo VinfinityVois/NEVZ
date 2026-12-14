@@ -37,14 +37,17 @@ class AdminFiltersAndSidebarTests(unittest.TestCase):
         self.assertIn("allOperationsCache", body)
         self.assertIn("searchable.includes(search)", body)
         self.assertIn("op.status", body)
-        self.assertIn("op.brigade_id", body)
+        self.assertIn("getOperationBrigade(op)", body)
+        self.assertIn("searchTokens.every", body)
+        self.assertIn("operationBrigadeId !== brigade", body)
         self.assertIn("loadOperationsPageFromCache(1)", body)
         self.assertIn("window.filteredOperationsCache", body)
 
     def test_filter_text_handles_nullable_and_non_string_values(self):
-        body = self.function_body("applyFilters")
-        self.assertIn("String(value ?? '')", body)
-        self.assertIn("toLocaleLowerCase('ru')", body)
+        self.assertIn("String(value ?? '')", self.js)
+        self.assertIn("toLocaleLowerCase('ru')", self.js)
+        self.assertIn(".normalize('NFKC')", self.js)
+        self.assertIn(".replace(/ё/g, 'е')", self.js)
 
     def test_filter_controls_are_wired_to_filter_handlers(self):
         self.assertIn("searchOperations')?.addEventListener('input', filterOperations)", self.js)
@@ -62,6 +65,37 @@ class AdminFiltersAndSidebarTests(unittest.TestCase):
         self.assertIn("AdminState.workers", body)
         self.assertIn("data-summary", body)
         self.assertIn("updateAdminSidebarSummary();", self.function_body("renderAll"))
+
+
+    def test_brigade_search_includes_number_name_and_id(self):
+        self.assertIn("function getOperationBrigadeId(operation)", self.js)
+        self.assertIn("function getOperationBrigade(operation)", self.js)
+        self.assertIn("brigadeInfo.name", self.js)
+        self.assertIn("brigadeInfo.number", self.js)
+        self.assertIn("`№${number} — ${name}`", self.js)
+        self.assertIn("String(item?.id ?? '').trim() === key", self.js)
+
+    def test_gantt_does_not_invent_dates_for_unscheduled_operations(self):
+        body = self.function_body("renderGantt")
+        self.assertIn("scheduledOperations", body)
+        self.assertIn("isValidGanttDate", body)
+        self.assertIn("Без плановых дат", body)
+        self.assertNotIn("base.setDate", body)
+        self.assertNotIn("new Date();", body)
+
+    def test_gantt_workspace_is_visible_without_page_vertical_scroll(self):
+        self.assertIn('id="ganttScheduleInfo"', self.html)
+        self.assertIn('class="gantt-viewport"', self.html)
+        self.assertIn("#gantt-tab.tab-pane.active", self.css)
+        self.assertIn("height: 100%", self.css)
+        self.assertIn("overflow: hidden", self.css)
+        self.assertIn(".gantt-viewport", self.css)
+        self.assertIn("overflow: auto", self.css)
+
+    def test_admin_visual_refresh_is_scoped_to_admin_layout(self):
+        self.assertIn(".admin-layout .table-toolbar", self.css)
+        self.assertIn(".admin-layout .table thead th", self.css)
+        self.assertIn(".admin-layout .content-header", self.css)
 
     def test_sidebar_summary_styles_are_scoped_to_its_component(self):
         self.assertIn(".admin-sidebar-summary", self.css)
