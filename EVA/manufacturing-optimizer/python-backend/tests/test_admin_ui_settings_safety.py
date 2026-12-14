@@ -30,7 +30,9 @@ class AdminUiSettingsSafetyTests(unittest.TestCase):
 
 
     def test_avatar_upload_has_type_and_size_limits_and_handles_storage_errors(self):
-        init = self.function("initAdmin", "async function")
+        start = self.source.index("document.getElementById('avatarFileInput')")
+        end = self.source.index("document.getElementById('admChangePassBtn')", start)
+        init = self.source[start:end]
         self.assertIn("image/png", init)
         self.assertIn("image/jpeg", init)
         self.assertIn("image/webp", init)
