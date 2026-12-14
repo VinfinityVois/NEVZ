@@ -365,8 +365,14 @@ def extract_plan_metrics(plan: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         if due is None or end is None:
             continue
         try:
-            due_dt = datetime.fromisoformat(str(due).replace("Z", "+00:00"))
-            end_dt = datetime.fromisoformat(str(end).replace("Z", "+00:00"))
+            due_text = str(due).strip()
+            end_text = str(end).strip()
+            due_dt = datetime.fromisoformat(due_text.replace("Z", "+00:00"))
+            end_dt = datetime.fromisoformat(end_text.replace("Z", "+00:00"))
+            if len(due_text) == 10:
+                due_dt += timedelta(days=1)
+            if len(end_text) == 10:
+                end_dt += timedelta(days=1)
             overdue += int(end_dt > due_dt)
             overdue_known = True
         except (TypeError, ValueError):
