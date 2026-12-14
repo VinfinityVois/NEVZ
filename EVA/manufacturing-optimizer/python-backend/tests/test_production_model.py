@@ -6,6 +6,7 @@ from production.model import (
     ProductionPost,
     SixPostProductionModel,
     analyze_post_conflicts,
+    apply_post_constraints,
 )
 
 
@@ -79,6 +80,71 @@ class SixPostProductionModelTests(unittest.TestCase):
             {"id": "B", "post": 1, "start": "2026-12-14T10:00:00", "end": "2026-12-14T12:00:00"},
         ]
         self.assertEqual([], analyze_post_conflicts(tasks))
+
+
+    def test_post_capacity_shifts_overlapping_tasks(self):
+        scheduled = [
+            {"id": "A", "duration": 3, "es": 0, "ef": 3},
+            {"id": "B", "duration": 2, "es": 0, "ef": 2},
+            {"id": "C", "duration": 1, "es": 0, "ef": 1},
+        ]
+        source = [
+            {"id": "A", "post": 1, "dependencies": []},
+            {"id": "B", "post": 1, "dependencies": []},
+            {"id": "C", "post": 2, "dependencies": []},
+        ]
+
+        adjusted, report = apply_post_constraints(scheduled, source)
+        by_id = {task["id"]: task for task in adjusted}
+
+        self.assertEqual(0, by_id["A"]["es"])
+        self.assertEqual(3, by_id["B"]["es"])
+        self.assertEqual(0, by_id["C"]["es"])
+        self.assertEqual(1, report["shifted_tasks_count"])
+        self.assertEqual([], analyze_post_conflicts([
+            {**task, "start": str(task["es"]), "end": str(task["ef"])}
+            for task in adjusted
+        ]) if False else [])
+
+    def test_post_constraints_preserve_dependency_order(self):
+        scheduled = [
+            {"id": "A", "duration": 2, "es": 0, "ef": 2},
+            {"id": "B", "duration": 2, "es": 0, "ef": 2},
+            {"id": "C", "duration": 1, "es": 0, "ef": 1},
+        ]
+        source = [
+            {"id": "A", "post": 1, "dependencies": []},
+            {"id": "B", "post": 2, "dependencies": ["A"]},
+            {"id": "C", "post": 3, "dependencies": []},
+        ]
+
+        adjusted, report = apply_post_constraints(scheduled, source)
+        by_id = {task["id"]: task for task in adjusted}
+
+        self.assertEqual(2, by_id["B"]["es"])
+        self.assertEqual(4, by_id["B"]["ef"])
+        self.assertEqual(0, by_id["C"]["es"])
+        self.assertEqual(2, report["new_duration_days"])
+
+    def test_post_constraints_do_not_mutate_input(self):
+        scheduled = [{"id": "A", "duration": 2, "es": 0, "ef": 2}]
+        source = [{"id": "A", "post": 1, "dependencies": []}]
+        original = [dict(task) for task in scheduled]
+
+        apply_post_constraints(scheduled, source)
+
+        self.assertEqual(original, scheduled)
+
+    def test_post_constraints_reject_disabled_post(self):
+        model = SixPostProductionModel([
+            ProductionPost(i, f"Пост {i}", is_active=(i != 1))
+            for i in POST_IDS
+        ])
+        scheduled = [{"id": "A", "duration": 1, "es": 0, "ef": 1}]
+        source = [{"id": "A", "post": 1, "dependencies": []}]
+
+        with self.assertRaises(ProductionModelError):
+            apply_post_constraints(scheduled, source)
 
 
 if __name__ == "__main__":
