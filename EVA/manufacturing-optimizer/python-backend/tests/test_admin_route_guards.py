@@ -44,6 +44,7 @@ class AdminRouteGuardTests(unittest.TestCase):
             with self.subTest(route=route):
                 self.assertIn(route, found)
                 self.assertIn("dependencies", found[route])
+                self.assertIn("Depends(require_admin)", API_SOURCE.read_text(encoding="utf-8"))
 
     def test_api_imports_server_side_admin_dependency(self):
         source = API_SOURCE.read_text(encoding="utf-8")
