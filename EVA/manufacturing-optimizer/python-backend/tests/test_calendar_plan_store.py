@@ -56,6 +56,8 @@ class CalendarPlanStoreTests(unittest.TestCase):
         with self.assertRaises(CalendarPlanStoreError):
             save_calendar_plan(self.path, {"tasks": "not-a-list"})
         with self.assertRaises(CalendarPlanStoreError):
+            save_calendar_plan(self.path, {"tasks": []}, metadata=[])
+        with self.assertRaises(CalendarPlanStoreError):
             save_calendar_plan(self.path, {"tasks": [{"duration": float("nan")}]})
 
     def test_corrupt_archive_is_not_silently_overwritten(self):
