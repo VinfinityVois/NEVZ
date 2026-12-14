@@ -1387,8 +1387,8 @@ async function loadPersonalQr(force) {
 async function changeBrigPassword() {
   const oldP = document.getElementById('bgOldPass')?.value || '';
   const newP = document.getElementById('bgNewPass')?.value || '';
-  if (newP.length < 4) {
-    alert('Новый пароль не короче 4 символов');
+  if (newP.length < 8) {
+    alert('Новый пароль не короче 8 символов');
     return;
   }
   const uid = State.user?.id;
