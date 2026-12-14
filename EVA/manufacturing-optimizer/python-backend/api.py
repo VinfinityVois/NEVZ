@@ -1683,6 +1683,8 @@ async def get_workers(
             workers.append(worker)
         
         return workers
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"ERROR in /workers: {e}")
         raise HTTPException(status_code=500, detail=str(e))
