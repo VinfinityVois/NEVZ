@@ -23,6 +23,7 @@ from production.shift_manager import (CalendarException, ShiftBreak, ShiftCalend
 from production.interval_scheduler import IntervalScheduler, IntervalSchedulingError
 from production.load_analytics import calculate_load_analytics
 from production.config_store import (CalendarConfigStoreError, default_config_path, load_calendar_config, save_calendar_config)
+from production.resource_calendar import intersect_calendars, subtract_intervals
 
 # --- Real-data ML pipeline (no synthetic rows) ---
 try:
@@ -578,11 +579,16 @@ def build_interval_schedule(req: IntervalScheduleRequest):
             "persisted": False, "scheduler_integrated": True,
         }
         if req.include_load_analytics:
-            analytics_calendars = {
-                **{f"post:{key}": value for key, value in posts.items()},
-                **{f"brigade:{key}": value for key, value in brigades.items()},
-                **{f"equipment:{key}": value for key, value in equipment.items()},
-            }
+            analytics_calendars = {}
+            for kind, profiles in (
+                ("post", posts), ("brigade", brigades), ("equipment", equipment)
+            ):
+                for key, resource_intervals in profiles.items():
+                    resource_key = f"{kind}:{key}"
+                    combined = intersect_calendars(plant, resource_intervals)
+                    analytics_calendars[resource_key] = subtract_intervals(
+                        combined, maintenance.get(resource_key, [])
+                    )
             response["load_analytics"] = calculate_load_analytics(
                 result["tasks"], analytics_calendars, bucket_windows=plant_shift_windows
             )
