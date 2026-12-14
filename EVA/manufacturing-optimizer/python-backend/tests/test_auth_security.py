@@ -77,6 +77,48 @@ class AuthSessionTests(unittest.TestCase):
             auth_api.require_admin({"id": 8, "role": "worker"})
         self.assertEqual(ctx.exception.status_code, 403)
 
+    def test_revoke_user_sessions_keeps_current_token_and_revokes_other_sessions(self):
+        current = auth_api.create_session({"id": 21, "role": "worker"})
+        other = auth_api.create_session({"id": 21, "role": "worker"})
+        unrelated = auth_api.create_session({"id": 22, "role": "worker"})
+
+        revoked = auth_api.revoke_user_sessions(21, except_token=current)
+
+        self.assertEqual(revoked, 1)
+        self.assertIn(current, auth_api._AUTH_SESSIONS)
+        self.assertNotIn(other, auth_api._AUTH_SESSIONS)
+        self.assertIn(unrelated, auth_api._AUTH_SESSIONS)
+
+    def test_login_rate_limit_blocks_repeated_failures_from_one_ip(self):
+        request = login_request()
+        keys = auth_api._login_rate_keys("worker-a", request)
+        for _ in range(auth_api._LOGIN_IP_FAILURE_LIMIT):
+            auth_api._record_login_failure(keys)
+
+        with self.assertRaises(HTTPException) as ctx:
+            auth_api._check_login_rate_limit("worker-a", request)
+
+        self.assertEqual(ctx.exception.status_code, 429)
+        self.assertIn("Retry-After", ctx.exception.headers)
+
+    def test_login_rate_limit_blocks_repeated_failures_for_account_across_ips(self):
+        keys = ("ip:192.0.2.1", "account:worker-a")
+        for _ in range(auth_api._LOGIN_ACCOUNT_FAILURE_LIMIT):
+            auth_api._record_login_failure(keys)
+
+        with self.assertRaises(HTTPException) as ctx:
+            auth_api._check_login_rate_limit(
+                "worker-a",
+                Request({
+                    "type": "http", "http_version": "1.1", "method": "POST",
+                    "scheme": "http", "path": "/auth/login", "raw_path": b"/auth/login",
+                    "query_string": b"", "headers": [],
+                    "client": ("192.0.2.2", 12345), "server": ("testserver", 80),
+                }),
+            )
+
+        self.assertEqual(ctx.exception.status_code, 429)
+
     def test_admin_login_requires_explicit_environment_password(self):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(HTTPException) as ctx:
