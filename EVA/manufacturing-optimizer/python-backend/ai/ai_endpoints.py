@@ -4,7 +4,7 @@ AI Endpoints — API для работы с ИИ-движком планиров
 
 from typing import List, Dict, Optional, Any
 from dataclasses import asdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from fastapi import APIRouter, HTTPException, Body
 from pydantic import BaseModel, Field
 import json
@@ -16,6 +16,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 from production.model import SixPostProductionModel, ProductionModelError
+from production.calendar import ProductionCalendar, ProductionCalendarError, WorkingInterval
 
 # --- Real-data ML pipeline (no synthetic rows) ---
 try:
@@ -166,6 +167,17 @@ class BuildPlanRequest(BaseModel):
     constraints: Optional[Dict[str, Any]] = None
 
 
+class CalendarIntervalIn(BaseModel):
+    start: datetime
+    end: datetime
+
+
+class CalendarPreviewRequest(BaseModel):
+    intervals: List[CalendarIntervalIn] = Field(..., min_items=1)
+    start: datetime
+    duration_hours: float = Field(..., gt=0)
+
+
 class ActualTaskIn(BaseModel):
     id: str
     status: str  # planned | in_progress | completed | blocked | delayed
@@ -192,6 +204,39 @@ def production_posts():
     """Конфигурация шести производственных постов (без изменения БД)."""
     model = SixPostProductionModel()
     return {"count": 6, "posts": [asdict(post) for post in model.posts]}
+
+
+@router.post("/calendar/preview")
+def preview_production_calendar(req: CalendarPreviewRequest):
+    """Проверить рабочие интервалы и рассчитать окончание операции.
+
+    Endpoint не сохраняет календарь и не меняет расписание или БД.
+    Длительность задаётся явно в рабочих часах.
+    """
+    try:
+        calendar = ProductionCalendar([
+            WorkingInterval(start=item.start, end=item.end)
+            for item in req.intervals
+        ])
+        duration = timedelta(hours=req.duration_hours)
+        finish = calendar.add_working_time(req.start, duration)
+        return {
+            "success": True,
+            "start": req.start.isoformat(),
+            "finish": finish.isoformat(),
+            "duration_hours": req.duration_hours,
+            "working_hours_in_calendar": calendar.working_time_between(
+                req.start, finish
+            ).total_seconds() / 3600,
+            "intervals": [
+                {"start": item.start.isoformat(), "end": item.end.isoformat()}
+                for item in calendar.intervals
+            ],
+            "persisted": False,
+            "scheduler_integrated": False,
+        }
+    except (ProductionCalendarError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
 @router.get("/status")
