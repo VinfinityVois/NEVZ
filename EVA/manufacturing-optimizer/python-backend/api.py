@@ -1956,6 +1956,10 @@ async def get_worker(worker_id: int, user: dict = Depends(get_current_user)):
 @app.post("/workers", dependencies=[Depends(require_admin)])
 async def create_worker(worker: WorkerCreate):
     """Create a worker after validating brigade membership and brigadier uniqueness."""
+    if not worker.name.strip() or not worker.login.strip():
+        raise HTTPException(status_code=422, detail="Имя и логин обязательны")
+    if worker.is_brigadier and worker.brigade_id is None:
+        raise HTTPException(status_code=422, detail="Бригадиру необходимо назначить бригаду")
     conn = get_db()
     try:
         conn.execute("BEGIN IMMEDIATE")
