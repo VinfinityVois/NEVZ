@@ -47,7 +47,16 @@ def subtract_intervals(
 ) -> list[WorkingInterval]:
     """Subtract maintenance, reservations or other blocks from availability."""
     source = _validate(available)
-    exclusions = _validate(blocked)
+    raw_exclusions = sorted(list(blocked), key=lambda item: item.start)
+    if not all(isinstance(item, WorkingInterval) for item in raw_exclusions):
+        raise ProductionCalendarError("Блокировки должны быть рабочими интервалами")
+    exclusions: list[WorkingInterval] = []
+    for item in raw_exclusions:
+        if exclusions and item.start <= exclusions[-1].end:
+            previous = exclusions.pop()
+            exclusions.append(WorkingInterval(previous.start, max(previous.end, item.end)))
+        else:
+            exclusions.append(item)
     result: list[WorkingInterval] = []
     j = 0
     for interval in source:
