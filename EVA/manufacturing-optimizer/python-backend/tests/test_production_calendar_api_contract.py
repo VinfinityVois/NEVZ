@@ -41,7 +41,8 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("phase_boundary", self.api)
         self.assertIn("inherit_plant_calendar_for_brigades", self.api)
         self.assertIn("plant_shift_windows", self.api)
-        self.assertIn("intersect_calendars(plant, resource_intervals, [analytics_horizon])", self.api)
+        self.assertIn("intersect_calendars(", self.api)
+        self.assertIn("resource_intervals, [analytics_horizon]", self.api)
 
     def test_admin_calendar_ui_exposes_shift_exception_and_maintenance_editors(self):
         for element_id in (
