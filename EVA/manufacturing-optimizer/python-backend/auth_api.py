@@ -29,11 +29,17 @@ _bearer = HTTPBearer(auto_error=False)
 
 
 def create_session(user: dict) -> str:
+    now = time.time()
+    # Удаляем просроченные записи, чтобы реестр не рос бесконечно.
+    for old_token, session in list(_AUTH_SESSIONS.items()):
+        if now >= session.get("expires", 0):
+            _AUTH_SESSIONS.pop(old_token, None)
+
     token = secrets.token_urlsafe(32)
     _AUTH_SESSIONS[token] = {
         "user": dict(user),
-        "created": time.time(),
-        "expires": time.time() + _SESSION_TTL_SECONDS,
+        "created": now,
+        "expires": now + _SESSION_TTL_SECONDS,
     }
     return token
 
