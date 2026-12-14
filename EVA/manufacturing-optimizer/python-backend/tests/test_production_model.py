@@ -9,6 +9,7 @@ from production.model import (
     apply_post_constraints,
     apply_resource_constraints,
     analyze_brigade_conflicts,
+    calculate_resource_critical_path,
 )
 
 
@@ -247,6 +248,46 @@ class SixPostProductionModelTests(unittest.TestCase):
         self.assertEqual(2, by_id["C"]["es"])
         self.assertEqual(5, by_id["D"]["es"])
         self.assertEqual(5, report["new_duration_days"])
+
+
+    def test_resource_critical_path_includes_resource_ordering(self):
+        scheduled = [
+            {"id": "A", "duration": 3, "es": 0, "ef": 3, "post": 1, "brigade_id": "B1"},
+            {"id": "B", "duration": 2, "es": 3, "ef": 5, "post": 1, "brigade_id": "B2"},
+            {"id": "C", "duration": 4, "es": 0, "ef": 4, "post": 2, "brigade_id": "B3"},
+        ]
+        source = [
+            {"id": "A", "dependencies": []},
+            {"id": "B", "dependencies": []},
+            {"id": "C", "dependencies": []},
+        ]
+        annotated, report = calculate_resource_critical_path(scheduled, source)
+        by_id = {task["id"]: task for task in annotated}
+        self.assertTrue(by_id["A"]["is_critical"])
+        self.assertTrue(by_id["B"]["is_critical"])
+        self.assertTrue(by_id["C"]["is_critical"])
+        self.assertEqual(["A", "B", "C"], report["critical_task_ids"])
+        self.assertEqual(5, report["project_duration_days"])
+
+    def test_resource_critical_path_calculates_float_for_noncritical_branch(self):
+        scheduled = [
+            {"id": "A", "duration": 2, "es": 0, "ef": 2, "post": 1, "brigade_id": "B1"},
+            {"id": "B", "duration": 4, "es": 0, "ef": 4, "post": 2, "brigade_id": "B2"},
+        ]
+        source = [{"id": "A", "dependencies": []}, {"id": "B", "dependencies": []}]
+        annotated, report = calculate_resource_critical_path(scheduled, source)
+        by_id = {task["id"]: task for task in annotated}
+        self.assertFalse(by_id["A"]["is_critical"])
+        self.assertEqual(2, by_id["A"]["total_float"])
+        self.assertTrue(by_id["B"]["is_critical"])
+        self.assertEqual(["B"], report["critical_task_ids"])
+
+    def test_resource_critical_path_does_not_mutate_input(self):
+        scheduled = [{"id": "A", "duration": 2, "es": 0, "ef": 2}]
+        source = [{"id": "A", "dependencies": []}]
+        original = [dict(task) for task in scheduled]
+        calculate_resource_critical_path(scheduled, source)
+        self.assertEqual(original, scheduled)
 
 
 if __name__ == "__main__":
