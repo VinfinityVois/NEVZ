@@ -668,7 +668,11 @@ export class ProductionCalendarManager {
       detailTable.appendChild(head);
       const body = node('tbody');
       buckets.forEach(item => {
-        const row = node('tr', item.overloaded ? 'is-overloaded' : '');
+        const utilization = Number(item.utilization_percent);
+        const heatClass = item.overloaded ? 'is-overloaded'
+          : utilization >= 80 ? 'is-high'
+          : utilization >= 50 ? 'is-medium' : 'is-low';
+        const row = node('tr', heatClass);
         row.appendChild(node('td', '', this.profileLabel(item.resource)));
         row.appendChild(node('td', '', item.bucket_label || '—'));
         row.appendChild(node('td', '', `${item.bucket_start} — ${item.bucket_end}`));
