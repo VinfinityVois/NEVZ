@@ -156,3 +156,20 @@ Regression coverage:
 - `tests/test_worker_assignment_safety.py` — transaction boundaries, existence checks, assignment ordering, password-safe logging, and generic error responses.
 
 Run the full Python suite from `python-backend` before using these routes.
+
+
+## 10. Brigade create/update integrity
+
+Administrator brigade creation and updates now validate payloads through `brigade_write_safety.py` before persistence:
+
+- Brigade names are required, trimmed, and limited to 120 characters.
+- Descriptions must be strings and are limited to 2,000 characters.
+- Maximum capacity must be an integer from 1 through 50; booleans and fractional values are rejected.
+- Efficiency must be a finite number from 0 through 2; NaN, infinity, booleans, and out-of-range values are rejected.
+- Importance accepts only `critical`, `high`, `medium`, or `low`.
+- Unknown fields are rejected instead of silently ignored.
+- `current_load` is not writable through brigade CRUD because it is a calculated operational value. Existing admin UI continues to send name, description, capacity, efficiency, and importance.
+- Creation explicitly persists importance, including the value already selected in the administrator form; previously the Pydantic create model silently ignored this field and the database default was used.
+- Both create and update use `BEGIN IMMEDIATE`, rollback on failure, and close the connection on every path. Update returns 404 for a missing brigade. Duplicate names return 409.
+
+The validation helper is independent from SQLite and has focused unit coverage in `tests/test_brigade_write_safety.py`. API integration checks verify transaction boundaries and route wiring. These tests do not alter the database schema or migrate existing data.
