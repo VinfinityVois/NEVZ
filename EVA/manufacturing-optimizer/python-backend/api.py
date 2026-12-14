@@ -63,6 +63,7 @@ from operation_write_safety import (
     OperationWriteValidationError,
     validate_operation_write,
     remove_operation_dependencies,
+    get_operation_delete_blockers,
 )
 
 # from api.ai_endpoints import router as ai_router
@@ -1512,6 +1513,18 @@ async def delete_operation(op_id: int):
         ).fetchone()
         if not target:
             raise HTTPException(status_code=404, detail="Операция не найдена")
+
+        # operation_history and ai_training_data are linked with ON DELETE CASCADE.
+        # Preserve these durable records by refusing to delete their parent operation.
+        delete_blockers = get_operation_delete_blockers(conn, op_id)
+        if delete_blockers:
+            details = ", ".join(
+                f"{table}: {count}" for table, count in sorted(delete_blockers.items())
+            )
+            raise HTTPException(
+                status_code=409,
+                detail=f"Операцию нельзя удалить: существуют связанные записи ({details})",
+            )
 
         remaining = [
             dict(row) for row in cursor.execute(
