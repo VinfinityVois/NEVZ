@@ -106,8 +106,14 @@ class OperationAuthorizationTests(unittest.TestCase):
         helper = ast.get_source_segment(source, funcs["_require_brigade_role"])
         update = ast.get_source_segment(source, funcs["update_operation"])
         self.assertIn('role == "admin"', helper)
-        self.assertIn('role == "brigadier"', helper)
+        # Brigadier is the baseline allowed role; workers are added only when
+        # the caller explicitly enables allow_worker.
+        self.assertIn('allowed_roles = {"brigadier"}', helper)
+        self.assertIn('if allow_worker:', helper)
         self.assertIn('allowed_roles.add("worker")', helper)
+        self.assertIn('if role not in allowed_roles:', helper)
+        self.assertIn('own_brigade = user.get("brigade_id")', helper)
+        self.assertIn('int(own_brigade) != int(brigade_id)', helper)
         self.assertIn('role == "worker"', update)
         self.assertIn('set(data) - {"status"}', update)
         self.assertIn('allowed_brigadier_fields = {"post", "name", "duration", "status", "brigade_id"}', update)
