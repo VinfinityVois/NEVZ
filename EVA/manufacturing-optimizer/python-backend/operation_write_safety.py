@@ -96,6 +96,38 @@ def remove_operation_dependencies(
     return updates
 
 
+
+def get_operation_delete_blockers(conn: Any, operation_id: int) -> Dict[str, int]:
+    """Count durable records that must be preserved before deleting an operation.
+
+    Both tables use ON DELETE CASCADE in the current schema. A non-zero count
+    therefore blocks deletion to prevent silent loss of execution history or
+    AI training records.
+    """
+    if isinstance(operation_id, bool) or not isinstance(operation_id, int) or operation_id <= 0:
+        raise ValueError("operation_id must be a positive integer")
+
+    cursor = conn.cursor()
+    existing_tables = {
+        row[0]
+        for row in cursor.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name IN ('operation_history', 'ai_training_data')"
+        ).fetchall()
+    }
+    blockers: Dict[str, int] = {}
+    for table in ("operation_history", "ai_training_data"):
+        if table not in existing_tables:
+            continue
+        count = cursor.execute(
+            f"SELECT COUNT(*) FROM {table} WHERE operation_id = ?",
+            (operation_id,),
+        ).fetchone()[0]
+        if count:
+            blockers[table] = int(count)
+    return blockers
+
+
 def validate_operation_write(
     operation: Mapping[str, Any],
     existing_operations: Sequence[Mapping[str, Any]],
