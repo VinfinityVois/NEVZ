@@ -3,9 +3,10 @@ AI Endpoints — API для работы с ИИ-движком планиров
 """
 
 from typing import List, Dict, Optional, Any
-from datetime import datetime
-from fastapi import APIRouter, HTTPException, Body, UploadFile, File
-from pydantic import BaseModel, Field
+from dataclasses import asdict
+from datetime import datetime, timedelta
+from fastapi import APIRouter, HTTPException, Body, UploadFile, File, Depends
+from pydantic import BaseModel, Field, StrictBool, StrictInt
 import json
 import logging
 import os
@@ -13,6 +14,10 @@ import sqlite3
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+from auth_api import require_admin
+from production.model import SixPostProductionModel, ProductionModelError, ProductionPost
+from production.calendar import ProductionCalendar, ProductionCalendarError, WorkingInterval
 
 # --- Real-data ML pipeline (no synthetic rows) ---
 try:
@@ -107,7 +112,71 @@ except ImportError:
         AIEngine = None
         logger.error("AI Engine не найден. Проверьте установку пакета ai.")
 
-# router = APIRouter(prefix="/ai", tags=["AI"])
+# router = APIRouter(prefix="/ai", tags=["AI"], dependencies=[Depends(require_admin)])
+@router.get("/posts")
+def production_posts():
+    """Конфигурация шести производственных постов (без изменения БД)."""
+    model = SixPostProductionModel()
+    return {"count": 6, "posts": [asdict(post) for post in model.posts]}
+
+
+@router.post("/posts/validate")
+def validate_production_posts(req: ProductionPostsValidationRequest):
+    """Проверить черновик конфигурации шести постов без сохранения."""
+    try:
+        posts = [
+            ProductionPost(
+                id=item.id,
+                name=item.name.strip(),
+                is_active=item.is_active,
+                description=item.description.strip(),
+                capacity_hours_per_shift=item.capacity_hours_per_shift,
+                allowed_operation_types=tuple(item.allowed_operation_types),
+            )
+            for item in req.posts
+        ]
+        model = SixPostProductionModel(posts)
+        return {
+            "success": True,
+            "count": len(model.posts),
+            "posts": [asdict(post) for post in model.posts],
+            "persisted": False,
+        }
+    except ProductionModelError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.post("/calendar/preview")
+def preview_production_calendar(req: CalendarPreviewRequest):
+    """Проверить рабочие интервалы и рассчитать окончание операции.
+
+    Endpoint не сохраняет календарь и не меняет расписание или БД.
+    Длительность задаётся явно в рабочих часах.
+    """
+    try:
+        calendar = ProductionCalendar([
+            WorkingInterval(start=item.start, end=item.end)
+            for item in req.intervals
+        ])
+        duration = timedelta(hours=req.duration_hours)
+        finish = calendar.add_working_time(req.start, duration)
+        return {
+            "success": True,
+            "start": req.start.isoformat(),
+            "finish": finish.isoformat(),
+            "duration_hours": req.duration_hours,
+            "working_hours_in_calendar": calendar.working_time_between(
+                req.start, finish
+            ).total_seconds() / 3600,
+            "intervals": [
+                {"start": item.start.isoformat(), "end": item.end.isoformat()}
+                for item in calendar.intervals
+            ],
+            "persisted": False,
+            "scheduler_integrated": False,
+        }
+    except (ProductionCalendarError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 # 
 # Глобальный экземпляр движка (можно заменить на dependency injection)
 _engine: Optional[AIEngine] = None
@@ -178,6 +247,7 @@ class TaskIn(BaseModel):
     id: str
     name: str
     duration_days: float = Field(..., gt=0)
+    post: Optional[int] = Field(None, ge=1, le=6, description="Номер производственного поста: 1..6")
     dependencies: List[str] = []
     priority: int = 1
     required_skills: List[str] = []
@@ -212,6 +282,30 @@ class BuildPlanRequest(BaseModel):
     constraints: Optional[Dict[str, Any]] = None
 
 
+class ProductionPostIn(BaseModel):
+    id: StrictInt = Field(..., ge=1, le=6)
+    name: str = Field(..., min_length=1, max_length=120)
+    is_active: StrictBool = True
+    description: str = Field("", max_length=1000)
+    capacity_hours_per_shift: Optional[float] = Field(None, gt=0)
+    allowed_operation_types: List[str] = Field(default_factory=list)
+
+
+class ProductionPostsValidationRequest(BaseModel):
+    posts: List[ProductionPostIn] = Field(..., min_items=6, max_items=6)
+
+
+class CalendarIntervalIn(BaseModel):
+    start: datetime
+    end: datetime
+
+
+class CalendarPreviewRequest(BaseModel):
+    intervals: List[CalendarIntervalIn] = Field(..., min_items=1)
+    start: datetime
+    duration_hours: float = Field(..., gt=0)
+
+
 class ActualTaskIn(BaseModel):
     id: str
     status: str  # planned | in_progress | completed | blocked | delayed
@@ -232,7 +326,7 @@ class DetectReplanRequest(BaseModel):
 
 
 # ====================== Эндпоинты ======================
-router = APIRouter(prefix="/ai", tags=["AI"])
+router = APIRouter(prefix="/ai", tags=["AI"], dependencies=[Depends(require_admin)])
 @router.get("/status")
 def ai_status():
     """Текущий статус ИИ-движка"""
@@ -258,6 +352,9 @@ def build_plan(req: BuildPlanRequest):
 
     try:
         tasks = [t.dict() for t in req.tasks]
+        post_model = SixPostProductionModel()
+        for task in tasks:
+            post_model.validate_assignment(task.get("post"))
         brigades = [b.dict() for b in req.brigades]
         resources = [r.dict() for r in req.resources]
 
@@ -288,6 +385,8 @@ def build_plan(req: BuildPlanRequest):
             "recommendations": engine.get_recommendations(plan),
             "metrics": plan.get("metrics"),
         }
+    except ProductionModelError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
         logger.exception("Ошибка построения плана")
         raise HTTPException(status_code=400, detail=str(e))
