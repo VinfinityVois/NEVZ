@@ -1,6 +1,6 @@
 import unittest
 
-from production_model import (
+from production.model import (
     POST_IDS,
     ProductionModelError,
     ProductionPost,
