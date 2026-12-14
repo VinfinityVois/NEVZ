@@ -3327,7 +3327,7 @@ async def seed_test_data():
                 "[]",
                 "online",
                 w["login"],
-                hash_password("123456"),
+                hash_password(secrets.token_urlsafe(24)),
                 w.get("is_brigadier", 0)
             ))
             worker_id += 1
