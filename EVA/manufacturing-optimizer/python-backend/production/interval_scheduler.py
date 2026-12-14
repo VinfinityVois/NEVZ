@@ -274,9 +274,14 @@ class IntervalScheduler:
         candidates = list(dict.fromkeys(value for value in candidates if value in self.brigades))
 
         if not candidates:
-            needs_brigade = preferred is not None or bool(raw_candidates) or (
-                task.get("people_count") is not None and float(task.get("people_count") or 0) > 0
-            )
+            raw_people_count = task.get("people_count")
+            try:
+                needs_people = raw_people_count is not None and float(raw_people_count) > 0
+            except (TypeError, ValueError) as exc:
+                raise IntervalSchedulingError(
+                    f"Операция {task.get('id')}: people_count должен быть положительным числом"
+                ) from exc
+            needs_brigade = preferred is not None or bool(raw_candidates) or needs_people
             if needs_brigade:
                 raise IntervalSchedulingError(
                     f"Операция {task.get('id')}: нет доступных календарей бригад для автоматического назначения"
