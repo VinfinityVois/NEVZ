@@ -103,3 +103,81 @@ class SixPostProductionModel:
                 f"Операция типа {operation_type!r} не разрешена на посту {post_id}"
             )
         return post
+
+
+
+def analyze_post_conflicts(
+    scheduled_tasks: Iterable[dict],
+    model: Optional[SixPostProductionModel] = None,
+) -> list[dict]:
+    """Report simultaneous assignments to the same single-capacity post.
+
+    This is diagnostic only: it never changes dates or drops operations.
+    """
+    from datetime import datetime
+
+    registry = model or SixPostProductionModel()
+    grouped: dict[int, list[dict]] = {}
+
+    def parse(value):
+        if not value:
+            return None
+        try:
+            result = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            # Compare instants consistently when one source omits a timezone.
+            return result.replace(tzinfo=None)
+        except (TypeError, ValueError):
+            return None
+
+    conflicts: list[dict] = []
+    for task in scheduled_tasks:
+        post_id = task.get("post")
+        if post_id is None:
+            continue
+        try:
+            post = registry.get_post(post_id)
+        except ProductionModelError:
+            conflicts.append({
+                "type": "invalid_post",
+                "task_id": task.get("id"),
+                "post_id": post_id,
+                "message": f"Операция {task.get('id')} назначена на неизвестный пост {post_id}",
+            })
+            continue
+
+        start = parse(task.get("start"))
+        end = parse(task.get("end"))
+        if not post.is_active:
+            conflicts.append({
+                "type": "disabled_post",
+                "post_id": post.id,
+                "task_id": task.get("id"),
+                "message": f"Пост {post.id} отключён, но на него назначена операция {task.get('id')}",
+            })
+        if start is None or end is None or end <= start:
+            continue
+        grouped.setdefault(post.id, []).append({
+            "id": task.get("id"),
+            "start": start,
+            "end": end,
+        })
+
+    for post_id, tasks in grouped.items():
+        ordered = sorted(tasks, key=lambda item: (item["start"], item["end"]))
+        for index, current in enumerate(ordered):
+            for other in ordered[index + 1:]:
+                if other["start"] >= current["end"]:
+                    break
+                if current["start"] < other["end"] and other["start"] < current["end"]:
+                    conflicts.append({
+                        "type": "post_overlap",
+                        "post_id": post_id,
+                        "task_ids": [current["id"], other["id"]],
+                        "overlap_start": max(current["start"], other["start"]).isoformat(),
+                        "overlap_end": min(current["end"], other["end"]).isoformat(),
+                        "message": (
+                            f"Пересечение операций {current['id']} и {other['id']} "
+                            f"на посту {post_id}"
+                        ),
+                    })
+    return conflicts
