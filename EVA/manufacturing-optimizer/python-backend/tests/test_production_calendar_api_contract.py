@@ -1,0 +1,68 @@
+"""Static API contract checks for the administrator production calendar."""
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+API = ROOT / "ai" / "ai_endpoints.py"
+ADMIN_HTML = ROOT.parent / "electron-app" / "renderer" / "admin.html"
+ADMIN_JS = ROOT.parent / "electron-app" / "renderer" / "js" / "admin" / "calendar-manager.js"
+MAIN_JS = ROOT.parent / "electron-app" / "renderer" / "js" / "admin" / "admin-main.js"
+AI_PANEL_JS = ROOT.parent / "electron-app" / "renderer" / "js" / "admin" / "ai-panel.js"
+
+
+class ProductionCalendarApiContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.api = API.read_text(encoding="utf-8")
+        cls.html = ADMIN_HTML.read_text(encoding="utf-8")
+        cls.manager = ADMIN_JS.read_text(encoding="utf-8")
+        cls.main = MAIN_JS.read_text(encoding="utf-8")
+        cls.ai_panel = AI_PANEL_JS.read_text(encoding="utf-8")
+
+    def test_calendar_api_is_admin_only_and_has_config_endpoints(self):
+        self.assertIn("router = APIRouter(prefix=\"/ai\", tags=[\"AI\"], dependencies=[Depends(require_admin)])", self.api)
+        self.assertIn('@router.get("/calendar/config")', self.api)
+        self.assertIn('@router.put("/calendar/config")', self.api)
+        self.assertIn('@router.post("/calendar/interval-schedule")', self.api)
+        self.assertIn('@router.post("/calendar/load-analytics")', self.api)
+
+    def test_calendar_config_is_sidecar_not_sqlite_migration(self):
+        self.assertIn("default_config_path(get_db_path())", self.api)
+        self.assertIn("save_calendar_config", self.api)
+        self.assertIn("os.replace(temp_path, target)", (ROOT / "production" / "config_store.py").read_text(encoding="utf-8"))
+        self.assertNotIn("ALTER TABLE", self.api)
+
+    def test_api_supports_seven_day_mixed_profiles_and_operation_policies(self):
+        self.assertIn("shifts_by_weekday: Dict[int, List[ShiftTemplateIn]]", self.api)
+        self.assertIn("post_calendars", self.api)
+        self.assertIn("brigade_calendars", self.api)
+        self.assertIn("equipment_calendars", self.api)
+        self.assertIn("operation_policies", self.api)
+        self.assertIn("phase_boundary", self.api)
+        self.assertIn("inherit_plant_calendar_for_brigades", self.api)
+
+    def test_admin_calendar_ui_exposes_shift_exception_and_maintenance_editors(self):
+        for element_id in (
+            "calendar-tab", "calendarProfileSelect", "calendarWeekEditor",
+            "calendarAddExceptionBtn", "calendarAddMaintenanceBtn",
+            "calendarPolicies", "calendarLoadTable", "calendarPreviewBtn",
+        ):
+            self.assertIn(f'id="{element_id}"', self.html)
+
+    def test_calendar_manager_saves_config_and_builds_interval_plan(self):
+        self.assertIn("PUT', '/ai/calendar/config'", self.manager)
+        self.assertIn("POST', '/ai/calendar/interval-schedule'", self.manager)
+        self.assertIn("duration_hours", self.manager)
+        self.assertIn("interruption_policy", self.manager)
+        self.assertIn("load_analytics", self.manager)
+
+    def test_ai_optimization_uses_configured_shift_capacity_and_updates_gantt(self):
+        self.assertIn("getOptimizationOptions", self.main)
+        self.assertIn("schedulePlan", self.main)
+        self.assertIn("nevz:calendar-plan-updated", self.main)
+        self.assertIn("Number(options.hoursPerDay)", self.ai_panel)
+        self.assertIn("brigadeHours[String(b.id)]", self.ai_panel)
+
+
+if __name__ == "__main__":
+    unittest.main()
