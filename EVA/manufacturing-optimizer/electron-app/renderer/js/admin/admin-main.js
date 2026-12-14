@@ -270,6 +270,17 @@ function persistAIPaths() {
 
 const API_BASE = 'http://127.0.0.1:8000';
 
+function adminSessionHeaders(extra = {}) {
+    let auth = null;
+    try {
+        auth = window.electronAPI?.storage?.get('auth') || null;
+    } catch (_) {}
+    return {
+        ...extra,
+        ...(auth?.token ? { Authorization: `Bearer ${auth.token}` } : {})
+    };
+}
+
 
 const api = {
     async request(method, endpoint, data = null, isFormData = false) {
@@ -8411,7 +8422,7 @@ window.applyBridgeLink = async function (p) {
       showLoading('Применение связи...');
       const res = await fetch(`${API_BASE}/ai/gaps/apply`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminSessionHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           links: [{ from: String(p.from), to: String(p.to) }],
           persist: true
@@ -8593,7 +8604,7 @@ window.checkAIDataQuality = async function () {
       showLoading(`Применение ${links.length} связей...`);
       const res = await fetch(`${API_BASE}/ai/gaps/apply`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminSessionHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ links, persist: true })
       });
       const data = await res.json().catch(() => ({}));
