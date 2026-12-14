@@ -281,6 +281,7 @@ class ProductionCalendarConfigIn(BaseModel):
     hours_per_day: Optional[float] = Field(None, gt=0)
     planning_horizon_days: int = Field(90, ge=1, le=730)
     inherit_plant_calendar_for_brigades: bool = True
+    allow_brigade_reassignment: StrictBool = False
     operation_policies: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
 
 
@@ -556,9 +557,24 @@ def build_interval_schedule(req: IntervalScheduleRequest):
         }
         if req.inherit_plant_calendar_for_brigades:
             for task in req.tasks:
-                brigade_id = task.get("brigade_id")
-                if brigade_id is not None and str(brigade_id) not in brigades:
-                    brigades[str(brigade_id)] = list(plant)
+                brigade_ids = [task.get("brigade_id")]
+                if req.allow_brigade_reassignment:
+                    raw_candidates = task.get("brigade_candidates", [])
+                    if not isinstance(raw_candidates, (list, tuple, set)):
+                        raise ShiftCalendarError(
+                            f"Операция {task.get('id')}: brigade_candidates должен быть списком ID"
+                        )
+                    brigade_ids.extend(raw_candidates)
+                for brigade_id in brigade_ids:
+                    if brigade_id is None:
+                        continue
+                    normalized_id = str(brigade_id).strip()
+                    if not normalized_id:
+                        raise ShiftCalendarError(
+                            f"Операция {task.get('id')}: ID бригады не может быть пустым"
+                        )
+                    if normalized_id not in brigades:
+                        brigades[normalized_id] = list(plant)
         valid_resources = (
             {f"post:{key}" for key in posts}
             | {f"brigade:{key}" for key in brigades}
@@ -598,6 +614,7 @@ def build_interval_schedule(req: IntervalScheduleRequest):
             plant_calendar=plant, post_calendars=posts,
             brigade_calendars=brigades, equipment_calendars=equipment,
             maintenance=maintenance, hours_per_day=req.hours_per_day,
+            allow_brigade_reassignment=req.allow_brigade_reassignment,
         )
         result = scheduler.build(scheduled_tasks, start_at)
         response = {
