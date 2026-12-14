@@ -1119,21 +1119,47 @@ async def debug_relations():
 # ОПЕРАЦИИ - ОСНОВНЫЕ CRUD ЭНДПОИНТЫ (ПОСЛЕ СПЕЦИФИЧНЫХ)
 # ================================================================
 
+def _require_brigade_role(user: dict, brigade_id: Optional[int], *, allow_worker: bool = False):
+    role = user.get("role")
+    if role == "admin":
+        return
+    allowed_roles = {"brigadier"}
+    if allow_worker:
+        allowed_roles.add("worker")
+    if role not in allowed_roles:
+        raise HTTPException(status_code=403, detail="Недостаточно прав")
+    own_brigade = user.get("brigade_id")
+    if own_brigade is None or brigade_id is None or int(own_brigade) != int(brigade_id):
+        raise HTTPException(status_code=403, detail="Нет доступа к этой бригаде")
+
+
 @app.get("/operations")
-async def get_operations():
+async def get_operations(user: dict = Depends(get_current_user)):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM operations ORDER BY op_number")
+    if user.get("role") == "admin":
+        cursor.execute("SELECT * FROM operations ORDER BY op_number")
+    else:
+        brigade_id = user.get("brigade_id")
+        if brigade_id is None:
+            conn.close()
+            return []
+        cursor.execute(
+            "SELECT * FROM operations WHERE brigade_id = ? ORDER BY op_number",
+            (int(brigade_id),),
+        )
     rows = cursor.fetchall()
     conn.close()
     return [row_to_dict(row) for row in rows]
 
+
 @app.get("/operations/all")
-async def get_all_operations():
-    return await get_operations()
+async def get_all_operations(user: dict = Depends(get_current_user)):
+    return await get_operations(user)
+
 
 @app.get("/operations/{op_id}")
-async def get_operation(op_id: int):
+async def get_operation(op_id: int, user: dict = Depends(get_current_user)):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM operations WHERE id = ?", (op_id,))
@@ -1141,10 +1167,15 @@ async def get_operation(op_id: int):
     conn.close()
     if not row:
         raise HTTPException(status_code=404, detail="Операция не найдена")
+    if user.get("role") != "admin":
+        _require_brigade_role(user, row["brigade_id"], allow_worker=True)
     return row_to_dict(row)
 
+
 @app.post("/operations")
-async def create_operation(op: OperationCreate):
+async def create_operation(op: OperationCreate, user: dict = Depends(get_current_user)):
+    if user.get("role") != "admin":
+        _require_brigade_role(user, op.brigade_id)
     conn = get_db()
     cursor = conn.cursor()
     try:
@@ -1169,12 +1200,12 @@ async def create_operation(op: OperationCreate):
         raise HTTPException(status_code=400, detail="Операция с таким номером уже существует")
 
 @app.put("/operations/{op_id}")
-async def update_operation(op_id: int, op: OperationUpdate):
+async def update_operation(op_id: int, op: OperationUpdate, user: dict = Depends(get_current_user)):
     conn = get_db()
     cursor = conn.cursor()
 
     cursor.execute(
-        "SELECT id, status, actual_start, actual_end FROM operations WHERE id = ?",
+        "SELECT id, status, actual_start, actual_end, brigade_id FROM operations WHERE id = ?",
         (op_id,),
     )
     existing = cursor.fetchone()
@@ -1185,8 +1216,26 @@ async def update_operation(op_id: int, op: OperationUpdate):
     prev_status = existing[1]
     had_actual_start = existing[2] is not None
     had_actual_end = existing[3] is not None
-
+    current_brigade_id = existing[4]
     data = op.dict(exclude_unset=True)
+
+    role = user.get("role")
+    if role != "admin":
+        _require_brigade_role(user, current_brigade_id, allow_worker=True)
+        if role == "worker":
+            if set(data) - {"status"}:
+                conn.close()
+                raise HTTPException(status_code=403, detail="Работник может изменять только статус своей операции")
+            if data.get("status") not in {"in_progress", "completed"}:
+                conn.close()
+                raise HTTPException(status_code=403, detail="Недопустимый статус операции")
+        elif role == "brigadier":
+            if "brigade_id" in data and (
+                data["brigade_id"] is None
+                or int(data["brigade_id"]) != int(user.get("brigade_id"))
+            ):
+                conn.close()
+                raise HTTPException(status_code=403, detail="Нельзя переназначить операцию в другую бригаду")
     if data:
         updates = []
         params = []
@@ -1247,7 +1296,7 @@ async def update_operation(op_id: int, op: OperationUpdate):
 
     return result
 
-@app.delete("/operations/{op_id}")
+@app.delete("/operations/{op_id}", dependencies=[Depends(require_admin)])
 async def delete_operation(op_id: int):
     conn = get_db()
     cursor = conn.cursor()
