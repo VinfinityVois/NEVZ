@@ -129,6 +129,11 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("const pauseOffset = Math.min(240, Math.max(0, shiftDuration - 30))", self.manager)
         self.assertIn("clockFromOffset(startClock, pauseOffset)", self.manager)
 
+    def test_calendar_editor_does_not_seed_unverified_nevz_shift_hours(self):
+        self.assertIn("start: '', end: '', breaks: []", self.manager)
+        self.assertNotIn("start: '08:00', end: '16:00'", self.manager)
+        self.assertIn("Сначала укажите начало и окончание смены", self.manager)
+
     def test_phase_duration_input_rejects_invalid_tokens_instead_of_silently_dropping_them(self):
         self.assertIn("tokens.some(value => !value)", self.manager)
         self.assertIn("values.some(value => !Number.isFinite(value) || value <= 0)", self.manager)
