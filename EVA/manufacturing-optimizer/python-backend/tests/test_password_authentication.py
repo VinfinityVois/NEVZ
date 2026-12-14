@@ -143,6 +143,33 @@ class PasswordAuthenticationTests(unittest.TestCase):
             )
         self.assertEqual(result["user"]["role"], "admin")
 
+    def test_password_change_verifies_current_password_and_stores_hash(self):
+        auth_api.change_password(
+            auth_api.PasswordChange(
+                worker_id=7,
+                old_password="legacy-secret",
+                new_password="brand-new-secret",
+            ),
+            user={"id": 7, "role": "worker"},
+        )
+        conn = self.connect()
+        stored = conn.execute("SELECT password FROM workers WHERE id = 7").fetchone()[0]
+        conn.close()
+        self.assertTrue(is_password_hash(stored))
+        self.assertTrue(verify_password("brand-new-secret", stored))
+
+    def test_password_change_rejects_wrong_current_password(self):
+        with self.assertRaises(HTTPException) as ctx:
+            auth_api.change_password(
+                auth_api.PasswordChange(
+                    worker_id=7,
+                    old_password="incorrect",
+                    new_password="brand-new-secret",
+                ),
+                user={"id": 7, "role": "worker"},
+            )
+        self.assertEqual(ctx.exception.status_code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()
