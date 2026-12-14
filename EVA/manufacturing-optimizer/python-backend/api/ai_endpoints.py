@@ -523,6 +523,7 @@ def build_interval_schedule(req: IntervalScheduleRequest):
             start_at,
             max(window.end for _, window in plant_shift_windows),
         )
+        plant = intersect_calendars(plant, [analytics_horizon])
         posts = {}
         for raw_id, profile in req.post_calendars.items():
             try:
