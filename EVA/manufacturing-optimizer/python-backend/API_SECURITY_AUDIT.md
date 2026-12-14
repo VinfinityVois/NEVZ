@@ -207,3 +207,38 @@ If no history/training records exist, the existing deletion flow remains: refere
 
 Regression coverage:
 - `tests/test_operation_write_safety.py` — blocker counts, zero-count behavior, missing-table compatibility, invalid IDs, and route ordering before the SQL delete.
+
+## 13. Brigade task and schedule write integrity
+
+The brigade task and schedule mutation endpoints now acquire a SQLite `BEGIN IMMEDIATE` transaction before reading the task/brigade/worker records used for authorization and assignment validation. This keeps the ownership check and the write in one serialized transaction, preventing a concurrent worker transfer from invalidating the assignment check between read and save.
+
+Covered mutation routes:
+- `POST /brigade-tasks`
+- `PUT /brigade-tasks/{task_id}`
+- `DELETE /brigade-tasks/{task_id}`
+- `POST /brigade-tasks/{task_id}/assign`
+- `POST /brigade-schedule`
+- `PUT /brigade-schedule/{task_id}`
+- `DELETE /brigade-schedule/{task_id}`
+
+Validation in `brigade_task_write_safety.py` rejects:
+- Empty or overlong task titles and overlong/non-string descriptions.
+- Unknown task priorities or statuses.
+- Invalid task types.
+- Non-positive, boolean, or non-integer brigade/worker identifiers.
+- Negative, non-finite, boolean, or non-numeric estimated/actual hours.
+- Invalid/non-canonical ISO dates.
+- A schedule due date earlier than its scheduled date.
+
+Schedule updates validate the new due date against the persisted scheduled date, even though the current update API does not allow changing that scheduled date. Assignment to a worker remains restricted to a worker who belongs to the task's brigade; this check runs inside the same immediate transaction as the write.
+
+Existing role boundaries are preserved:
+- Administrators retain cross-brigade management.
+- Brigadiers can manage tasks and schedules only in their own brigade and retain the existing field allowlists.
+- Workers can update only their own assigned task/schedule progress fields.
+- Workers cannot create, reassign, or delete tasks or schedule entries.
+
+All write handlers explicitly roll back on HTTP and unexpected errors and close their connection. The existing renderer endpoints and payload shapes are unchanged. No schema migration or database initialization was performed.
+
+Regression coverage:
+- `tests/test_brigade_task_write_safety.py` — payload validation, date ordering, numeric boundaries, transaction boundaries, assignment checks, role restrictions, and schedule update date validation.
