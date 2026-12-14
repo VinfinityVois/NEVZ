@@ -4,7 +4,7 @@ AI Endpoints — API для работы с ИИ-движком планиров
 
 from typing import List, Dict, Optional, Any
 from dataclasses import asdict
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from fastapi import APIRouter, HTTPException, Body, Depends
 from pydantic import BaseModel, Field, StrictBool, StrictInt
 import json
@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 from auth_api import require_admin
 from production.model import SixPostProductionModel, ProductionModelError, ProductionPost
-from production.calendar import ProductionCalendar, ProductionCalendarError, WorkingInterval
+from production.calendar import ProductionCalendar, ProductionCalendarError, WorkingInterval\nfrom production.shift_manager import (CalendarException, ShiftBreak, ShiftCalendarError, ShiftTemplate, WeeklyShiftCalendar)\nfrom production.interval_scheduler import IntervalScheduler, IntervalSchedulingError\nfrom production.load_analytics import calculate_load_analytics
 
 # --- Real-data ML pipeline (no synthetic rows) ---
 try:
@@ -191,6 +191,43 @@ class CalendarPreviewRequest(BaseModel):
     start: datetime
     duration_hours: float = Field(..., gt=0)
 
+class ShiftBreakIn(BaseModel):
+    start_minute: int = Field(..., ge=0)
+    end_minute: int = Field(..., gt=0)
+
+
+class ShiftTemplateIn(BaseModel):
+    id: str = Field(..., min_length=1, max_length=80)
+    name: str = Field(..., min_length=1, max_length=120)
+    start: str
+    end: str
+    breaks: List[ShiftBreakIn] = Field(default_factory=list)
+
+
+class WeeklyCalendarIn(BaseModel):
+    shifts_by_weekday: Dict[int, List[ShiftTemplateIn]] = Field(default_factory=dict)
+    # ISO date -> list of replacement shifts; null means a closed day.
+    exceptions: Dict[str, Optional[List[ShiftTemplateIn]]] = Field(default_factory=dict)
+
+
+class MaintenanceIntervalIn(BaseModel):
+    resource_key: str = Field(..., min_length=1, max_length=160)
+    start: datetime
+    end: datetime
+
+
+class IntervalScheduleRequest(BaseModel):
+    start_at: datetime
+    end_date: date
+    plant_calendar: WeeklyCalendarIn
+    post_calendars: Dict[str, WeeklyCalendarIn] = Field(default_factory=dict)
+    brigade_calendars: Dict[str, WeeklyCalendarIn] = Field(default_factory=dict)
+    equipment_calendars: Dict[str, WeeklyCalendarIn] = Field(default_factory=dict)
+    maintenance: List[MaintenanceIntervalIn] = Field(default_factory=list)
+    tasks: List[Dict[str, Any]] = Field(..., min_items=1)
+    hours_per_day: Optional[float] = Field(None, gt=0)
+    include_load_analytics: bool = True
+
 
 class ActualTaskIn(BaseModel):
     id: str
@@ -244,6 +281,150 @@ def validate_production_posts(req: ProductionPostsValidationRequest):
         }
     except ProductionModelError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+
+
+
+def _calendar_profile_to_intervals(
+    profile: WeeklyCalendarIn, start_date: date, end_date: date
+) -> list[WorkingInterval]:
+    shifts = {}
+    for weekday, templates in profile.shifts_by_weekday.items():
+        if weekday not in range(7):
+            raise ShiftCalendarError("День недели должен быть от 0 до 6")
+        shifts[weekday] = [
+            ShiftTemplate(
+                id=item.id,
+                name=item.name,
+                start=item.start,
+                end=item.end,
+                breaks=tuple(
+                    ShiftBreak(start_minute=pause.start_minute, end_minute=pause.end_minute)
+                    for pause in item.breaks
+                ),
+            )
+            for item in templates
+        ]
+
+    exceptions = {}
+    for raw_date, templates in profile.exceptions.items():
+        try:
+            exception_date = date.fromisoformat(raw_date)
+        except ValueError as exc:
+            raise ShiftCalendarError(f"Некорректная дата исключения: {raw_date}") from exc
+        if templates is None:
+            exceptions[exception_date] = CalendarException(None)
+        else:
+            exceptions[exception_date] = CalendarException(tuple(
+                ShiftTemplate(
+                    id=item.id,
+                    name=item.name,
+                    start=item.start,
+                    end=item.end,
+                    breaks=tuple(
+                        ShiftBreak(start_minute=pause.start_minute, end_minute=pause.end_minute)
+                        for pause in item.breaks
+                    ),
+                )
+                for item in templates
+            ))
+    calendar = WeeklyShiftCalendar(shifts, exceptions)
+    return [
+        WorkingInterval(start, end)
+        for start, end in calendar.intervals(start_date, end_date)
+    ]
+
+
+@router.post("/calendar/interval-schedule")
+def build_interval_schedule(req: IntervalScheduleRequest):
+    """Build a read-only schedule from explicit plant and resource shift calendars."""
+    if req.end_date < req.start_at.date():
+        raise HTTPException(status_code=422, detail="end_date не может быть раньше start_at")
+    # Include the previous date so a night shift already in progress at start_at
+    # is represented, and one extra date so overnight shifts at the horizon edge finish.
+    calendar_start = req.start_at.date() - timedelta(days=1)
+    calendar_end = req.end_date + timedelta(days=1)
+    try:
+        plant = _calendar_profile_to_intervals(
+            req.plant_calendar, calendar_start, calendar_end
+        )
+        posts = {}
+        for raw_id, profile in req.post_calendars.items():
+            try:
+                post_id = int(raw_id)
+            except (TypeError, ValueError) as exc:
+                raise ShiftCalendarError(f"Некорректный ID поста: {raw_id}") from exc
+            if post_id not in range(1, 7):
+                raise ShiftCalendarError("Календарь поста должен иметь ID от 1 до 6")
+            posts[str(post_id)] = _calendar_profile_to_intervals(
+                profile, calendar_start, calendar_end
+            )
+        brigades = {
+            str(key): _calendar_profile_to_intervals(profile, calendar_start, calendar_end)
+            for key, profile in req.brigade_calendars.items()
+        }
+        equipment = {
+            str(key): _calendar_profile_to_intervals(profile, calendar_start, calendar_end)
+            for key, profile in req.equipment_calendars.items()
+        }
+        maintenance = {}
+        for item in req.maintenance:
+            if item.end <= item.start:
+                raise ShiftCalendarError("Окончание технического перерыва должно быть позже начала")
+            maintenance.setdefault(item.resource_key, []).append(
+                WorkingInterval(item.start, item.end)
+            )
+
+        scheduler = IntervalScheduler(
+            plant_calendar=plant,
+            post_calendars=posts,
+            brigade_calendars=brigades,
+            equipment_calendars=equipment,
+            maintenance=maintenance,
+            hours_per_day=req.hours_per_day,
+        )
+        result = scheduler.build(
+            [dict(task) for task in req.tasks],
+            req.start_at,
+        )
+        response = {
+            "success": True,
+            "plan": result,
+            "calendar_range": {
+                "start": calendar_start.isoformat(),
+                "end": calendar_end.isoformat(),
+            },
+            "persisted": False,
+            "scheduler_integrated": True,
+        }
+        if req.include_load_analytics:
+            analytics_calendars = {
+                **{f"post:{key}": value for key, value in posts.items()},
+                **{f"brigade:{key}": value for key, value in brigades.items()},
+                **{f"equipment:{key}": value for key, value in equipment.items()},
+            }
+            response["load_analytics"] = calculate_load_analytics(
+                result["tasks"], analytics_calendars
+            )
+        return response
+    except (ShiftCalendarError, IntervalSchedulingError, ProductionCalendarError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.post("/calendar/load-analytics")
+def preview_calendar_load(req: IntervalScheduleRequest):
+    """Build a preview and return resource utilization without persisting it."""
+    response = build_interval_schedule(req)
+    return {
+        "success": response["success"],
+        "load_analytics": response.get("load_analytics", {}),
+        "plan_summary": {
+            "start": response["plan"]["start"],
+            "end": response["plan"]["end"],
+            "task_count": response["plan"]["task_count"],
+            "total_work_hours": response["plan"]["total_work_hours"],
+        },
+        "persisted": False,
+    }
 
 
 @router.post("/calendar/preview")
