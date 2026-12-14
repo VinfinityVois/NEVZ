@@ -355,7 +355,7 @@ def seed_database():
 
     conn.commit()
     conn.close()
-    print("[OK] Seed завершён (admin / admin123)")
+    print("[OK] Seed завершён")
 
 # ================================================================
 # 4. ИМПОРТ ИЗ CSV
