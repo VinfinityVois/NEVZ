@@ -101,10 +101,6 @@ class SixPostProductionModelTests(unittest.TestCase):
         self.assertEqual(3, by_id["B"]["es"])
         self.assertEqual(0, by_id["C"]["es"])
         self.assertEqual(1, report["shifted_tasks_count"])
-        self.assertEqual([], analyze_post_conflicts([
-            {**task, "start": str(task["es"]), "end": str(task["ef"])}
-            for task in adjusted
-        ]) if False else [])
 
     def test_post_constraints_preserve_dependency_order(self):
         scheduled = [
@@ -124,7 +120,7 @@ class SixPostProductionModelTests(unittest.TestCase):
         self.assertEqual(2, by_id["B"]["es"])
         self.assertEqual(4, by_id["B"]["ef"])
         self.assertEqual(0, by_id["C"]["es"])
-        self.assertEqual(2, report["new_duration_days"])
+        self.assertEqual(4, report["new_duration_days"])
 
     def test_post_constraints_do_not_mutate_input(self):
         scheduled = [{"id": "A", "duration": 2, "es": 0, "ef": 2}]
