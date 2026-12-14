@@ -60,6 +60,23 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("load_analytics", self.manager)
         self.assertIn("bucket_label", self.manager)
 
+    def test_calendar_schedule_enforces_the_configured_horizon(self):
+        self.assertIn("requested_horizon_days = (req.end_date - start_at.date()).days", self.api)
+        self.assertIn("requested_horizon_days > req.planning_horizon_days", self.api)
+        self.assertIn("Максимальный горизонт календарного планирования — 730 дней", self.api)
+
+    def test_calendar_manager_never_invents_missing_operation_duration(self):
+        self.assertIn("missingDurations", self.manager)
+        self.assertIn("duration_source", self.manager)
+        self.assertIn("Условные значения не подставляются", self.manager)
+        self.assertNotIn("op.people_count ? op.labor_hours / op.people_count : 1", self.manager)
+
+    def test_calendar_manager_normalizes_progress_and_checks_remaining_phases(self):
+        self.assertIn("const progressRatio = rawProgress > 1 ? rawProgress / 100 : rawProgress", self.manager)
+        self.assertIn("remaining phases", self.manager)
+        self.assertIn("Math.abs(phaseHours - rawHours)", self.manager)
+        self.assertIn("resource_ids: resourceIds.map(String)", self.manager)
+
     def test_ai_optimization_uses_configured_shift_capacity_and_updates_gantt(self):
         self.assertIn("getOptimizationOptions", self.main)
         self.assertIn("schedulePlan", self.main)
