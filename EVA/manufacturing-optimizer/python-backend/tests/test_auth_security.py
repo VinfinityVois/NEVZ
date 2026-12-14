@@ -1,5 +1,6 @@
 import os
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from fastapi import HTTPException
@@ -46,6 +47,27 @@ class AuthSessionTests(unittest.TestCase):
         auth_api._AUTH_SESSIONS[expired]["expires"] = 0
         auth_api.create_session({"id": 2, "role": "admin"})
         self.assertNotIn(expired, auth_api._AUTH_SESSIONS)
+
+    def test_concurrent_session_creation_produces_unique_tokens(self):
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            tokens = list(pool.map(
+                lambda index: auth_api.create_session({"id": index, "role": "worker"}),
+                range(100),
+            ))
+
+        self.assertEqual(len(tokens), 100)
+        self.assertEqual(len(set(tokens)), 100)
+        self.assertTrue(all(token in auth_api._AUTH_SESSIONS for token in tokens))
+
+    def test_session_expiration_uses_monotonic_clock(self):
+        with patch("auth_api.time.monotonic", return_value=1000.0):
+            token = auth_api.create_session({"id": 9, "role": "worker"})
+        with patch("auth_api.time.monotonic", return_value=1000.0 + auth_api._SESSION_TTL_SECONDS):
+            with self.assertRaises(HTTPException) as ctx:
+                auth_api.get_current_user(self.credentials(token))
+
+        self.assertEqual(ctx.exception.status_code, 401)
+        self.assertNotIn(token, auth_api._AUTH_SESSIONS)
 
     def test_missing_credentials_are_rejected(self):
         with self.assertRaises(HTTPException) as ctx:
