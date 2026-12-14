@@ -1253,7 +1253,7 @@ function normalizeOperationFilterText(value) {
     .normalize('NFKC')
     .toLocaleLowerCase('ru')
     .replace(/ё/g, 'е')
-    .replace(/\\s+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
