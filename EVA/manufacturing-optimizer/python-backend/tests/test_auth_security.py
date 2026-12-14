@@ -23,6 +23,12 @@ class AuthSessionTests(unittest.TestCase):
         token = auth_api.create_session(user)
         self.assertEqual(auth_api.get_current_user(self.credentials(token)), user)
 
+    def test_new_session_prunes_expired_sessions(self):
+        expired = auth_api.create_session({"id": 1, "role": "worker"})
+        auth_api._AUTH_SESSIONS[expired]["expires"] = 0
+        auth_api.create_session({"id": 2, "role": "admin"})
+        self.assertNotIn(expired, auth_api._AUTH_SESSIONS)
+
     def test_unknown_token_is_rejected(self):
         with self.assertRaises(HTTPException) as ctx:
             auth_api.get_current_user(self.credentials("not-a-session"))
