@@ -80,7 +80,7 @@ class AdminUiSettingsSafetyTests(unittest.TestCase):
         self.assertIn("return false", save)
 
     def test_sidebar_runtime_uses_validated_persisted_values(self):
-        sidebar = self.function("function initSidebarBehavior", "async function")
+        sidebar = self.function("initSidebarBehavior", "async function")
         self.assertIn("readAdminUiSetting('sidebarMode', 'click')", sidebar)
         self.assertIn("readAdminUiFlag('sidebarCollapsed', false)", sidebar)
 
