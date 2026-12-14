@@ -8245,8 +8245,14 @@ function renderGantt() {
     const container = document.getElementById('ganttChart');
     if (!container) return;
     container.innerHTML = '';
-    container.classList.toggle('gantt-readonly', !ganttEditMode);
-  
+    const calendarAwarePlan = Boolean(window.aiPanel?.lastPlan?.calendar_aware);
+    const editControl = document.getElementById('ganttEditMode');
+    if (editControl) {
+      editControl.disabled = calendarAwarePlan;
+      if (calendarAwarePlan) editControl.checked = false;
+    }
+    container.classList.toggle('gantt-readonly', !ganttEditMode || calendarAwarePlan);
+
     const ops = (window.allOperationsCache && window.allOperationsCache.length)
         ? window.allOperationsCache
         : (AdminState.operations || []);
@@ -8402,6 +8408,15 @@ function renderGantt() {
         highlightGanttPath(task._op_number);
       },
       on_date_change: function (task, start, end) {
+        if (window.aiPanel?.lastPlan?.calendar_aware) {
+          showNotification(
+            'Календарный план',
+            'Измените смены или правила операции во вкладке «Календарь производства» и пересчитайте расписание.',
+            'info'
+          );
+          renderGantt();
+          return;
+        }
         if (!ganttEditMode) {
           showNotification('Заблокировано', 'Включите «Редактирование»', 'warning');
           renderGantt();
