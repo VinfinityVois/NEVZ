@@ -7631,7 +7631,22 @@ function closeAllModals() {
     if (DOM.modalOverlay) DOM.modalOverlay.style.display = 'none';
 }
 
-async function logout() { try { await window.electronAPI?.navigation?.logout(); } catch (e) {} }
+async function logout() {
+  try {
+    const auth = window.electronAPI?.storage?.get('auth');
+    if (auth?.token) {
+      await fetch(`${API_BASE}/auth/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${auth.token}` }
+      });
+    }
+  } catch (e) {
+    console.warn('[Auth] Не удалось отозвать серверную сессию:', e);
+  }
+  try {
+    await window.electronAPI?.navigation?.logout();
+  } catch (e) {}
+}
 
 // Глобальные функции
 window.selectOperation = selectOperation;
