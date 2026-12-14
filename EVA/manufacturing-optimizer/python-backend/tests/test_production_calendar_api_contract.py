@@ -122,6 +122,15 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("hasCalendarHours", self.ai_panel)
         self.assertIn("capacity: Number(seats) * availableHours", self.ai_panel)
 
+    def test_optional_brigade_balancing_is_wired_from_admin_to_interval_scheduler(self):
+        self.assertIn('id="calendarAutoBalanceBrigades"', self.html)
+        self.assertIn("allow_brigade_reassignment: false", self.manager)
+        self.assertIn("brigade_candidates: brigadeCandidates", self.manager)
+        self.assertIn("allow_brigade_reassignment=req.allow_brigade_reassignment", self.api)
+        self.assertIn("allow_brigade_reassignment: StrictBool = False", self.api)
+        self.assertIn("allow_brigade_reassignment=True", (ROOT / "production" / "interval_scheduler.py").read_text(encoding="utf-8"))
+        self.assertIn("AdminState.brigades || []", self.main)
+
 
 if __name__ == "__main__":
     unittest.main()
