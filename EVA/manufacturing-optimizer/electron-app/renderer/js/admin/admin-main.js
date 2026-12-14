@@ -8278,6 +8278,7 @@ function renderGantt() {
         <div class="gantt-empty-state">
           <strong>Плановые даты пока не заданы</strong>
           <span>Сначала запустите AI-оптимизацию, чтобы получить рассчитанные интервалы, либо заполните плановые даты операций. Диаграмма не подставляет условные даты.</span>
+          <button class="btn btn-primary btn-sm" type="button" onclick="switchTab('ai')">Открыть AI-оптимизацию</button>
           <small>Операций без плановых дат: ${unscheduledCount}</small>
         </div>`;
       return;
