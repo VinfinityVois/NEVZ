@@ -77,6 +77,13 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("Math.abs(phaseHours - rawHours)", self.manager)
         self.assertIn("resource_ids: resourceIds.map(String)", self.manager)
 
+    def test_calendar_manager_maps_business_priorities_to_scheduler_order(self):
+        self.assertIn("priorityNames = { critical: 1, high: 2, medium: 3, normal: 3, low: 4 }", self.manager)
+        self.assertIn("priority,", self.manager)
+        scheduler = (ROOT / "production" / "interval_scheduler.py").read_text(encoding="utf-8")
+        self.assertIn("heappush(ready, (priority, order_index[task_id], task_id))", scheduler)
+        self.assertIn("1 = critical/highest priority", scheduler)
+
     def test_calendar_results_include_an_hourly_resource_timeline(self):
         self.assertIn('id="calendarTimeline"', self.html)
         self.assertIn("renderTimeline(plan)", self.manager)
