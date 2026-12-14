@@ -199,11 +199,12 @@ export class ProductionCalendarManager {
     if (kind === 'post' && (!/^\d+$/.test(id) || Number(id) < 1 || Number(id) > 6)) {
       return this.showStatus('Номер поста должен быть от 1 до 6.', 'error');
     }
-    const key = `${kind}:${id}`;
+    const normalizedId = kind === 'post' ? String(Number(id)) : id;
+    const key = `${kind}:${normalizedId}`;
     if (this.profileKeys().includes(key)) return this.showStatus('Такой календарь уже существует.', 'error');
     const map = kind === 'post' ? this.config.post_calendars
       : kind === 'brigade' ? this.config.brigade_calendars : this.config.equipment_calendars;
-    map[id] = emptyProfile(document.getElementById('calendarTimezone')?.value || 'Europe/Moscow');
+    map[normalizedId] = emptyProfile(document.getElementById('calendarTimezone')?.value || 'Europe/Moscow');
     this.selectedKey = key;
     document.getElementById('calendarNewProfileId').value = '';
     this.render();
