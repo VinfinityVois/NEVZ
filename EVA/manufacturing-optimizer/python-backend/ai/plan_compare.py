@@ -218,11 +218,12 @@ def _post_metrics(tasks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         interval for task in tasks if isinstance(task, dict)
         for interval in [_task_interval(task)] if interval is not None
     ]
+    all_intervals_known = bool(tasks) and len(all_intervals) == len(tasks)
     project_start = min((item[0] for item in all_intervals), default=None)
     project_end = max((item[1] for item in all_intervals), default=None)
     project_span = (
         max(0.0, project_end - project_start)
-        if project_start is not None and project_end is not None else None
+        if all_intervals_known and project_start is not None and project_end is not None else None
     )
 
     result = []
@@ -274,8 +275,8 @@ def _post_metrics(tasks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             "span_days": round(project_span, 4) if project_span is not None else None,
             "idle_days": round(idle, 4) if idle is not None else None,
             "utilization_pct": round(utilization, 2) if utilization is not None else None,
-            "overlap_days": round(overlap_days, 4) if intervals else (0.0 if project_span is not None else None),
-            "intervals_known": len(intervals) == len(post_tasks),
+            "overlap_days": round(overlap_days, 4) if all_intervals_known else None,
+            "intervals_known": all_intervals_known and len(intervals) == len(post_tasks),
         })
     return result
 
