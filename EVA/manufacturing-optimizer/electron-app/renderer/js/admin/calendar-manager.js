@@ -805,11 +805,12 @@ export class ProductionCalendarManager {
       start_date: response.plan.start,
       end_date: response.plan.end
     };
-    this.lastSchedule = response;
+    const scheduleResult = { ...response, plan: updatedPlan };
+    this.lastSchedule = scheduleResult;
     this.lastPlan = updatedPlan;
     if (window.aiPanel) window.aiPanel.lastPlan = updatedPlan;
-    this.renderResult(response);
-    window.dispatchEvent(new CustomEvent('nevz:calendar-plan-updated', { detail: response }));
+    this.renderResult(scheduleResult);
+    window.dispatchEvent(new CustomEvent('nevz:calendar-plan-updated', { detail: scheduleResult }));
     return updatedPlan;
   }
 
