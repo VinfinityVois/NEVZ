@@ -15,7 +15,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-from production.model import SixPostProductionModel
+from production.model import SixPostProductionModel, ProductionModelError
 
 # --- Real-data ML pipeline (no synthetic rows) ---
 try:
@@ -239,6 +239,8 @@ def build_plan(req: BuildPlanRequest):
             "plan": plan,
             "recommendations": engine.get_recommendations(plan)
         }
+    except ProductionModelError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
         logger.exception("Ошибка построения плана")
         raise HTTPException(status_code=400, detail=str(e))
