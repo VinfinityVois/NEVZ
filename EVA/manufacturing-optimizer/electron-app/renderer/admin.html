@@ -149,6 +149,36 @@
                     <span>Настройки</span>
                 </a>
             </nav>
+            <section class="admin-sidebar-summary" id="adminSidebarSummary" aria-label="Сводка производства">
+                <div class="admin-sidebar-summary__heading">
+                    <span>Сводка производства</span>
+                    <span class="admin-sidebar-summary__live" title="Данные из текущего состояния панели">●</span>
+                </div>
+                <div class="admin-sidebar-summary__grid">
+                    <div class="admin-sidebar-summary__metric">
+                        <strong data-summary="operations">0</strong>
+                        <span>Операций</span>
+                    </div>
+                    <div class="admin-sidebar-summary__metric">
+                        <strong data-summary="inProgress">0</strong>
+                        <span>В работе</span>
+                    </div>
+                    <div class="admin-sidebar-summary__metric">
+                        <strong data-summary="brigades">0</strong>
+                        <span>Бригад</span>
+                    </div>
+                    <div class="admin-sidebar-summary__metric">
+                        <strong data-summary="workers">0</strong>
+                        <span>Рабочих</span>
+                    </div>
+                </div>
+                <div class="admin-sidebar-summary__footer">
+                    <span>Ожидают: <b data-summary="pending">0</b></span>
+                    <span>Завершено: <b data-summary="completed">0</b></span>
+                </div>
+                <div class="admin-sidebar-summary__updated">Обновлено: <time data-summary="updated">—</time></div>
+            </section>
+
             
             <div class="sidebar-footer">
                 <div class="user-info" id="userInfo">
