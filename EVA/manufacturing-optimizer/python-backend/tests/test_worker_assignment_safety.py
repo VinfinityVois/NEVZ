@@ -87,6 +87,7 @@ class WorkerAssignmentSafetyTests(unittest.TestCase):
         self.assertIn('conn.rollback()', segment)
         self.assertIn('conn.close()', segment)
         self.assertIn('status_code=404', segment)
+        self.assertIn('revoke_user_sessions(worker_id)', segment)
 
     def test_worker_update_does_not_log_request_values(self):
         source, functions = handlers()
