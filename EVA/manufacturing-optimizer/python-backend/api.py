@@ -3360,7 +3360,7 @@ async def _startup_messaging():
         print("[WARN] messaging tables:", e)
 
 
-@app.post("/notifications/send")
+@app.post("/notifications/send", dependencies=[Depends(require_admin)])
 async def notifications_send(body: NotifySendBody):
     ensure_messaging_tables()
     conn = get_db()
@@ -3661,7 +3661,7 @@ async def admin_requests_create(body: AdminRequestBody):
         conn.close()
 
 
-@app.get("/admin-requests")
+@app.get("/admin-requests", dependencies=[Depends(require_admin)])
 async def admin_requests_list(status: str = "open", limit: int = 100):
     ensure_messaging_tables()
     conn = get_db()
