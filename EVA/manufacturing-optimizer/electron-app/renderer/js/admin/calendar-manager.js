@@ -663,13 +663,14 @@ export class ProductionCalendarManager {
       const detailTable = node('table', 'calendar-bucket-table');
       const head = node('thead');
       const headRow = node('tr');
-      ['Ресурс', 'Интервал', 'Занято', 'Доступно', 'Загрузка'].forEach(label => headRow.appendChild(node('th', '', label)));
+      ['Ресурс', 'Смена', 'Интервал', 'Занято', 'Доступно', 'Загрузка'].forEach(label => headRow.appendChild(node('th', '', label)));
       head.appendChild(headRow);
       detailTable.appendChild(head);
       const body = node('tbody');
       buckets.forEach(item => {
         const row = node('tr', item.overloaded ? 'is-overloaded' : '');
         row.appendChild(node('td', '', this.profileLabel(item.resource)));
+        row.appendChild(node('td', '', item.bucket_label || '—'));
         row.appendChild(node('td', '', `${item.bucket_start} — ${item.bucket_end}`));
         row.appendChild(node('td', '', `${item.booked_hours} ч`));
         row.appendChild(node('td', '', `${item.available_hours} ч`));
