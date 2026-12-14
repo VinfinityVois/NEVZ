@@ -606,7 +606,11 @@ async def auth_qr_poll(token: str):
     return {"status": "pending"}
 
 @app.get("/auth/qr/my")
-async def auth_qr_my(worker_id: int, refresh: int = 0):
+async def auth_qr_my(
+    worker_id: int,
+    refresh: int = 0,
+    user: dict = Depends(get_current_user),
+):
     """
     Личный QR сотрудника/бригадира для входа без пароля.
     Клиент: GET /auth/qr/my?worker_id=114&refresh=1
@@ -615,6 +619,8 @@ async def auth_qr_my(worker_id: int, refresh: int = 0):
         raise HTTPException(status_code=400, detail="worker_id required")
 
     wid = int(worker_id)
+    if user.get("role") != "admin" and int(user.get("id") or -1) != wid:
+        raise HTTPException(status_code=403, detail="Можно получить только собственный QR-код")
 
     # Проверяем, что сотрудник есть в БД
     conn = get_db()
@@ -737,7 +743,13 @@ async def auth_reset(body: AuthResetBody):
 
 
 @app.get("/auth/worker/{worker_id}/dashboard")
-async def auth_worker_dashboard(worker_id: int, horizon: str = "week"):
+async def auth_worker_dashboard(
+    worker_id: int,
+    horizon: str = "week",
+    user: dict = Depends(get_current_user),
+):
+    if user.get("role") != "admin" and int(user.get("id") or -1) != worker_id:
+        raise HTTPException(status_code=403, detail="Нет доступа к панели другого сотрудника")
     conn = get_db()
     try:
         cur = conn.cursor()
@@ -933,7 +945,7 @@ async def get_network_d3():
     
     return {"nodes": nodes, "links": links}
 
-@app.get("/operations/statistics" , dependencies=[Depends(get_current_user)])
+@app.get("/operations/statistics", dependencies=[Depends(require_admin)])
 async def get_operations_statistics():
     """Получить общую статистику по операциям"""
     conn = get_db()
@@ -1319,15 +1331,22 @@ async def delete_operation(op_id: int):
 # ================================================================
 
 @app.get("/brigades")
-async def get_brigades():
+async def get_brigades(user: dict = Depends(get_current_user)):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM brigades ORDER BY id")
+    if user.get("role") == "admin":
+        cursor.execute("SELECT * FROM brigades ORDER BY id")
+    else:
+        brigade_id = user.get("brigade_id")
+        if brigade_id is None:
+            conn.close()
+            return []
+        cursor.execute("SELECT * FROM brigades WHERE id = ? ORDER BY id", (brigade_id,))
     rows = cursor.fetchall()
     conn.close()
     return [dict(row) for row in rows]
 
-@app.get("/brigades/with-operations")
+@app.get("/brigades/with-operations", dependencies=[Depends(require_admin)])
 async def get_brigades_with_operations():
     """Получить бригады с количеством операций"""
     conn = get_db()
@@ -1372,7 +1391,8 @@ async def get_brigades_with_operations():
     return result
 
 @app.get("/brigades/{brigade_id}")
-async def get_brigade(brigade_id: int):
+async def get_brigade(brigade_id: int, user: dict = Depends(get_current_user)):
+    _require_brigade_role(user, brigade_id, allow_worker=True)
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM brigades WHERE id = ?", (brigade_id,))
@@ -1438,7 +1458,8 @@ async def delete_brigade(brigade_id: int):
     return {"status": "deleted", "id": brigade_id}
 
 @app.get("/brigades/{brigade_id}/workers")
-async def get_brigade_workers(brigade_id: int):
+async def get_brigade_workers(brigade_id: int, user: dict = Depends(get_current_user)):
+    _require_brigade_role(user, brigade_id, allow_worker=True)
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM workers WHERE brigade_id = ? ORDER BY is_brigadier DESC, name", (brigade_id,))
@@ -1447,12 +1468,14 @@ async def get_brigade_workers(brigade_id: int):
     return [row_to_dict(row) for row in rows]
 
 @app.post("/brigades/{brigade_id}/recalculate-load")
-async def recalc_brigade_load_route(brigade_id: int):
+async def recalc_brigade_load_route(brigade_id: int, user: dict = Depends(get_current_user)):
+    _require_brigade_role(user, brigade_id)
     """Пересчитать загрузку бригады"""
     return recalculate_brigade_load(brigade_id)
 
 @app.get("/brigades/{brigade_id}/statistics")
-async def get_brigade_statistics(brigade_id: int):
+async def get_brigade_statistics(brigade_id: int, user: dict = Depends(get_current_user)):
+    _require_brigade_role(user, brigade_id, allow_worker=True)
     """Get brigade statistics"""
     conn = get_db()
     cursor = conn.cursor()
@@ -1597,16 +1620,32 @@ async def get_group_brigades(group_id: int):
 # ================================================================
 
 @app.get("/workers")
-async def get_workers(brigade_id: Optional[int] = None):
-    """Получить всех рабочих"""
+async def get_workers(
+    brigade_id: Optional[int] = None,
+    user: dict = Depends(get_current_user),
+):
+    """Получить сотрудников в пределах доступной бригады."""
     try:
         conn = get_db()
         cursor = conn.cursor()
-        
-        if brigade_id:
-            cursor.execute("SELECT * FROM workers WHERE brigade_id = ? ORDER BY name", (brigade_id,))
+
+        role = user.get("role")
+        own_brigade = user.get("brigade_id")
+        if role == "admin":
+            if brigade_id is not None:
+                cursor.execute("SELECT * FROM workers WHERE brigade_id = ? ORDER BY name", (brigade_id,))
+            else:
+                cursor.execute("SELECT * FROM workers ORDER BY name")
+        elif own_brigade is not None:
+            if brigade_id is not None and int(brigade_id) != int(own_brigade):
+                conn.close()
+                raise HTTPException(status_code=403, detail="Нет доступа к сотрудникам другой бригады")
+            cursor.execute("SELECT * FROM workers WHERE brigade_id = ? ORDER BY name", (own_brigade,))
+        elif role == "worker":
+            cursor.execute("SELECT * FROM workers WHERE id = ? ORDER BY name", (user.get("id"),))
         else:
-            cursor.execute("SELECT * FROM workers ORDER BY name")
+            conn.close()
+            return []
         
         rows = cursor.fetchall()
         conn.close()
@@ -1628,16 +1667,26 @@ async def get_workers(brigade_id: Optional[int] = None):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/workers/{worker_id}")
-async def get_worker(worker_id: int):
+async def get_worker(worker_id: int, user: dict = Depends(get_current_user)):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM workers WHERE id = ?", (worker_id,))
+    cursor.execute("SELECT id, brigade_id FROM workers WHERE id = ?", (worker_id,))
     row = cursor.fetchone()
     if not row:
         conn.close()
         raise HTTPException(status_code=404, detail="Рабочий не найден")
+    if user.get("role") != "admin":
+        if user.get("role") == "brigadier":
+            if user.get("brigade_id") is None or int(row["brigade_id"] or -1) != int(user["brigade_id"]):
+                conn.close()
+                raise HTTPException(status_code=403, detail="Нет доступа к сотруднику другой бригады")
+        elif int(user.get("id") or -1) != worker_id:
+            conn.close()
+            raise HTTPException(status_code=403, detail="Нет доступа к профилю другого сотрудника")
+    cursor.execute("SELECT * FROM workers WHERE id = ?", (worker_id,))
+    full_row = cursor.fetchone()
     conn.close()
-    return row_to_dict(row)
+    return row_to_dict(full_row)
 
 @app.post("/workers", dependencies=[Depends(require_admin)])
 async def create_worker(worker: WorkerCreate):
@@ -2159,7 +2208,7 @@ async def calculate_cpm_endpoint():
 # СТАТИСТИКА
 # ================================================================
 
-@app.get("/statistics")
+@app.get("/statistics", dependencies=[Depends(require_admin)])
 async def get_statistics():
     conn = get_db()
     cursor = conn.cursor()
@@ -2185,7 +2234,7 @@ async def get_statistics():
         "avg_efficiency": 87.5
     }
 
-@app.get("/brigades/load-analysis")
+@app.get("/brigades/load-analysis", dependencies=[Depends(require_admin)])
 async def get_brigade_load_analysis():
     """Анализ загрузки всех бригад"""
     conn = get_db()
@@ -3126,7 +3175,7 @@ async def optimize_operation(op_number: int):
 # РАСПРЕДЕЛЕНИЕ ОПЕРАЦИЙ ПО БРИГАДАМ
 # ================================================================
 
-@app.get("/brigades/operations-distribution")
+@app.get("/brigades/operations-distribution", dependencies=[Depends(require_admin)])
 async def get_brigades_operations_distribution():
     """Получить распределение операций по бригадам"""
     conn = get_db()
