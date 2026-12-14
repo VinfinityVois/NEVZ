@@ -87,3 +87,34 @@
 - Фактические перерывы, смены, праздничные даты и обслуживание должны быть заведены в административном календаре.
 - Перед эксплуатацией необходимо проверить расписания на реальных операциях и утверждённых графиках НЭВЗ, включая ночные смены, выходные, пересечения постов/бригад и длительные непрерывные операции.
 - Расчёт является preview и не переписывает даты операций в SQLite. Сохранение/утверждение производственного плана должно быть отдельной защищённой операцией после согласования.
+
+## Реализация в репозитории
+
+- `python-backend/production/shift_manager.py` — шаблоны смен, перерывы, ночные переходы, недельные графики и исключения.
+- `python-backend/production/resource_calendar.py` — пересечение календарей, вычитание блокировок и резервирование интервалов.
+- `python-backend/production/interval_scheduler.py` — топологическое размещение операций по календарным интервалам.
+- `python-backend/production/resource_balancer.py` — выбор бригады по доступности, времени завершения и текущей загрузке.
+- `python-backend/production/load_analytics.py` — загрузка ресурсов и аналитика по сменным окнам.
+- `python-backend/production/config_store.py` — атомарное хранение календарной конфигурации.
+- `python-backend/production/plan_store.py` — версии рассчитанных планов.
+- `electron-app/renderer/js/admin/calendar-manager.js` — административная настройка, preview, почасовая диаграмма и версии планов.
+
+## Проверка на Windows
+
+Из каталога `EVA/manufacturing-optimizer/python-backend`:
+
+```powershell
+python -m unittest discover -s tests -p "test_production_calendar.py" -v
+python -m unittest discover -s tests -p "test_shift_calendar_engine.py" -v
+python -m unittest discover -s tests -p "test_resource_balancer.py" -v
+python -m unittest discover -s tests -p "test_calendar_config_store.py" -v
+python -m unittest discover -s tests -p "test_calendar_plan_store.py" -v
+python -m unittest discover -s tests -p "test_production_calendar_api_contract.py" -v
+```
+
+После отдельных проверок — полный набор:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
