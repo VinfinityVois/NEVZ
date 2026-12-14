@@ -2126,6 +2126,7 @@ async def delete_worker(worker_id: int):
         if cursor.rowcount != 1:
             raise HTTPException(status_code=404, detail="Сотрудник не найден")
         conn.commit()
+        revoke_user_sessions(worker_id)
         return {"status": "deleted", "id": worker_id}
     except HTTPException:
         if conn.in_transaction:
