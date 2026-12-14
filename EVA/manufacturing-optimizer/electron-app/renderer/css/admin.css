@@ -3916,7 +3916,7 @@ body.sidebar-collapsed .main-content {
 .calendar-policy-operation span { color:var(--text-secondary,#64748b); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .calendar-policy-row input,.calendar-policy-row select { min-width:0; width:100%; height:34px; font-size:11px; }
 .calendar-result-summary { color:var(--text-secondary,#475569); font-size:12px; margin-bottom:10px; }
-.calendar-load-grid { display:grid; grid-template-columns:minmax(140px,1.4fr) repeat(3,minmax(80px,.7fr)); gap:0; border:1px solid var(--border-color,#e2e8f0); border-radius:9px; overflow:hidden; }
+.calendar-load-grid { display:grid; grid-template-columns:minmax(140px,1.4fr) repeat(5,minmax(80px,.7fr)); gap:0; border:1px solid var(--border-color,#e2e8f0); border-radius:9px; overflow:hidden; }
 .calendar-load-grid > * { padding:8px 10px; border-bottom:1px solid var(--border-color,#e2e8f0); font-size:11px; }
 .calendar-load-grid > strong { background:var(--surface-secondary,#f8fafc); color:var(--text-secondary,#64748b); font-size:10px; }
 .calendar-load-grid .is-overloaded { color:#b91c1c; font-weight:700; }
@@ -3932,7 +3932,7 @@ body.sidebar-collapsed .main-content {
     .calendar-shift-top .calendar-shift-id { grid-column:1/-1; }
     .calendar-break-row { padding-left:0; flex-wrap:wrap; }
     .calendar-policy-row { grid-template-columns:1fr; }
-    .calendar-load-grid { grid-template-columns:minmax(100px,1.2fr) repeat(3,minmax(60px,.7fr)); }
+    .calendar-load-grid { grid-template-columns:minmax(100px,1.2fr) repeat(5,minmax(60px,.7fr)); }
 }
 
 
