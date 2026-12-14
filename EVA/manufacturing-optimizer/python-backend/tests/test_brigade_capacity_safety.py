@@ -91,6 +91,17 @@ class BrigadeCapacityApiWiringTests(unittest.TestCase):
         self.assertIn("ensure_capacity_not_below_occupancy", segment)
         self.assertIn("status_code=409", segment)
 
+    def test_worker_create_rejects_coerced_boolean_brigade_ids(self):
+        import ast
+        tree = ast.parse(self.source)
+        node = next(
+            item for item in tree.body
+            if isinstance(item, ast.ClassDef) and item.name == "WorkerCreate"
+        )
+        segment = ast.get_source_segment(self.source, node)
+        self.assertIn('@validator("brigade_id", pre=True)', segment)
+        self.assertIn("isinstance(value, bool)", segment)
+
 
 if __name__ == "__main__":
     unittest.main()
