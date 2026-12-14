@@ -58,10 +58,12 @@ class BrigadeTaskAuthorizationTests(unittest.TestCase):
         source, handlers = parse_api()
         task_list = ast.get_source_segment(source, handlers["get_brigade_tasks"])
         schedule_list = ast.get_source_segment(source, handlers["get_brigade_schedule"])
-        self.assertIn('role == "worker"', task_list)
+        # The handlers reject every non-worker role after handling admin
+        # and brigadier separately; workers are filtered by their session ID.
+        self.assertIn('if role != "worker":', task_list)
         self.assertIn("t.assigned_worker_id = ?", task_list)
         self.assertIn('int(user["id"])', task_list)
-        self.assertIn('role == "worker"', schedule_list)
+        self.assertIn('if role == "worker":', schedule_list)
         self.assertIn("s.assigned_worker_id = ?", schedule_list)
         self.assertIn('int(user["id"])', schedule_list)
 
