@@ -33,10 +33,11 @@ if sys.platform == 'win32':
     except (AttributeError, TypeError):
         pass
 
-from fastapi import FastAPI, HTTPException, UploadFile, File, Query
+from fastapi import FastAPI, HTTPException, UploadFile, File, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
+from password_security import hash_password
 import pandas as pd
 import numpy as np
 import io
@@ -576,10 +577,10 @@ def _auth_user_from_row(row):
 
 
 @app.post("/auth/login")
-async def auth_login(body: AuthLoginBody):
+async def auth_login(body: AuthLoginBody, request: Request):
     # Совместимый маршрут: использует тот же серверный реестр сессий,
     # что и auth_api.router, без отдельной проверки пароля и токена.
-    return authenticate_login(LoginRequest(login=body.login, password=body.password))
+    return authenticate_login(LoginRequest(login=body.login, password=body.password), request=request)
 
 
 @app.post("/auth/qr/create")
@@ -752,7 +753,7 @@ async def auth_reset(body: AuthResetBody):
         cur = conn.cursor()
         cur.execute(
             "UPDATE workers SET password = ? WHERE id = ?",
-            (body.new_password, rec["id"]),
+            (hash_password(body.new_password), rec["id"]),
         )
         conn.commit()
     finally:
@@ -1730,7 +1731,7 @@ async def create_worker(worker: WorkerCreate):
             worker.brigade_id,
             json.dumps(worker.skills or []),
             worker.login,
-            worker.password,
+            hash_password(worker.password),
             1 if worker.is_brigadier else 0,
             worker.phone,
             worker.email
@@ -3320,7 +3321,7 @@ async def seed_test_data():
                 "[]",
                 "online",
                 w["login"],
-                "123456",
+                hash_password("123456"),
                 w.get("is_brigadier", 0)
             ))
             worker_id += 1
