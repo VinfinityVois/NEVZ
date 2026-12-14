@@ -2777,9 +2777,9 @@ async def import_excel(file: UploadFile = File(...)):
         
         conn = get_db()
         cursor = conn.cursor()
-        
-        imported = 0
-        updated = 0
+        # Lock the snapshot used for dependency validation until the batch commits.
+        conn.execute("BEGIN IMMEDIATE")
+
         errors = []
         
         cursor.execute("SELECT op_number, prev_ops, next_ops FROM operations")
@@ -3032,8 +3032,12 @@ async def import_excel(file: UploadFile = File(...)):
         }
         
     except HTTPException:
+        if conn is not None and conn.in_transaction:
+            conn.rollback()
         raise
     except Exception:
+        if conn is not None and conn.in_transaction:
+            conn.rollback()
         logging.getLogger("nevz.api").exception("Operation file import failed")
         raise HTTPException(
             status_code=500,
