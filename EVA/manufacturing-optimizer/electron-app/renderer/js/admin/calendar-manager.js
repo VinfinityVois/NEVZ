@@ -65,6 +65,7 @@ export class ProductionCalendarManager {
     this.selectedKey = 'plant';
     this.loaded = false;
     this.lastSchedule = null;
+    this.lastPlan = null;
     this.initialized = false;
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', () => this.init(), { once: true });
@@ -106,6 +107,8 @@ export class ProductionCalendarManager {
     document.getElementById('calendarCreateAllPostsBtn')?.addEventListener('click', () => this.createAllPostProfiles());
     document.getElementById('calendarSaveBtn')?.addEventListener('click', () => this.save());
     document.getElementById('calendarPreviewBtn')?.addEventListener('click', () => this.preview());
+    document.getElementById('calendarSavePlanBtn')?.addEventListener('click', () => this.savePlan());
+    document.getElementById('calendarPlanHistoryBtn')?.addEventListener('click', () => this.loadPlanHistory());
     document.getElementById('calendarAddExceptionBtn')?.addEventListener('click', () => this.addException());
     document.getElementById('calendarAddMaintenanceBtn')?.addEventListener('click', () => this.addMaintenance());
     document.getElementById('calendarTimezone')?.addEventListener('change', e => {
@@ -154,6 +157,11 @@ export class ProductionCalendarManager {
     this.loaded = true;
     this.render();
     this.showStatus(response.configured ? 'Загружена сохранённая конфигурация календарей.' : 'Календарь ещё не настроен. Добавьте смены предприятия и ресурсы.', 'info');
+    try {
+      await this.loadLatestPlan();
+    } catch (error) {
+      console.warn('Не удалось загрузить последнюю версию календарного плана:', error);
+    }
     return this.config;
   }
 
@@ -794,6 +802,7 @@ export class ProductionCalendarManager {
       end_date: response.plan.end
     };
     this.lastSchedule = response;
+    this.lastPlan = updatedPlan;
     if (window.aiPanel) window.aiPanel.lastPlan = updatedPlan;
     this.renderResult(response);
     window.dispatchEvent(new CustomEvent('nevz:calendar-plan-updated', { detail: response }));
@@ -943,6 +952,9 @@ export class ProductionCalendarManager {
     if (!summary || !table) return;
     const plan = response.plan || {};
     summary.textContent = `Операций: ${plan.task_count || 0} · Рабочее время: ${plan.total_work_hours || 0} ч · Календарный интервал: ${plan.total_elapsed_hours || 0} ч · Период: ${plan.start || '—'} — ${plan.end || '—'}`;
+    const savePlanButton = document.getElementById('calendarSavePlanBtn');
+    if (savePlanButton) savePlanButton.disabled = plan.calendar_aware !== true;
+    this.lastPlan = plan.calendar_aware === true ? plan : this.lastPlan;
     this.renderTimeline(plan);
     table.replaceChildren();
     const scheduledTasks = plan.tasks || [];
@@ -1026,6 +1038,108 @@ export class ProductionCalendarManager {
       detailTable.appendChild(body);
       detail.appendChild(detailTable);
       table.appendChild(detail);
+    }
+  }
+
+  async loadLatestPlan() {
+    const response = await this.request('GET', '/ai/calendar/plan/latest');
+    const snapshot = response.snapshot;
+    if (!snapshot?.plan) return null;
+    this.lastPlan = snapshot.plan;
+    this.lastSchedule = {
+      success: true,
+      plan: snapshot.plan,
+      load_analytics: snapshot.plan.load_analytics || null,
+      timezone: snapshot.plan.calendar_timezone || this.config.plant_calendar?.timezone || 'Europe/Moscow',
+      persisted: true
+    };
+    if (window.aiPanel) window.aiPanel.lastPlan = snapshot.plan;
+    this.renderResult(this.lastSchedule);
+    window.dispatchEvent(new CustomEvent('nevz:calendar-plan-updated', { detail: this.lastSchedule }));
+    return snapshot;
+  }
+
+  async savePlan() {
+    try {
+      const plan = this.lastPlan || window.aiPanel?.lastPlan;
+      if (!plan || plan.calendar_aware !== true) {
+        throw new Error('Сначала постройте календарный план.');
+      }
+      const result = await this.request('POST', '/ai/calendar/plan/save', {
+        plan,
+        metadata: {
+          timezone: plan.calendar_timezone || this.config.plant_calendar?.timezone || 'Europe/Moscow',
+          planning_horizon_days: this.config.planning_horizon_days || 90,
+          source: 'admin-calendar-preview'
+        }
+      });
+      const version = result.snapshot || {};
+      this.showStatus(
+        `Версия плана сохранена: ${version.id || '—'} · операций: ${version.task_count || plan.tasks?.length || 0}. Исходные операции и БД не изменены.`,
+        'success'
+      );
+      await this.loadPlanHistory();
+    } catch (error) {
+      this.showStatus(error.message, 'error');
+    }
+  }
+
+  async loadPlanHistory() {
+    try {
+      const response = await this.request('GET', '/ai/calendar/plan/history');
+      this.renderPlanHistory(response.snapshots || []);
+      return response.snapshots || [];
+    } catch (error) {
+      this.showStatus(error.message, 'error');
+      return [];
+    }
+  }
+
+  renderPlanHistory(snapshots) {
+    const root = document.getElementById('calendarPlanHistory');
+    if (!root) return;
+    root.replaceChildren();
+    root.hidden = false;
+    root.appendChild(node('h4', 'calendar-result-heading', 'Сохранённые версии календарного плана'));
+    if (!snapshots.length) {
+      root.appendChild(node('div', 'calendar-day-empty', 'Сохранённых версий пока нет.'));
+      return;
+    }
+    const list = node('div', 'calendar-plan-history-list');
+    snapshots.forEach(item => {
+      const row = node('div', 'calendar-plan-history-row');
+      const details = node('div', 'calendar-plan-history-details');
+      const created = item.created_at ? new Date(item.created_at).toLocaleString('ru-RU') : 'Дата не указана';
+      details.appendChild(node('strong', '', created));
+      details.appendChild(node('span', '', `${item.task_count || 0} операций · ${item.start || '—'} — ${item.end || '—'}`));
+      details.appendChild(node('small', '', `ID: ${item.id || '—'}`));
+      row.appendChild(details);
+      row.appendChild(button('Открыть', 'btn btn-outline btn-sm', () => this.loadPlanVersion(item.id)));
+      list.appendChild(row);
+    });
+    root.appendChild(list);
+  }
+
+  async loadPlanVersion(snapshotId) {
+    if (!snapshotId) return;
+    try {
+      const response = await this.request('GET', `/ai/calendar/plan/${encodeURIComponent(snapshotId)}`);
+      const snapshot = response.snapshot;
+      if (!snapshot?.plan) throw new Error('В сохранённой версии отсутствует план.');
+      this.lastPlan = snapshot.plan;
+      this.lastSchedule = {
+        success: true,
+        plan: snapshot.plan,
+        load_analytics: snapshot.plan.load_analytics || null,
+        timezone: snapshot.plan.calendar_timezone || this.config.plant_calendar?.timezone || 'Europe/Moscow',
+        persisted: true
+      };
+      if (window.aiPanel) window.aiPanel.lastPlan = snapshot.plan;
+      this.renderResult(this.lastSchedule);
+      window.dispatchEvent(new CustomEvent('nevz:calendar-plan-updated', { detail: this.lastSchedule }));
+      this.showStatus(`Загружена версия плана ${snapshot.id}. Исходные операции не изменены.`, 'success');
+    } catch (error) {
+      this.showStatus(error.message, 'error');
     }
   }
 
