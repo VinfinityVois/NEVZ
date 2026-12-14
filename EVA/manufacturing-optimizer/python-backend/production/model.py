@@ -181,3 +181,88 @@ def analyze_post_conflicts(
                         ),
                     })
     return conflicts
+
+
+
+def apply_post_constraints(
+    scheduled_tasks: Iterable[dict],
+    source_tasks: Iterable[dict],
+) -> tuple[list[dict], dict]:
+    """Shift tasks to respect single-capacity post occupancy and dependencies.
+
+    Input times are relative CPM day values (es/ef). Tasks without a post still
+    inherit dependency delays but do not reserve a post. The function is pure:
+    input dictionaries are never mutated.
+    """
+    from copy import deepcopy
+    import networkx as nx
+
+    scheduled = [deepcopy(task) for task in scheduled_tasks]
+    source_by_id = {str(task.get("id")): task for task in source_tasks}
+    scheduled_by_id = {str(task.get("id")): task for task in scheduled}
+
+    graph = nx.DiGraph()
+    for task_id in scheduled_by_id:
+        graph.add_node(task_id)
+
+    for task_id, source in source_by_id.items():
+        if task_id not in scheduled_by_id:
+            continue
+        dependencies = source.get("dependencies") or source.get("predecessors") or []
+        for dependency in dependencies:
+            predecessor_id = str(dependency)
+            if predecessor_id in scheduled_by_id:
+                graph.add_edge(predecessor_id, task_id)
+
+    if not nx.is_directed_acyclic_graph(graph):
+        raise ProductionModelError("Невозможно учесть посты: обнаружен цикл зависимостей")
+
+    post_available: dict[int, float] = {}
+    finish_by_id: dict[str, float] = {}
+    shifts: list[dict] = []
+
+    for task_id in nx.topological_sort(graph):
+        task = scheduled_by_id[task_id]
+        source = source_by_id.get(task_id, {})
+        original_start = float(task.get("es", 0) or 0)
+        duration = float(task.get("duration", source.get("duration_days", 1)) or 0)
+        if duration <= 0:
+            raise ProductionModelError(f"У операции {task_id} некорректная длительность")
+
+        predecessor_finish = max(
+            (finish_by_id[pred] for pred in graph.predecessors(task_id)),
+            default=0.0,
+        )
+        start = max(original_start, predecessor_finish)
+        raw_post = source.get("post", task.get("post"))
+        if raw_post is not None:
+            post = SixPostProductionModel().validate_assignment(raw_post)
+            start = max(start, post_available.get(post.id, 0.0))
+            post_available[post.id] = start + duration
+            task["post"] = post.id
+
+        end = start + duration
+        task["es"] = round(start, 6)
+        task["ef"] = round(end, 6)
+        task["post_shift_days"] = round(start - original_start, 6)
+        finish_by_id[task_id] = end
+
+        if start > original_start + 1e-9:
+            shifts.append({
+                "task_id": task_id,
+                "post_id": raw_post,
+                "shift_days": round(start - original_start, 6),
+                "reason": "post_capacity_or_predecessor",
+            })
+
+    ordered = [scheduled_by_id[str(task.get("id"))] for task in scheduled]
+    original_end = max((float(task.get("ef", 0) or 0) for task in scheduled), default=0.0)
+    new_end = max(finish_by_id.values(), default=0.0)
+    return ordered, {
+        "applied": bool(shifts),
+        "shifted_tasks": shifts,
+        "shifted_tasks_count": len(shifts),
+        "original_duration_days": round(original_end, 6),
+        "new_duration_days": round(new_end, 6),
+        "extension_days": round(max(0.0, new_end - original_end), 6),
+    }
