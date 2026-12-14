@@ -3436,3 +3436,359 @@ body.sidebar-collapsed .main-content {
     margin-top: 7px;
     opacity: .8;
 }
+
+
+
+/* =========================================================
+   ADMIN UI POLISH — clearer hierarchy and denser workspaces
+   Scoped to admin.html; worker and brigadier screens untouched.
+   ========================================================= */
+.admin-layout {
+    --admin-surface: var(--bg-secondary, #ffffff);
+    --admin-border: var(--border-light, #dbe3ec);
+    --admin-muted: var(--text-secondary, #64748b);
+    --admin-accent: var(--tmh-blue, #0961f6);
+}
+.admin-layout .content-header {
+    min-height: 76px;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--admin-border);
+    background: var(--admin-surface);
+}
+.admin-layout .page-title {
+    margin: 0;
+    font-size: clamp(20px, 1.5vw, 25px);
+    line-height: 1.2;
+    letter-spacing: -.025em;
+}
+.admin-layout .breadcrumbs {
+    margin-top: 5px;
+    font-size: 12px;
+}
+.admin-layout .content-body {
+    padding: 16px 22px 20px;
+    gap: 14px;
+}
+.admin-layout .tab-pane.active {
+    min-width: 0;
+}
+.admin-layout .table-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    border: 1px solid var(--admin-border);
+    border-radius: 12px;
+    background: var(--admin-surface);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, .035);
+}
+.admin-layout .toolbar-left,
+.admin-layout .toolbar-right {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+}
+.admin-layout .toolbar-right {
+    margin-left: auto;
+}
+.admin-layout .input,
+.admin-layout input.input,
+.admin-layout select.input {
+    min-height: 36px;
+    border-radius: 8px;
+    border-color: #cbd5e1;
+    font-size: 13px;
+}
+.admin-layout .input:focus,
+.admin-layout input:focus,
+.admin-layout select:focus,
+.admin-layout textarea:focus {
+    outline: none;
+    border-color: var(--admin-accent);
+    box-shadow: 0 0 0 3px rgba(9, 97, 246, .12);
+}
+.admin-layout .btn {
+    border-radius: 8px;
+    font-weight: 600;
+    transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
+}
+.admin-layout .btn:not(:disabled):hover {
+    transform: translateY(-1px);
+    box-shadow: 0 3px 9px rgba(15, 23, 42, .10);
+}
+.admin-layout .table-container {
+    border: 1px solid var(--admin-border);
+    border-radius: 12px;
+    background: var(--admin-surface);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, .035);
+    scrollbar-width: thin;
+    scrollbar-color: #94a3b8 #eef2f7;
+}
+.admin-layout .table {
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12px;
+}
+.admin-layout .table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 11px 9px;
+    background: #f1f5f9;
+    color: #334155;
+    border-bottom: 1px solid #dbe3ec;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .025em;
+    white-space: nowrap;
+}
+.admin-layout .table tbody td {
+    padding: 9px;
+    border-bottom: 1px solid #edf1f5;
+    color: #334155;
+    vertical-align: middle;
+    line-height: 1.35;
+}
+.admin-layout .table tbody tr:nth-child(even) {
+    background: #f8fafc;
+}
+.admin-layout .table tbody tr:hover {
+    background: #eff6ff;
+}
+.admin-layout .table tbody tr:last-child td {
+    border-bottom: 0;
+}
+.admin-layout .status-badge {
+    white-space: nowrap;
+    font-size: 11px;
+}
+.admin-layout .stat-card,
+.admin-layout .info-card,
+.admin-layout .chart-card {
+    border: 1px solid var(--admin-border);
+    box-shadow: 0 3px 12px rgba(15, 23, 42, .045);
+}
+.admin-layout .card-header h3,
+.admin-layout .info-card .card-header h3 {
+    letter-spacing: -.01em;
+}
+.admin-layout .modal {
+    border: 1px solid rgba(148, 163, 184, .28);
+    border-radius: 14px;
+    box-shadow: 0 24px 70px rgba(15, 23, 42, .24);
+}
+.admin-layout :focus-visible {
+    outline: 3px solid rgba(9, 97, 246, .35);
+    outline-offset: 2px;
+}
+
+/* Gantt: the chart starts at the top of the visible work area.
+   Vertical scrolling belongs to the chart viewport, not the page. */
+#gantt-tab.tab-pane.active {
+    display: flex !important;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    gap: 10px;
+}
+#operations-tab.tab-pane.active {
+    min-height: 0;
+}
+.gantt-tab-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    flex: 0 0 auto;
+    padding: 2px 0 10px;
+}
+.gantt-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 220px;
+}
+.gantt-heading h2 {
+    margin: 0;
+    color: #0f172a;
+    font-size: 21px;
+    line-height: 1.2;
+    letter-spacing: -.025em;
+}
+.gantt-schedule-info {
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 600;
+}
+.gantt-schedule-info.has-unscheduled {
+    color: #b45309;
+}
+.gantt-controls {
+    display: flex;
+    align-items: end;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.gantt-control {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: #64748b;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+.gantt-control select {
+    min-width: 112px;
+    height: 35px;
+}
+.gantt-check-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 35px;
+    padding: 0 10px;
+    border: 1px solid #dbe3ec;
+    border-radius: 8px;
+    background: #fff;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.gantt-check-control input {
+    accent-color: #0961f6;
+}
+.gantt-viewport {
+    flex: 1 1 auto;
+    min-height: 220px;
+    overflow: auto;
+    border: 1px solid #dbe3ec;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 3px 14px rgba(15, 23, 42, .055);
+    scrollbar-width: thin;
+    scrollbar-color: #94a3b8 #eef2f7;
+}
+#ganttChart {
+    min-width: 1000px;
+    min-height: 100%;
+    padding: 8px 10px 12px;
+}
+#ganttChart .gantt {
+    display: block;
+    min-width: 980px;
+}
+#ganttChart .grid-header {
+    fill: #f8fafc;
+}
+#ganttChart .grid-row:nth-child(even) {
+    fill: #f8fafc;
+}
+#ganttChart .grid-row {
+    fill: #fff;
+}
+#ganttChart .grid .tick {
+    stroke: #e2e8f0;
+}
+#ganttChart .lower-text,
+#ganttChart .upper-text {
+    fill: #475569;
+    font-size: 10px;
+    font-weight: 600;
+}
+#ganttChart .bar-label {
+    font-size: 10px;
+    font-weight: 600;
+}
+.gantt-legend {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    flex: 0 0 auto;
+    padding: 2px 2px 0;
+    color: #64748b;
+    font-size: 11px;
+}
+.gantt-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.gantt-legend i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+}
+.gantt-legend-critical { background: #ef4444; }
+.gantt-legend-completed { background: #10b981; }
+.gantt-legend-progress { background: #3b82f6; }
+.gantt-legend-pending { background: #94a3b8; }
+.gantt-empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 260px;
+    max-width: 620px;
+    margin: 28px auto;
+    padding: 28px;
+    border: 1px dashed #cbd5e1;
+    border-radius: 12px;
+    background: #f8fafc;
+    color: #475569;
+    text-align: center;
+}
+.gantt-empty-state strong {
+    color: #0f172a;
+    font-size: 16px;
+}
+.gantt-empty-state span {
+    font-size: 13px;
+    line-height: 1.55;
+}
+.gantt-empty-state small {
+    color: #b45309;
+    font-size: 11px;
+    font-weight: 700;
+}
+@media (max-width: 1100px) {
+    .admin-layout .content-body {
+        padding: 12px;
+    }
+    .gantt-tab-header {
+        align-items: flex-start;
+    }
+    .gantt-controls {
+        justify-content: flex-start;
+    }
+}
+@media (max-height: 760px) {
+    .admin-layout .content-header {
+        min-height: 64px;
+        padding-top: 9px;
+        padding-bottom: 9px;
+    }
+    .admin-layout .content-body {
+        padding-top: 10px;
+        padding-bottom: 12px;
+    }
+    .gantt-heading h2 {
+        font-size: 18px;
+    }
+    .gantt-viewport {
+        min-height: 180px;
+    }
+}
