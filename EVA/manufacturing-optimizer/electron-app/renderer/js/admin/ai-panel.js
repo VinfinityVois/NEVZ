@@ -76,6 +76,7 @@ export class AIPanel {
         this.trainingInProgress = false;
         this.lastDataQuality = null;
         this.lastPlan = null;
+        this.lastComparison = null;
         this.lastBottlenecks = [];
         this.lastExplanation = null;   // ← NEW
         this.API_BASE = 'http://127.0.0.1:8000';
@@ -360,6 +361,29 @@ export class AIPanel {
      * сам откатится на эвристический метод (см. predictor.py) и это
      * будет видно в ответе по полю method внутри каждого прогноза.
      */
+
+    async comparePlans(before, after) {
+        if (!before || !after || typeof before !== 'object' || typeof after !== 'object') {
+            return { success: false, error: 'Для сравнения нужны оба плана' };
+        }
+        try {
+            const response = await authFetch(this.API_BASE + '/ai/plan/compare', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ before, after })
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok || payload.success === false) {
+                throw new Error(payload.detail || payload.error || ('HTTP ' + response.status));
+            }
+            this.lastComparison = payload;
+            return payload;
+        } catch (error) {
+            console.warn('Plan comparison failed:', error);
+            return { success: false, error: error.message };
+        }
+    }
+
     async predictProjectRisk(plan) {
         if (!plan || !Array.isArray(plan.tasks) || plan.tasks.length === 0) {
             return { success: false, message: 'Нет плана для оценки риска' };
