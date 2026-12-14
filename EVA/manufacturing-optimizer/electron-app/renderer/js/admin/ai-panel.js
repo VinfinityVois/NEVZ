@@ -169,7 +169,7 @@ export class AIPanel {
                     };
                   }),
                 resources: [],
-                do_leveling: true,
+                do_leveling: options.calendarAwareScheduling !== true,
                 horizon: 'month'
             };
 
