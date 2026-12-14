@@ -362,7 +362,7 @@ export class ProductionCalendarManager {
       const endMinute = clockMinutes(endClock);
       const shiftDuration = (endMinute - startMinute + 1440) % 1440;
       if (shiftDuration <= 30) {
-        this.showStatus('Смена короче 30 минут: для неё нельзя добавить стандартный перерыв.', 'error');
+        this.showStatus('Смена должна быть длиннее 30 минут, чтобы добавить стандартный перерыв.', 'error');
         return;
       }
       const pauseOffset = Math.min(240, Math.max(0, shiftDuration - 30));
