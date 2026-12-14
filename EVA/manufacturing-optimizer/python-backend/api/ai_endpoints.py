@@ -407,7 +407,12 @@ def _calendar_profile_to_intervals(
     intervals = calendar.intervals(start_date, end_date)
     for exception_date in calendar.exceptions:
         if exception_date < start_date or exception_date > end_date:
-            calendar.intervals(exception_date, exception_date)
+            # Validate both neighboring dates too: an override may contain a
+            # night shift that overlaps the next day's regular/exception shift.
+            calendar.intervals(
+                exception_date - timedelta(days=1),
+                exception_date + timedelta(days=1),
+            )
     return [WorkingInterval(start, end) for start, end in intervals]
 
 
