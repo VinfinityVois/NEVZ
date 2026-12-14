@@ -32,7 +32,7 @@ These routes are disabled until a separately designed replacement workflow provi
 
 `POST /import-excel` remains the current operations-import endpoint and is protected by `require_admin`. It inserts or updates operation records; it is not the legacy whole-database CSV replacement flow. The handler parses and validates the complete file before the first database write. A rejected file does not partially import its valid rows.
 
-Server-side upload size, file-format, archive-expansion, and row/column limits remain a separate hardening task. Client-side checks are not a security boundary.
+Server-side upload size, file-format, archive-expansion, and row/column limits are enforced by the handler and `upload_security.py`; client-side checks are not a security boundary.
 
 ## 4. Regression tests
 
@@ -95,3 +95,35 @@ Regression coverage:
 - The API integration test statically verifies that validation precedes atomic persistence and that failures roll back and close the connection.
 
 These tests use an in-memory SQLite database for persistence behavior. A final runtime check with representative user workbooks and a disposable copy of the real schema is still required; do not test imports against the production database.
+
+## 7. Integrity of ordinary operation create/update
+
+The regular `POST /operations` and `PUT /operations/{op_id}` endpoints now use `operation_write_safety.py` and validate the resulting operation state inside a SQLite `BEGIN IMMEDIATE` transaction.
+
+The server checks:
+
+- A positive, unique operation number.
+- A non-empty operation name.
+- A production post in the supported range 1–6 for the operation being created or changed.
+- An existing brigade when a brigade is assigned.
+- Worker count from 1 through 20.
+- Finite, non-negative labor hours, duration, and time reserve.
+- Supported operation statuses (`pending`, `in_progress`, `completed`, `blocked`) and priorities (`low`, `medium`, `high`, `critical`).
+- Valid ISO dates and chronological start/end ordering.
+- Dependency references that resolve to existing operations, with no duplicate references or cycles.
+
+The graph is checked against the database snapshot acquired under the write reservation. A failed validation or SQL write rolls back the transaction. Updating an operation number that is still referenced by another operation is rejected rather than leaving dangling references. Existing records are not rewritten as part of this validation; in particular, legacy post values on unrelated, unchanged operations do not block an otherwise valid write.
+
+Role restrictions are preserved:
+- Administrators may create and edit operations.
+- Brigadiers remain limited to their own brigade and the existing plan/status fields.
+- Workers remain limited to changing the status of an operation in their own brigade to `in_progress` or `completed`.
+- Operation deletion remains administrator-only.
+
+The existing administrator form already sends `start_date` and `end_date`; these fields are now accepted and persisted by the create route as well as the update route.
+
+Regression coverage:
+- `tests/test_operation_write_safety.py` — target-field validation, dependency existence/cycles, update-number conflicts, legacy post compatibility, API transaction wiring, role restrictions, and date persistence.
+- `tests/test_operation_import_safety.py` remains the separate regression suite for bulk imports.
+
+The static API tests do not replace runtime tests. Validate create/update success and rejection paths against a disposable database copy before using the endpoints with operational data.
