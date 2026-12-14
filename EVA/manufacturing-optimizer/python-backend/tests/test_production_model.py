@@ -65,6 +65,26 @@ class SixPostProductionModelTests(unittest.TestCase):
         with self.assertRaises(ProductionModelError):
             model.validate_assignment("2")
 
+    def test_boolean_post_id_is_rejected(self):
+        with self.assertRaises(ProductionModelError):
+            ProductionPost(True, "Некорректный пост")
+
+    def test_non_finite_post_capacity_is_rejected(self):
+        for capacity in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(capacity=capacity):
+                with self.assertRaises(ProductionModelError):
+                    ProductionPost(1, "Пост 1", capacity_hours_per_shift=capacity)
+
+    def test_operation_types_are_trimmed_and_unique(self):
+        post = ProductionPost(
+            1, "Пост 1", allowed_operation_types=(" assembly ", "painting")
+        )
+        self.assertEqual(("assembly", "painting"), post.allowed_operation_types)
+
+    def test_duplicate_operation_types_are_rejected(self):
+        with self.assertRaises(ProductionModelError):
+            ProductionPost(1, "Пост 1", allowed_operation_types=("assembly", "assembly"))
+
 
     def test_overlapping_operations_on_same_post_are_reported(self):
         tasks = [
