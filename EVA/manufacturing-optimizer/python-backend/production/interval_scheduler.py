@@ -263,6 +263,7 @@ class IntervalScheduler:
             finished[task_id] = task_end
             scheduled.append({
                 **dict(task),
+                "id": task_id,
                 "start": task_start.isoformat(),
                 "end": task_end.isoformat(),
                 "duration_hours": round(sum(
