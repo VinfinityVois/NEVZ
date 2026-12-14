@@ -4,8 +4,24 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
+from starlette.requests import Request
 
 import auth_api
+
+
+def login_request():
+    return Request({
+        "type": "http",
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/auth/login",
+        "raw_path": b"/auth/login",
+        "query_string": b"",
+        "headers": [],
+        "client": ("192.0.2.50", 12345),
+        "server": ("testserver", 80),
+    })
 
 
 class AuthSessionTests(unittest.TestCase):
@@ -62,13 +78,13 @@ class AuthSessionTests(unittest.TestCase):
     def test_admin_login_requires_explicit_environment_password(self):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(HTTPException) as ctx:
-                auth_api.login(auth_api.LoginRequest(login="admin", password="legacy-default-password"))
+                auth_api.login(auth_api.LoginRequest(login="admin", password="legacy-default-password"), request=login_request())
         self.assertEqual(ctx.exception.status_code, 503)
 
     def test_admin_login_creates_server_side_session(self):
         with patch.dict(os.environ, {"NEVZ_ADMIN_PASSWORD": "test-only-password"}, clear=True):
             result = auth_api.login(
-                auth_api.LoginRequest(login="admin", password="test-only-password")
+                auth_api.LoginRequest(login="admin", password="test-only-password"), request=login_request()
             )
         self.assertTrue(result["success"])
         self.assertEqual(
