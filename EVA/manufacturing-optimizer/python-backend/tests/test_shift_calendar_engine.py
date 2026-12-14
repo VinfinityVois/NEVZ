@@ -126,12 +126,15 @@ class LoadAnalyticsTests(unittest.TestCase):
         ]}
         tasks = [{
             "id": "A", "resource_keys": ["post:1"],
-            "segments": [{"start": "2026-12-14T08:00:00", "end": "2026-12-14T10:00:00"}]
+            "segments": [{"start": "2026-12-14T08:00:00", "end": "2026-12-14T10:00:00"}],
+            "actual_hours": 2.5
         }]
         result = calculate_load_analytics(tasks, calendar, bucket_hours=4)
         self.assertEqual(2.0, result["resources"][0]["booked_hours"])
         self.assertEqual(4.0, result["resources"][0]["available_hours"])
         self.assertEqual(50.0, result["resources"][0]["utilization_percent"])
+        self.assertEqual(2.5, result["resources"][0]["actual_hours"])
+        self.assertEqual(0.5, result["resources"][0]["variance_hours"])
 
 
 if __name__ == "__main__":
