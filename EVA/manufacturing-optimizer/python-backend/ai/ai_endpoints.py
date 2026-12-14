@@ -4,14 +4,14 @@ AI Endpoints — API для работы с ИИ-движком планиров
 
 from typing import List, Dict, Optional, Any
 from dataclasses import asdict
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone as datetime_timezone
 from fastapi import APIRouter, HTTPException, Body, Depends
 from pydantic import BaseModel, Field, StrictBool, StrictInt
 import json
 import logging
 import os
 import sqlite3
-from pathlib import Path\nfrom zoneinfo import ZoneInfo
+from pathlib import Path\nfrom zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -365,7 +365,7 @@ def save_production_calendar_config(req: ProductionCalendarConfigIn):
     if len(timezone_names) != 1:
         raise HTTPException(status_code=422, detail="Все календари ресурсов должны использовать один часовой пояс предприятия")
     try:
-        timezone = ZoneInfo(req.plant_calendar.timezone)
+        timezone = _resolve_calendar_timezone(req.plant_calendar.timezone)
         for raw_id, profile in req.post_calendars.items():
             if not raw_id.isdigit() or int(raw_id) not in range(1, 7):
                 raise ShiftCalendarError(f"ID поста должен быть от 1 до 6: {raw_id}")
