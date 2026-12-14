@@ -132,7 +132,7 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("_segments", self.main)
         self.assertIn("calendarAwarePlan", self.main)
         self.assertIn("Number(options.hoursPerDay)", self.ai_panel)
-        self.assertIn("brigadeHours[String(b.id)]", self.ai_panel)
+        self.assertIn("brigadeHours[brigadeId]", self.ai_panel)
 
     def test_explicitly_closed_brigade_calendar_is_not_replaced_by_plant_hours(self):
         self.assertIn("hasOwnProfile", self.manager)
