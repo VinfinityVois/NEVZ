@@ -290,7 +290,8 @@ export class AIPanel {
                       })(),
                     leveled: !!(plan?.leveled
                         || plan?.leveling?.leveled
-                        || plan?.stats?.leveling_applied)
+                        || plan?.stats?.leveling_applied),
+                    postConflicts: Array.isArray(plan?.post_conflicts) ? plan.post_conflicts : []
                 }
             };
             
@@ -314,6 +315,7 @@ export class AIPanel {
                         projectDuration: 0,
                         criticalPath: [],
                         leveled: false,
+                        postConflicts: [],
                         error: error.message
                     }
                 };
@@ -948,6 +950,7 @@ export class AIPanel {
         const inPlan = summary.totalOperations ?? 0;
         const skipped = summary.skippedOperations ?? Math.max(0, loaded - inPlan);
         const fr = summary.filterReport?.reasons || {};
+        const postConflicts = Array.isArray(summary.postConflicts) ? summary.postConflicts : [];
         
         container.innerHTML = `
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
@@ -967,6 +970,10 @@ export class AIPanel {
               <div style="font-size:18px;font-weight:700;color:#f59e0b;">${summary.leveled ? 'Да' : 'Нет'}</div>
               <div style="font-size:11px;color:#6b7280;">Leveling</div>
             </div>
+            <div style="flex:1;min-width:80px;background:${postConflicts.length ? '#fef2f2' : '#f0fdf4'};border-radius:8px;padding:10px;text-align:center;">
+              <div style="font-size:18px;font-weight:700;color:${postConflicts.length ? '#dc2626' : '#16a34a'};">${postConflicts.length}</div>
+              <div style="font-size:11px;color:#6b7280;">Конфликтов постов</div>
+            </div>
           </div>
           <div style="font-size:12px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;line-height:1.45;">
             <b>Загружено:</b> ${loaded} → <b>в плане:</b> ${inPlan}
@@ -975,6 +982,7 @@ export class AIPanel {
               завершено: ${fr.completed ?? '—'} · без номера: ${fr.noNumber ?? '—'} · без длительности: ${fr.noDuration ?? '—'}
             </div>` : ''}
           </div>
+          ${postConflicts.length ? '<div style="margin-top:10px;padding:10px 12px;border:1px solid #fecaca;background:#fff7f7;border-radius:8px;color:#991b1b;font-size:12px;">Обнаружены пересечения операций на одном производственном посту. Проверьте расписание: автоматический перенос операций пока не выполняется.</div>' : '<div style="margin-top:8px;font-size:11px;color:#64748b;">Пересечений по производственным постам не обнаружено.</div>'}
         `;
     }
     /**
