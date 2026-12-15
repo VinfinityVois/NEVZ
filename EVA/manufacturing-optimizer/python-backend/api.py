@@ -3192,10 +3192,7 @@ async def optimize():
                 data['workers'] > 0
             )
             
-            # Бригада без рабочих, но с операциями - кандидат для передачи
-            if data['workers'] == 0 and data['operations_count'] > 0:
-                is_underloaded = True
-            
+            # Бригада без доступных работников не может принимать новые операции.
             if is_overloaded:
                 overloaded.append({
                     'id': b_id,
