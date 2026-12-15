@@ -353,7 +353,7 @@ export class AIPanel {
             console.error('AI Engine недоступен, пробуем fallback:', error);
             
             try {
-                const legacyResult = await this.fallbackOptimize(operations, brigades);
+                const legacyResult = await this.fallbackOptimize();
                 return this.processOptimizationResult(legacyResult);
             } catch (legacyErr) {
                 console.error('Fallback тоже не сработал:', legacyErr);
@@ -361,16 +361,20 @@ export class AIPanel {
                 const localRecs = this.generateLocalRecommendations(operations, brigades);
                 
                 return {
-                    success: true,
+                    // Локальные эвристики полезны как подсказки, но не являются
+                    // результатом серверной оптимизации или AI-плана.
+                    success: false,
+                    mode: 'local-fallback',
                     plan: null,
                     recommendations: localRecs,
+                    error: `AI Engine и серверный оптимизатор недоступны: ${legacyErr.message || error.message}`,
                     summary: {
                         totalOperations: (operations || []).length,
                         projectDuration: 0,
                         criticalPath: [],
                         leveled: false,
                         postConflicts: [],
-                        error: error.message
+                        degraded: true
                     }
                 };
             }
@@ -566,9 +570,16 @@ export class AIPanel {
         `;
     }
 
-    async fallbackOptimize(operations, brigades) {
-        const res = await authFetch('http://127.0.0.1:8000/optimize', { method: 'POST' });
-        return res.json();
+    async fallbackOptimize() {
+        const res = await authFetch(`${this.API_BASE}/optimize`, { method: 'POST' });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            throw new Error(payload.detail || payload.message || `Legacy optimizer HTTP ${res.status}`);
+        }
+        if (payload.status && payload.status !== 'success') {
+            throw new Error(payload.message || 'Legacy optimizer returned an unsuccessful status');
+        }
+        return payload;
     }
 
     processOptimizationResult(result) {
