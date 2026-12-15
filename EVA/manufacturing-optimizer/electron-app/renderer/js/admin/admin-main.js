@@ -7626,10 +7626,11 @@ async function runOptimization() {
               'warning'
             );
         } else if (result.error) {
-        } else if (result.error) {
-            showNotification('Предупреждение', 
-                `Оптимизация выполнена с ограничениями: ${result.error}`, 
-                'warning');
+            showNotification(
+                'Оптимизация ограничена',
+                result.error,
+                'warning'
+            );
         }
             
     } catch (e) { 
