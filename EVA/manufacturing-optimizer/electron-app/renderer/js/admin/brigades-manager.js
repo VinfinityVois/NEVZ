@@ -109,8 +109,10 @@ export class BrigadesManager {
         const brigadeWorkers = this.workers.filter(w => w.brigade_id === brigade.id);
         const onlineWorkers = brigadeWorkers.filter(w => w.status === 'online').length;
         const busyWorkers = brigadeWorkers.filter(w => w.status === 'busy').length;
-        const loadPercentage = Math.round(brigade.current_load || 0);
-        const efficiency = Math.round((brigade.efficiency_rating || 1) * 100);
+        const loadPercentage = Math.max(0, Math.min(100, Math.round(Number(brigade.current_load) || 0)));
+        const rawEfficiency = Number(brigade.efficiency_rating);
+        const hasEfficiency = Number.isFinite(rawEfficiency) && rawEfficiency > 0;
+        const efficiency = hasEfficiency ? Math.round(rawEfficiency * 100) : null;
 
         const loadColor = loadPercentage > 80 ? '#ef4444' : 
                          loadPercentage > 60 ? '#f59e0b' : 
@@ -157,7 +159,7 @@ export class BrigadesManager {
                     
                     <div class="stat-row">
                         <span class="stat-label">Эффективность</span>
-                        <span class="stat-value">${efficiency}%</span>
+                        <span class="stat-value">${efficiency === null ? 'Не задана' : `${efficiency}%`}</span>
                     </div>
                 </div>
                 
