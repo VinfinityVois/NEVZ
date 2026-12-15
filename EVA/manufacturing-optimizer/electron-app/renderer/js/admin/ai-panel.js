@@ -165,8 +165,14 @@ export class AIPanel {
                 }),
                 brigades: (brigades || []).map(b => {
                     const brigadeWorkers = workers.filter(w => String(w.brigade_id) === String(b.id));
-                    const workersCount = brigadeWorkers.length || Number(b.workers_count) || 0;
-                    const seats = Number(b.max_capacity || b.capacity || Math.max(workersCount, 4));
+                    const hasWorkerRoster = typeof AdminState !== 'undefined' && Array.isArray(AdminState.workers);
+                    const workersCount = hasWorkerRoster
+                      ? brigadeWorkers.length
+                      : Math.max(0, Number(b.workers_count) || 0);
+                    const configuredCapacity = Math.max(0, Number(b.max_capacity ?? b.capacity) || 0);
+                    const staffedCount = configuredCapacity > 0
+                      ? Math.min(workersCount, configuredCapacity)
+                      : workersCount;
                     const brigadeId = String(b.id);
                     const hasCalendarHours = Object.prototype.hasOwnProperty.call(brigadeHours, brigadeId);
                     const configuredHours = hasCalendarHours ? Number(brigadeHours[brigadeId]) : hoursPerDay;
@@ -176,8 +182,10 @@ export class AIPanel {
                     return {
                       id: brigadeId,
                       name: b.name,
-                      capacity: Math.max(0, seats) * availableHours,
-                      max_capacity: Math.max(0, seats),
+                      // Пропускная способность считается по фактическому составу,
+                      // а не по максимальному числу штатных мест.
+                      capacity: staffedCount * availableHours,
+                      max_capacity: configuredCapacity || staffedCount,
                       current_load: Number(b.current_load) || 0,
                       // Квалификации берутся из реальных профилей работников бригады.
                       skills
