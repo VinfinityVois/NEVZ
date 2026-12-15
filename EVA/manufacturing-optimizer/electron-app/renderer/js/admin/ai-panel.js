@@ -121,6 +121,18 @@ export class AIPanel {
               ? Number(options.hoursPerDay)
               : 8;
             const brigadeHours = options.brigadeHours || {};
+            const normalizeSkills = (value) => {
+              if (Array.isArray(value)) return value.map(String).map(s => s.trim()).filter(Boolean);
+              if (typeof value !== 'string' || !value.trim()) return [];
+              try {
+                const parsed = JSON.parse(value);
+                if (Array.isArray(parsed)) return parsed.map(String).map(s => s.trim()).filter(Boolean);
+              } catch (_) {}
+              return value.split(/[;,]/).map(s => s.trim()).filter(Boolean);
+            };
+            const workers = (typeof AdminState !== 'undefined' && Array.isArray(AdminState.workers))
+              ? AdminState.workers
+              : [];
             const planData = {
                 tasks: planOps.map(op => {
                   const operationHours = op.status === 'completed'
@@ -146,26 +158,29 @@ export class AIPanel {
                     status: op.status || 'pending',
                     priority: op.priority === 'critical' ? 1 : op.priority === 'high' ? 2 : 3,
                     brigade_id: op.brigade_id ? String(op.brigade_id) : null,
-                    required_skills: []
+                    // Передаем только квалификации, явно сохраненные в операции.
+                    // Если они не заданы, задача остается без искусственно выдуманных требований.
+                    required_skills: normalizeSkills(op.required_skills ?? op.skills_required)
                   });
                 }),
                 brigades: (brigades || []).map(b => {
-                    const workersCount = (typeof AdminState !== 'undefined' && AdminState.workers)
-                      ? AdminState.workers.filter(w => w.brigade_id === b.id).length
-                      : (b.workers_count || 0);
-                    const seats = b.max_capacity || b.capacity || Math.max(workersCount, 4);
+                    const brigadeWorkers = workers.filter(w => String(w.brigade_id) === String(b.id));
+                    const workersCount = brigadeWorkers.length || Number(b.workers_count) || 0;
+                    const seats = Number(b.max_capacity || b.capacity || Math.max(workersCount, 4));
                     const brigadeId = String(b.id);
                     const hasCalendarHours = Object.prototype.hasOwnProperty.call(brigadeHours, brigadeId);
                     const configuredHours = hasCalendarHours ? Number(brigadeHours[brigadeId]) : hoursPerDay;
                     const availableHours = Number.isFinite(configuredHours) && configuredHours > 0
                       ? configuredHours : 0;
+                    const skills = [...new Set(brigadeWorkers.flatMap(w => normalizeSkills(w.skills)))];
                     return {
                       id: brigadeId,
                       name: b.name,
-                      capacity: Number(seats) * availableHours,
-                      max_capacity: Number(seats),
+                      capacity: Math.max(0, seats) * availableHours,
+                      max_capacity: Math.max(0, seats),
                       current_load: Number(b.current_load) || 0,
-                      skills: []
+                      // Квалификации берутся из реальных профилей работников бригады.
+                      skills
                     };
                   }),
                 resources: [],
