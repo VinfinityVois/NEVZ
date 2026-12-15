@@ -100,8 +100,8 @@ def build_demo_calendar_config() -> dict:
         "maintenance": [
             {
                 "resource_key": "post:3",
-                "start": "2026-12-20T08:00",
-                "end": "2026-12-20T14:00",
+                "start": "2026-12-21T08:00",
+                "end": "2026-12-21T14:00",
             },
             {
                 "resource_key": "brigade:4",
@@ -193,9 +193,7 @@ def main() -> int:
 
         # 6 независимых технологических цепочек, по 12 операций в каждой.
         # Первые 7 операций каждой цепочки — завершённая история с actual_start/actual_end.
-        operation_id_by_number = {}
         op_number = 1001
-        completed_count = 0
         for chain_index in range(6):
             previous_number = None
             chain_start = date(2026, 9, 1) + timedelta(days=chain_index * 2)
@@ -218,7 +216,13 @@ def main() -> int:
                 planned_end = planned_start + timedelta(days=max(1, round(duration / 8)))
                 delay_days = rng.choice([-1, 0, 0, 1, 2, 3]) if is_completed else 0
                 actual_start = planned_start + timedelta(days=rng.choice([-1, 0, 0, 1])) if is_completed else None
-                actual_end = planned_end + timedelta(days=delay_days) if is_completed else None
+                actual_end = (
+                    max(
+                        planned_end + timedelta(days=delay_days),
+                        actual_start + timedelta(days=max(1, round(duration / 8))),
+                    )
+                    if is_completed else None
+                )
                 status = "completed" if is_completed else ("in_progress" if step_index == 7 else "pending")
                 prev_ops = [previous_number] if previous_number is not None else []
                 next_ops = [number + 1] if step_index < len(OPERATION_TEMPLATES) - 1 else []
@@ -240,11 +244,6 @@ def main() -> int:
                         "[]", note,
                     ),
                 )
-                operation_id_by_number[number] = conn.execute(
-                    "SELECT id FROM operations WHERE op_number = ?", (number,)
-                ).fetchone()[0]
-                if is_completed:
-                    completed_count += 1
                 previous_number = number
 
         # Создаем связанный набор фактов для анализа, но помечаем его как синтетический.
