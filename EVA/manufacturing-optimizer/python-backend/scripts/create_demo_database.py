@@ -24,6 +24,7 @@ from db_unified import SQL_CREATE_TABLES  # noqa: E402
 
 DEMO_DIR = BASE_DIR / "data" / "demo"
 DEMO_DB = DEMO_DIR / "manufacturing_demo.db"
+DEMO_CALENDAR = DEMO_DIR / "production_calendar.json"
 REFERENCE_DAY = date(2026, 12, 15)
 
 BRIGADES = [
@@ -61,6 +62,64 @@ OPERATION_TEMPLATES = [
     (6, "Финишная приемка и маркировка", "ОТК", 3.0, 2, 1.5, "medium", "Контрольный пост"),
 ]
 
+def build_demo_calendar_config() -> dict:
+    """Реалистичный трехсменный календарь; JSON хранится рядом с demo SQLite."""
+    day_shift = {
+        "id": "day", "name": "Дневная", "start": "07:00", "end": "15:30",
+        "breaks": [{"start_minute": 240, "end_minute": 270}],
+    }
+    evening_shift = {
+        "id": "evening", "name": "Вечерняя", "start": "15:30", "end": "00:00",
+        "breaks": [{"start_minute": 240, "end_minute": 270}],
+    }
+    night_shift = {
+        "id": "night", "name": "Ночная", "start": "00:00", "end": "07:00",
+        "breaks": [{"start_minute": 180, "end_minute": 210}],
+    }
+    saturday_shift = {
+        "id": "saturday-day", "name": "Субботняя", "start": "07:00", "end": "13:00",
+        "breaks": [{"start_minute": 180, "end_minute": 210}],
+    }
+    plant = {
+        "timezone": "Europe/Moscow",
+        "shifts_by_weekday": {
+            str(day): [day_shift, evening_shift, night_shift] for day in range(5)
+        } | {"5": [saturday_shift]},
+        "exceptions": {
+            "2026-12-31": None,
+            "2027-01-01": None,
+            "2027-01-02": [saturday_shift],
+        },
+    }
+    clone = lambda value: json.loads(json.dumps(value, ensure_ascii=False))
+    return {
+        "plant_calendar": plant,
+        "post_calendars": {str(post): clone(plant) for post in range(1, 7)},
+        "brigade_calendars": {str(brigade): clone(plant) for brigade in range(1, 7)},
+        "equipment_calendars": {},
+        "maintenance": [
+            {
+                "resource_key": "post:3",
+                "start": "2026-12-20T08:00",
+                "end": "2026-12-20T14:00",
+            },
+            {
+                "resource_key": "brigade:4",
+                "start": "2026-12-22T15:30",
+                "end": "2026-12-22T19:30",
+            },
+        ],
+        "hours_per_day": None,
+        "planning_horizon_days": 90,
+        "inherit_plant_calendar_for_brigades": False,
+        "allow_brigade_reassignment": True,
+        "operation_policies": {
+            "1008": {"interruption_policy": "phase_boundary", "phases_hours": [2.0, 2.0, 2.0]},
+            "1010": {"interruption_policy": "phase_boundary", "phases_hours": [1.5, 1.2]},
+        },
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Создать изолированную демонстрационную БД NEVZ")
     parser.add_argument("--reset", action="store_true", help="пересоздать только manufacturing_demo.db")
@@ -73,6 +132,8 @@ def main() -> int:
         return 2
     if DEMO_DB.exists():
         DEMO_DB.unlink()
+    if args.reset and DEMO_CALENDAR.exists():
+        DEMO_CALENDAR.unlink()
 
     rng = random.Random(20261215)
     conn = sqlite3.connect(str(DEMO_DB))
@@ -216,6 +277,13 @@ def main() -> int:
         """)
         conn.commit()
 
+        # Конфигурация календаря лежит рядом с демобазой, поэтому при
+        # NEVZ_DB_PATH переключаются одновременно SQLite и календарные профили.
+        DEMO_CALENDAR.write_text(
+            json.dumps(build_demo_calendar_config(), ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
         counts = {
             "brigades": conn.execute("SELECT COUNT(*) FROM brigades").fetchone()[0],
             "workers": conn.execute("SELECT COUNT(*) FROM workers").fetchone()[0],
@@ -229,6 +297,7 @@ def main() -> int:
         print(f"     {DEMO_DB}")
         for key, value in counts.items():
             print(f"     {key}: {value}")
+        print(f"     calendar_config: {DEMO_CALENDAR}")
         print("     Тип данных: synthetic_demo (синтетические, не производственные факты)")
         print("     Рабочая manufacturing.db не затрагивалась.")
         return 0
