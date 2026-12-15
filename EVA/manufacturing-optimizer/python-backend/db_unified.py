@@ -44,8 +44,15 @@ if sys.platform == 'win32':
 # ПУТИ
 # ================================================================
 BASE_DIR = Path(__file__).parent
-DATA_DIR = BASE_DIR.parent / "data"
-DB_PATH = DATA_DIR / "manufacturing.db"
+# Один переключатель БД для API, миграций и генераторов. Если путь задан,
+# никакого автоматического перехода на рабочую БД при ошибке пути не происходит.
+_env_db_path = os.environ.get("NEVZ_DB_PATH", "").strip()
+if _env_db_path:
+    DB_PATH = Path(_env_db_path).expanduser().resolve()
+    DATA_DIR = DB_PATH.parent
+else:
+    DATA_DIR = BASE_DIR.parent / "data"
+    DB_PATH = DATA_DIR / "manufacturing.db"
 CSV_PATH = BASE_DIR / "data.csv"
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
