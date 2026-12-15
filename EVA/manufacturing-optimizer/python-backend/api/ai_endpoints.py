@@ -149,7 +149,12 @@ _engine: Optional[AIEngine] = None
 #     logger.warning(f"DB not found, using fallback: {fallback}")
 #     return fallback
 def get_db_path() -> str:
-    """Тот же manufacturing.db, что у api.py / UI."""
+    """Тот же manufacturing.db, что у API. Явный путь имеет приоритет."""
+    configured_path = os.environ.get("NEVZ_DB_PATH", "").strip()
+    if configured_path:
+        # Не откатываемся к рабочей БД при ошибке demo path.
+        return os.path.abspath(os.path.expanduser(configured_path))
+
     here = os.path.dirname(os.path.abspath(__file__))
     # __file__ = .../python-backend/api/ai_endpoints.py  ИЛИ  .../python-backend/ai_endpoints.py
     candidates = [
