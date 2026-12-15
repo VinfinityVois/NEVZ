@@ -3232,7 +3232,11 @@ async def optimize():
             # Берем все бригады, кроме перегруженных, сортируем по загрузке
             available = []
             for b_id, data in brigade_load.items():
-                if b_id not in [o['id'] for o in overloaded]:
+                if (
+                    b_id not in [o['id'] for o in overloaded]
+                    and data['workers'] > 0
+                    and data['workers'] < data['max_capacity']
+                ):
                     available.append({
                         'id': b_id,
                         'name': brigade_dict[b_id]['name'],
@@ -3271,7 +3275,7 @@ async def optimize():
                 under_max = brigade_dict[under['id']].get('max_capacity', 10)
                 
                 # Если у приемника нет рабочих, но есть место - можно передавать
-                if under_workers < under_max or under_workers == 0:
+                if under_workers > 0 and under_workers < under_max:
                     # Рассчитываем новую длительность с учетом эффективности бригады-приемника
                     current_duration = op.get('duration', 0)
                     labor_hours = op.get('labor_hours', 0)
@@ -3331,7 +3335,7 @@ async def optimize():
                 # Ищем бригады с свободными местами
                 available_brigades = []
                 for b_id, data in brigade_load.items():
-                    if data['workers'] < data['max_capacity']:
+                    if 0 < data['workers'] < data['max_capacity']:
                         available_brigades.append({
                             'id': b_id,
                             'name': brigade_dict[b_id]['name'],
