@@ -3271,7 +3271,7 @@ async def optimize():
                 under_workers = brigade_worker_count.get(under['id'], 0)
                 under_max = brigade_dict[under['id']].get('max_capacity', 10)
                 
-                # Если у приемника нет рабочих, но есть место - можно передавать
+                # Передача разрешена только при наличии доступных работников и свободной штатной емкости.
                 if under_workers > 0 and under_workers < under_max:
                     # Рассчитываем новую длительность с учетом эффективности бригады-приемника
                     current_duration = op.get('duration', 0)
