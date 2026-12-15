@@ -583,16 +583,27 @@ export class AIPanel {
     }
 
     processOptimizationResult(result) {
+        const source = result?.summary || {};
+        const durationHours = Number(
+            result?.critical_path_length ?? source.critical_path_length ?? 0
+        );
         return {
-            success: true,
+            success: result?.status === 'success' || result?.success === true,
+            mode: 'legacy-server-optimizer',
             plan: null,
-            recommendations: result.recommendations || [],
+            recommendations: Array.isArray(result?.recommendations) ? result.recommendations : [],
             summary: {
-                totalOperations: result.summary?.total_operations || 0,
-                projectDuration: 0,
+                totalOperations: Number(source.total_operations ?? source.total_ops ?? 0),
+                // Legacy /optimize reports CPM duration in operation-hours.
+                // Convert to the day unit expected by the optimization dashboard.
+                projectDuration: durationHours > 0 ? durationHours / 8 : 0,
                 criticalPath: [],
-                timeSaved: result.summary?.total_time_saved || 0,
-                timeSavedPercent: result.summary?.time_saved_percent || 0
+                criticalPathCount: Number(result?.critical_path_operations ?? 0),
+                timeSaved: Number(source.total_time_saved ?? source.potential_time_saving ?? 0),
+                timeSavedPercent: Number(source.time_saved_percent ?? 0),
+                overloadedBrigades: Number(source.overloaded_brigades_count ?? 0),
+                underloadedBrigades: Number(source.underloaded_brigades_count ?? 0),
+                recommendationsCount: Number(source.recommendations_count ?? result?.recommendations?.length ?? 0)
             }
         };
     }
