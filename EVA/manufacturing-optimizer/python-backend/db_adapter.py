@@ -1,18 +1,24 @@
 # python-backend/db_adapter.py
 """Адаптер: SQLite → AI Engine формат"""
+import os
 import sqlite3
 import json
 from pathlib import Path
 from typing import Dict, List
 
-# Тот же путь, что api.py / db_unified: .../manufacturing-optimizer/data/manufacturing.db
+# Единый путь для API, AI-адаптера и синхронизации ML.
 _BASE = Path(__file__).resolve().parent       # python-backend
 _ROOT = _BASE.parent                          # manufacturing-optimizer
-DB_PATH = _ROOT / "data" / "manufacturing.db"
-if not DB_PATH.exists():
-    alt = _BASE / "data" / "manufacturing.db"
-    if alt.exists():
-        DB_PATH = alt
+_configured_db = os.environ.get("NEVZ_DB_PATH", "").strip()
+if _configured_db:
+    # Не переключаемся на production DB при ошибке пути demo-базы.
+    DB_PATH = Path(_configured_db).expanduser().resolve()
+else:
+    DB_PATH = _ROOT / "data" / "manufacturing.db"
+    if not DB_PATH.exists():
+        alt = _BASE / "data" / "manufacturing.db"
+        if alt.exists():
+            DB_PATH = alt
 
 def get_db():
     conn = sqlite3.connect(str(DB_PATH), check_same_thread=False)
