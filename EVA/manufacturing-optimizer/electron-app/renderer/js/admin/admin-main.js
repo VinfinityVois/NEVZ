@@ -7278,7 +7278,6 @@ async function runOptimization() {
           ops2,
           AdminState.brigades || [],
           {
-            availableWorkers: AdminState.workers?.length || 50,
             ...calendarOptions
           }
         );
