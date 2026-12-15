@@ -121,6 +121,10 @@ export class AIPanel {
               ? Number(options.hoursPerDay)
               : 8;
             const brigadeHours = options.brigadeHours || {};
+            const normalizePost = (value) => {
+              const post = Number(value);
+              return Number.isInteger(post) && post >= 1 && post <= 6 ? post : null;
+            };
             const normalizeSkills = (value) => {
               if (Array.isArray(value)) return value.map(String).map(s => s.trim()).filter(Boolean);
               if (typeof value !== 'string' || !value.trim()) return [];
@@ -153,7 +157,9 @@ export class AIPanel {
                     dependencies: (op.prev_ops || []).map((p) => String(p)),
                     prev_ops: (op.prev_ops || []).map((p) => String(p)),
                     next_ops: (op.next_ops || []).map((p) => String(p)),
-                    post: op.post != null ? op.post : null,
+                    // BuildPlan принимает только посты 1–6; неизвестный номер
+                    // не должен превращать весь запрос оптимизации в HTTP 422.
+                    post: normalizePost(op.post),
                     drawing: op.drawing || '',
                     status: op.status || 'pending',
                     priority: op.priority === 'critical' ? 1 : op.priority === 'high' ? 2 : 3,
