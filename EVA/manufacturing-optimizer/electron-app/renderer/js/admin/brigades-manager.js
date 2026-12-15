@@ -106,7 +106,7 @@ export class BrigadesManager {
      * Отрисовка карточки бригады
      */
     renderBrigadeCard(brigade) {
-        const brigadeWorkers = this.workers.filter(w => w.brigade_id === brigade.id);
+        const brigadeWorkers = this.workers.filter(w => String(w.brigade_id) === String(brigade.id));
         const onlineWorkers = brigadeWorkers.filter(w => w.status === 'online').length;
         const busyWorkers = brigadeWorkers.filter(w => w.status === 'busy').length;
         const loadPercentage = Math.max(0, Math.min(100, Math.round(Number(brigade.current_load) || 0)));
@@ -144,7 +144,7 @@ export class BrigadesManager {
                     <div class="stat-row">
                         <span class="stat-label">Рабочие</span>
                         <span class="stat-value">
-                            ${brigadeWorkers.length} / ${brigade.max_capacity}
+                            ${brigadeWorkers.length} / ${(brigade.max_capacity ?? '—')}
                             <span class="stat-detail">(${onlineWorkers} онлайн, ${busyWorkers} занято)</span>
                         </span>
                     </div>
