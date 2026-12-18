@@ -108,7 +108,7 @@ class MLTrainingManager:
             state = {r["key"]: r["value"] for r in conn.execute("SELECT key,value FROM ml_training_state")}
             latest = conn.execute("SELECT * FROM ml_training_runs ORDER BY id DESC LIMIT 1").fetchone()
             versions = conn.execute(
-                "SELECT version,created_at,status,dataset_kind,samples_total,validation_mae FROM ml_model_versions ORDER BY created_at DESC LIMIT 10"
+                "SELECT version,created_at,status,dataset_kind,samples_total,validation_mae,validation_baseline_mae,metrics_json FROM ml_model_versions ORDER BY created_at DESC LIMIT 10"
             ).fetchall()
         now = datetime.now(timezone.utc)
         next_run = now.replace(hour=2, minute=0, second=0, microsecond=0)
