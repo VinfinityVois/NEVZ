@@ -1,0 +1,233 @@
+"""Safe, versioned ML retraining manager for NEVZ.
+
+Training uses only validated operation facts. Candidate artifacts are isolated from
+the active predictor until a chronological holdout evaluation has passed.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import math
+import shutil
+import sqlite3
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import numpy as np
+
+from ai.predictor import HAS_SKLEARN, Predictor
+
+logger = logging.getLogger(__name__)
+MIN_SAMPLES = 40
+HOLDOUT_FRACTION = 0.2
+MODEL_REGISTRY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS ml_training_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    status TEXT NOT NULL,
+    dataset_kind TEXT NOT NULL,
+    samples_total INTEGER NOT NULL DEFAULT 0,
+    samples_train INTEGER NOT NULL DEFAULT 0,
+    samples_validation INTEGER NOT NULL DEFAULT 0,
+    candidate_mae REAL,
+    active_mae REAL,
+    promoted INTEGER NOT NULL DEFAULT 0,
+    model_version TEXT,
+    message TEXT
+);
+CREATE TABLE IF NOT EXISTS ml_model_versions (
+    version TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL,
+    status TEXT NOT NULL,
+    dataset_kind TEXT NOT NULL,
+    samples_total INTEGER NOT NULL,
+    validation_mae REAL,
+    validation_baseline_mae REAL,
+    artifact_dir TEXT NOT NULL,
+    metrics_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ml_training_state (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+"""
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _mae(actual: np.ndarray, predicted: np.ndarray) -> float:
+    return float(np.mean(np.abs(actual - predicted)))
+
+
+class MLTrainingManager:
+    """Coordinates candidate training, holdout evaluation and safe promotion."""
+
+    def __init__(self, db_path: str, model_dir: str, predictor: Optional[Predictor] = None):
+        self.db_path = str(Path(db_path).expanduser().resolve())
+        self.model_dir = Path(model_dir).expanduser().resolve()
+        self.versions_dir = self.model_dir / "versions"
+        self.versions_dir.mkdir(parents=True, exist_ok=True)
+        self.predictor = predictor
+        self._ensure_schema()
+
+    def _connect(self):
+        conn = sqlite3.connect(self.db_path, timeout=30)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def _ensure_schema(self):
+        with self._connect() as conn:
+            conn.executescript(MODEL_REGISTRY_SCHEMA)
+
+    def _dataset_kind(self) -> str:
+        normalized = self.db_path.replace("\\", "/").lower()
+        return "synthetic_demo" if "/data/demo/" in normalized or "manufacturing_demo" in normalized else "production"
+
+    def _load_samples(self) -> List[Dict[str, Any]]:
+        from ai.training_data_pipeline import load_operations_from_db, build_samples_from_rows
+        rows = load_operations_from_db(self.db_path)
+        samples, _ = build_samples_from_rows(rows)
+        # Stable chronological ordering makes the holdout representative of newer work.
+        samples.sort(key=lambda row: str(row.get("actual_end") or ""))
+        return samples
+
+    def status(self) -> Dict[str, Any]:
+        with self._connect() as conn:
+            state = {r["key"]: r["value"] for r in conn.execute("SELECT key,value FROM ml_training_state")}
+            latest = conn.execute("SELECT * FROM ml_training_runs ORDER BY id DESC LIMIT 1").fetchone()
+            versions = conn.execute(
+                "SELECT version,created_at,status,dataset_kind,samples_total,validation_mae FROM ml_model_versions ORDER BY created_at DESC LIMIT 10"
+            ).fetchall()
+        return {
+            "enabled": HAS_SKLEARN,
+            "dataset_kind": self._dataset_kind(),
+            "schedule": state.get("schedule", "daily"),
+            "last_run_at": state.get("last_run_at"),
+            "next_run_at": state.get("next_run_at"),
+            "active_version": state.get("active_version"),
+            "latest_run": dict(latest) if latest else None,
+            "versions": [dict(row) for row in versions],
+            "min_samples": MIN_SAMPLES,
+        }
+
+    def history(self, limit: int = 30) -> List[Dict[str, Any]]:
+        with self._connect() as conn:
+            return [dict(row) for row in conn.execute(
+                "SELECT * FROM ml_training_runs ORDER BY id DESC LIMIT ?", (max(1, min(int(limit), 100)),)
+            )]
+
+    def run(self, force: bool = False) -> Dict[str, Any]:
+        started = _utc_now()
+        dataset_kind = self._dataset_kind()
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "INSERT INTO ml_training_runs(started_at,status,dataset_kind,message) VALUES(?,?,?,?)",
+                (started, "running", dataset_kind, "Сбор и проверка фактических данных"),
+            )
+            run_id = cursor.lastrowid
+
+        try:
+            if not HAS_SKLEARN:
+                raise RuntimeError("scikit-learn не установлен")
+            samples = self._load_samples()
+            total = len(samples)
+            if total < MIN_SAMPLES:
+                return self._finish(run_id, "skipped", total, 0, 0, None, None, False, None,
+                                    f"Недостаточно фактов: {total}; требуется минимум {MIN_SAMPLES}")
+
+            split_at = max(20, int(math.floor(total * (1.0 - HOLDOUT_FRACTION))))
+            if total - split_at < 5:
+                return self._finish(run_id, "skipped", total, split_at, total-split_at, None, None, False, None,
+                                    "Недостаточно примеров для независимой проверки")
+            train_rows, validation_rows = samples[:split_at], samples[split_at:]
+            y_valid = np.asarray([float(row["actual_delay_days"]) for row in validation_rows], dtype=float)
+
+            with tempfile.TemporaryDirectory(prefix="nevz-ml-candidate-") as tmp:
+                candidate = Predictor(config={"model_dir": tmp})
+                trained = candidate.train_delay_model(train_rows, save=True)
+                if not trained.get("success") or candidate.delay_model is None:
+                    raise RuntimeError(trained.get("message", "Не удалось обучить модель-кандидат"))
+                X_valid = np.vstack([
+                    candidate._task_features(row, is_critical=bool(row.get("is_critical")))
+                    for row in validation_rows
+                ])
+                candidate_predictions = np.maximum(0.0, candidate.delay_model.predict(X_valid))
+                candidate_mae = _mae(y_valid, candidate_predictions)
+
+                active_mae = None
+                if self.predictor is not None and self.predictor.delay_model is not None:
+                    active_predictions = np.maximum(0.0, self.predictor.delay_model.predict(X_valid))
+                    active_mae = _mae(y_valid, active_predictions)
+
+                # If an active model exists, require a measurable non-regression.
+                promoted = active_mae is None or candidate_mae <= active_mae + 1e-9
+                version = datetime.now(timezone.utc).strftime("v%Y%m%dT%H%M%SZ") + f"-r{run_id}"
+                version_dir = self.versions_dir / version
+                shutil.copytree(tmp, version_dir)
+
+                metrics = {
+                    "candidate_mae": round(candidate_mae, 6),
+                    "active_mae": round(active_mae, 6) if active_mae is not None else None,
+                    "validation_samples": len(validation_rows),
+                    "train_samples": len(train_rows),
+                    "r2_train": trained.get("r2_train"),
+                    "holdout_fraction": HOLDOUT_FRACTION,
+                }
+                with self._connect() as conn:
+                    conn.execute(
+                        "INSERT INTO ml_model_versions(version,created_at,status,dataset_kind,samples_total,validation_mae,validation_baseline_mae,artifact_dir,metrics_json) VALUES(?,?,?,?,?,?,?,?,?)",
+                        (version, _utc_now(), "candidate", dataset_kind, total, candidate_mae, active_mae, str(version_dir), json.dumps(metrics)),
+                    )
+
+                if promoted:
+                    # Keep artifacts versioned; only replace the active model after validation.
+                    for name in ("delay_model.joblib", "delay_train_meta.json", "anomaly_model.joblib"):
+                        source = version_dir / name
+                        if source.exists():
+                            target = self.model_dir / name
+                            temp_target = target.with_suffix(target.suffix + ".candidate")
+                            shutil.copy2(source, temp_target)
+                            temp_target.replace(target)
+                    if self.predictor is not None:
+                        self.predictor._load_models()
+                    with self._connect() as conn:
+                        conn.execute("UPDATE ml_model_versions SET status='active' WHERE version=?", (version,))
+                        conn.execute("UPDATE ml_model_versions SET status='superseded' WHERE status='active' AND version<>?", (version,))
+                        conn.execute("INSERT OR REPLACE INTO ml_training_state(key,value) VALUES('active_version',?)", (version,))
+                else:
+                    with self._connect() as conn:
+                        conn.execute("UPDATE ml_model_versions SET status='rejected' WHERE version=?", (version,))
+
+                return self._finish(
+                    run_id, "promoted" if promoted else "rejected", total, len(train_rows), len(validation_rows),
+                    candidate_mae, active_mae, promoted, version,
+                    "Кандидат опубликован" if promoted else "Кандидат хуже действующей модели; активная версия сохранена",
+                )
+        except Exception as exc:
+            logger.exception("NEVZ ML training run failed")
+            return self._finish(run_id, "failed", 0, 0, 0, None, None, False, None, str(exc))
+
+    def _finish(self, run_id, status, total, train_count, valid_count, candidate_mae, active_mae,
+                promoted, version, message):
+        finished = _utc_now()
+        with self._connect() as conn:
+            conn.execute(
+                """UPDATE ml_training_runs SET finished_at=?,status=?,samples_total=?,samples_train=?,
+                   samples_validation=?,candidate_mae=?,active_mae=?,promoted=?,model_version=?,message=? WHERE id=?""",
+                (finished, status, total, train_count, valid_count, candidate_mae, active_mae,
+                 int(bool(promoted)), version, message, run_id),
+            )
+            conn.execute("INSERT OR REPLACE INTO ml_training_state(key,value) VALUES('last_run_at',?)", (finished,))
+        return {
+            "success": status in ("promoted", "rejected", "skipped"),
+            "status": status, "run_id": run_id, "samples_total": total,
+            "samples_train": train_count, "samples_validation": valid_count,
+            "candidate_mae": candidate_mae, "active_mae": active_mae,
+            "promoted": bool(promoted), "model_version": version, "message": message,
+            "dataset_kind": self._dataset_kind(),
+        }
