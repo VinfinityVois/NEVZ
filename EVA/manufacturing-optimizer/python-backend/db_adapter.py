@@ -33,7 +33,7 @@ def build_ai_plan_from_db(horizon_days: int | None = None) -> Dict:
     if horizon_days is not None:
         horizon_days = max(1, min(int(horizon_days), 365))
         cursor.execute(
-            "SELECT * FROM operations WHERE date(start_date) <= date('now', ?) ORDER BY start_date, op_number",
+            "SELECT * FROM operations WHERE start_date IS NULL OR date(start_date) <= date('now', ?) ORDER BY start_date, op_number",
             (f"+{horizon_days} days",),
         )
     else:

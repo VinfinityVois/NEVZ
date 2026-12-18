@@ -141,7 +141,8 @@ function init() {
   $('simulationStart').addEventListener('click', async () => {
     const speed = Number($('simulationSpeed').value || 60);
     const horizon_days = Number($('simulationHorizon')?.value || 30);
-    await action('/start', { speed, horizon_days });
+    const auto_events = Boolean($('simulationAutoEvents')?.checked);
+    await action('/start', { speed, horizon_days, auto_events });
   });
   $('simulationPause').addEventListener('click', () => action('/pause', {}));
   $('simulationResume').addEventListener('click', () => action('/resume', {}));
