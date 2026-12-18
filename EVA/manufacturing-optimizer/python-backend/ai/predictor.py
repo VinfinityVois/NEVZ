@@ -251,7 +251,7 @@ class Predictor:
     def _record_prediction_feedback(self, task: Dict, prediction: Dict[str, Any]) -> None:
         """Best-effort prediction ledger write; inference must never depend on storage."""
         db_path = self.config.get("db_path")
-        if not db_path:
+        if not db_path or not Path(str(db_path)).is_file():
             return
         try:
             import sqlite3
@@ -259,10 +259,13 @@ class Predictor:
 
             model_version = "heuristic"
             if prediction.get("method") == "ml":
-                with sqlite3.connect(str(db_path), timeout=5) as conn:
-                    row = conn.execute(
-                        "SELECT value FROM ml_training_state WHERE key='active_version'"
-                    ).fetchone()
+                try:
+                    with sqlite3.connect(str(db_path), timeout=5) as conn:
+                        row = conn.execute(
+                            "SELECT value FROM ml_training_state WHERE key='active_version'"
+                        ).fetchone()
+                except sqlite3.Error:
+                    row = None
                 model_version = row[0] if row else "unversioned"
             task_id = str(task.get("id") or "").strip()
             op_number = task.get("op_number")
