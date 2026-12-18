@@ -820,55 +820,31 @@ def train_delay_model(req: dict = Body(default=None)):
             "success": False,
             "message": f"Мало данных ({len(historical)}). Нужно ≥ 20.",
         }
-    engine = get_engine()
-    result = engine.predictor.train_delay_model(historical=historical, save=True)
-    return {
-        "success": bool(result.get("success", True)),
-        **result,
-        "trained_at": datetime.now().isoformat(),
-    }
+    # Legacy payload-based training is retained as a safe compatibility response.
+    # It must not replace the active production model outside the version manager.
+    raise HTTPException(
+        status_code=409,
+        detail="Прямое сохранение модели отключено. Используйте /ai/ml-training/run для проверки и публикации версии.",
+    )
 
 
 @router.post("/train/delay-model-from-db")
 def train_delay_model_from_db():
-    """
-    1) Пересобрать samples из operations (факты)
-    2) Обучить GBR + IsolationForest
-    3) При N < 20 — честный отказ с analysis
-    """
+    """Совместимый маршрут: обучение и публикация только через ML Training Manager."""
     path = get_db_path()
-    if load_operations_from_db is None:
-        return {
-            "success": False,
-            "status": "error",
-            "detail": "training_data_pipeline не установлен",
-        }
+    if load_operations_from_db is None or build_samples_from_rows is None:
+        return {"success": False, "status": "error", "detail": "training_data_pipeline не установлен"}
     try:
         rows = load_operations_from_db(path)
         samples, analysis = build_samples_from_rows(rows)
-        sync_samples_to_training_table(path, samples)
-
-        if len(samples) < 20:
-            return {
-                "success": False,
-                "status": "error",
-                "detail": analysis.get("message")
-                or f"Мало данных ({len(samples)}). Нужно ≥ 20 completed с actual_end.",
-                "analysis": analysis,
-            }
-
-        engine = get_engine()
-        result = engine.predictor.train_delay_model(historical=samples, save=True)
-        return {
-            "success": bool(result.get("success", True)),
-            **result,
-            "analysis": analysis,
-            "samples": len(samples),
-            "trained_at": datetime.now().isoformat(),
-        }
-    except Exception as e:
-        logger.exception("train_delay_model_from_db")
-        return {"success": False, "status": "error", "detail": str(e)}
+        if sync_samples_to_training_table is not None:
+            sync_samples_to_training_table(path, samples)
+        from api.ml_training_api import _manager
+        result = _manager().run(force=True)
+        return {**result, "analysis": analysis, "samples": len(samples)}
+    except Exception as exc:
+        logger.exception("train_delay_model_from_db via manager")
+        return {"success": False, "status": "error", "detail": str(exc)}
 
 
 @router.post("/training/feedback")
