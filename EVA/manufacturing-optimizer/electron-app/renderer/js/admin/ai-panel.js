@@ -80,6 +80,8 @@ export class AIPanel {
         this.lastBottlenecks = [];
         this.lastExplanation = null;   // ← NEW
         this.API_BASE = 'http://127.0.0.1:8000';
+        // Load training lifecycle state as soon as the admin AI panel is created.
+        Promise.resolve().then(() => this.loadTrainingManager());
     }
 
     
@@ -92,10 +94,23 @@ export class AIPanel {
         
         try {
             const allOps = operations || [];
-            // В граф/план — ВСЕ операции. Иначе рвутся prev→completed и AI даёт 0 дн / 0 крит.
-            const planOps = allOps.filter(
-              (op) => op.op_number != null && op.op_number !== ''
-            );
+            const horizonDays = Math.max(1, Math.min(365, Number(options.horizonDays) || 30));
+            const cutoff = new Date();
+            cutoff.setDate(cutoff.getDate() + horizonDays);
+            const horizonOps = allOps.filter((op) => {
+              if (!op.start_date && !op.end_date) return true;
+              const planned = new Date(op.start_date || op.end_date);
+              return !Number.isFinite(planned.getTime()) || planned <= cutoff;
+            });
+            const eligibleOps = horizonOps.filter((op) => op.op_number != null && op.op_number !== '');
+            const optimizationLimit = 600;
+            const planOps = eligibleOps.slice(0, optimizationLimit);
+            const optimizationWindowLimited = eligibleOps.length > optimizationLimit;
+            if (optimizationWindowLimited) {
+              console.warn('[AI] Ограничено активное окно оптимизации:', {
+                horizonDays, eligible: eligibleOps.length, processed: planOps.length
+              });
+            }
             const activeOps = allOps.filter((op) => op.status !== 'completed');
 
             const skipped = {
@@ -199,16 +214,27 @@ export class AIPanel {
                   }),
                 resources: [],
                 do_leveling: options.calendarAwareScheduling !== true,
-                horizon: 'month'
+                horizon: horizonDays <= 30 ? 'month' : horizonDays <= 180 ? 'half_year' : 'year'
             };
 
+            const optimizationStatus = document.getElementById('aiOptimizationStatus');
+            if (optimizationStatus) optimizationStatus.textContent = 'Расчёт ' + planOps.length + ' операций · лимит ожидания 45 сек.';
             console.log('📤 Отправка запроса на /ai/build-plan:', planData);
 
-            const response = await authFetch(`${this.API_BASE}/ai/build-plan`, {
+            const buildController = new AbortController();
+            const buildTimer = setTimeout(() => buildController.abort(), 45000);
+            let response;
+            try {
+              response = await authFetch(`${this.API_BASE}/ai/build-plan`, {
+                signal: buildController.signal,
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(planData)
-            });
+              });
+            } catch (requestError) {
+              if (requestError.name === 'AbortError') throw new Error('Оптимизация превысила лимит 45 секунд. Уменьшите горизонт или объём операций.');
+              throw requestError;
+            } finally { clearTimeout(buildTimer); }
             
             if (!response.ok) {
                 const errorText = await response.text();
@@ -262,6 +288,7 @@ export class AIPanel {
                 this.lastBottlenecks = [];
             }
             
+            if (optimizationStatus) optimizationStatus.textContent = 'План рассчитан · анализ узких мест...';
             let recommendations = result.recommendations || [];
 
             // Если рекомендаций нет — берём из узких мест
@@ -325,6 +352,9 @@ export class AIPanel {
                     // totalOperations: plan?.tasks?.length || activeOps.length,
                     totalOperations: plan?.tasks?.length || planOps.length,
                     loadedOperations: filterReport.loaded,
+                    horizonOperations: eligibleOps.length,
+                    optimizedOperations: planOps.length,
+                    optimizationWindowLimited,
                     skippedOperations: filterReport.skippedTotal,
                     filterReport,
                     projectDuration: Number(
@@ -365,6 +395,22 @@ export class AIPanel {
             };
             
         } catch (error) {
+            if (error?.name === 'AbortError' || String(error?.message || '').includes('превысила лимит 45 секунд')) {
+                return {
+                    success: false,
+                    mode: 'timeout',
+                    error: error.message || 'Оптимизация прервана по тайм-ауту',
+                    summary: { totalOperations: (operations || []).length, projectDuration: 0, criticalPath: [], degraded: true }
+                };
+            }
+            if (String(error?.message || '').startsWith('AI Engine error ')) {
+                return {
+                    success: false,
+                    mode: 'server-error',
+                    error: error.message,
+                    summary: { totalOperations: (operations || []).length, projectDuration: 0, criticalPath: [], degraded: true }
+                };
+            }
             console.error('AI Engine недоступен, пробуем fallback:', error);
             
             try {
@@ -623,12 +669,85 @@ export class AIPanel {
         };
     }
 
+    async loadTrainingManager() {
+        const host = document.getElementById('mlTrainingManagerPanel');
+        if (!host) return null;
+        try {
+            const response = await authFetch(`${this.API_BASE}/ai/ml-training/status`);
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+            const latest = data.latest_run || {};
+            const versions = (data.versions || []).map(v =>
+                `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid #e5e7eb;flex-wrap:wrap;"><span><b>${String(v.version)}</b> · ${String(v.status)}</span><span>${v.validation_mae == null ? '—' : Number(v.validation_mae).toFixed(3)} MAE ${v.dataset_kind === 'production' && v.status !== 'active' ? `<button type="button" class="btn btn-ghost btn-sm" onclick="window.aiPanel&&window.aiPanel.rollbackModelVersion('${String(v.version)}')">Восстановить</button>` : ''}</span></div>`
+            ).join('');
+            host.innerHTML = `
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px;">
+                <div class="card" style="padding:12px;"><small>Активная версия</small><div style="font-size:18px;font-weight:700;">${data.active_version || 'Не опубликована'}</div></div>
+                <div class="card" style="padding:12px;"><small>Тип данных</small><div style="font-size:16px;font-weight:700;">${data.dataset_kind === 'synthetic_demo' ? 'Демо / синтетика' : 'Производственные'}</div></div>
+                <div class="card" style="padding:12px;"><small>Последний запуск</small><div style="font-size:13px;font-weight:700;">${data.last_run_at || 'Ещё не запускалось'}</div></div>
+              </div>
+              <div style="font-size:13px;color:#475569;margin-bottom:10px;">Расписание: ежедневно в 02:00 UTC. Минимум ${data.min_samples || 40} подтверждённых фактов. Новая версия публикуется только после независимой проверки.</div>
+              <div style="font-size:13px;margin-bottom:8px;"><b>Последний результат:</b> ${latest.message || 'Нет запусков'}</div>
+              <div style="font-size:13px;"><b>Версии моделей</b></div>
+              ${versions || '<div style="color:#64748b;font-size:13px;padding:8px 0;">История пока пуста</div>'}
+            `;
+            return data;
+        } catch (error) {
+            host.innerHTML = `<div style="color:#b45309;font-size:13px;padding:10px;">Менеджер обучения недоступен: ${String(error.message || error)}</div>`;
+            return null;
+        }
+    }
+
+    async rollbackModelVersion(version) {
+        if (!version || !/^[a-zA-Z0-9T:_-]+$/.test(version)) return;
+        if (!window.confirm(`Восстановить версию ML ${version}? Текущая активная версия будет заменена.`)) return;
+        try {
+            const response = await authFetch(`${this.API_BASE}/ai/ml-training/rollback`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ version })
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+            if (typeof showNotification === 'function') showNotification('ML', data.message, 'success');
+            await this.loadTrainingManager();
+        } catch (error) {
+            if (typeof showNotification === 'function') showNotification('ML', error.message || String(error), 'error');
+        }
+    }
+
+    async runManagedTraining() {
+        const button = document.getElementById('mlTrainingRunBtn');
+        if (button) { button.disabled = true; button.textContent = 'Проверка и обучение…'; }
+        try {
+            const response = await authFetch(`${this.API_BASE}/ai/ml-training/run`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ force: true })
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+            if (typeof showNotification === 'function') {
+                showNotification('ML Training Manager', data.message || data.status, data.promoted ? 'success' : 'warning');
+            }
+            await this.loadTrainingManager();
+            await this.checkDataQuality();
+            return data;
+        } catch (error) {
+            if (typeof showNotification === 'function') showNotification('ML Training Manager', error.message || String(error), 'error');
+            return { success: false, error: String(error) };
+        } finally {
+            if (button) { button.disabled = false; button.textContent = 'Запустить проверку и обучение'; }
+        }
+    }
+
     async checkDataQuality() {
         try {
             const res = await authFetch(`${this.API_BASE}/ai/data/quality`);
             const data = await res.json();
             this.lastDataQuality = data;
             this.renderDataQuality('aiDataQualityPanel', data);
+            this.loadTrainingManager();
             return data;
         } catch (e) {
             console.error('data quality', e);

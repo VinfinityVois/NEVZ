@@ -25,7 +25,7 @@ from db_unified import SQL_CREATE_TABLES  # noqa: E402
 DEMO_DIR = BASE_DIR / "data" / "demo"
 DEMO_DB = DEMO_DIR / "manufacturing_demo.db"
 DEMO_CALENDAR = DEMO_DIR / "production_calendar.json"
-REFERENCE_DAY = date(2026, 12, 15)
+REFERENCE_DAY = date.today()
 
 BRIGADES = [
     ("Бригада тележечного оборудования", "Монтаж и обслуживание тележечных узлов", 8, 0.94, "high"),
@@ -63,33 +63,22 @@ OPERATION_TEMPLATES = [
 ]
 
 def build_demo_calendar_config() -> dict:
-    """Реалистичный трехсменный календарь; JSON хранится рядом с demo SQLite."""
-    day_shift = {
-        "id": "day", "name": "Дневная", "start": "07:00", "end": "15:30",
-        "breaks": [{"start_minute": 240, "end_minute": 270}],
-    }
-    evening_shift = {
-        "id": "evening", "name": "Вечерняя", "start": "15:30", "end": "00:00",
-        "breaks": [{"start_minute": 240, "end_minute": 270}],
-    }
-    night_shift = {
-        "id": "night", "name": "Ночная", "start": "00:00", "end": "07:00",
-        "breaks": [{"start_minute": 180, "end_minute": 210}],
-    }
-    saturday_shift = {
-        "id": "saturday-day", "name": "Субботняя", "start": "07:00", "end": "13:00",
-        "breaks": [{"start_minute": 180, "end_minute": 210}],
-    }
+    """Шесть непрерывных четырехчасовых смен с короткими перерывами."""
+    shifts = []
+    for index in range(6):
+        start_hour = index * 4
+        end_hour = (start_hour + 4) % 24
+        shifts.append({
+            "id": f"S{index + 1}",
+            "name": f"Смена {index + 1}",
+            "start": f"{start_hour:02d}:00",
+            "end": f"{end_hour:02d}:00",
+            "breaks": [{"start_minute": 110, "end_minute": 130}],
+        })
     plant = {
         "timezone": "Europe/Moscow",
-        "shifts_by_weekday": {
-            str(day): [day_shift, evening_shift, night_shift] for day in range(5)
-        } | {"5": [saturday_shift]},
-        "exceptions": {
-            "2026-12-31": None,
-            "2027-01-01": None,
-            "2027-01-02": [saturday_shift],
-        },
+        "shifts_by_weekday": {str(day): shifts for day in range(7)},
+        "exceptions": {},
     }
     clone = lambda value: json.loads(json.dumps(value, ensure_ascii=False))
     return {
@@ -98,27 +87,15 @@ def build_demo_calendar_config() -> dict:
         "brigade_calendars": {str(brigade): clone(plant) for brigade in range(1, 7)},
         "equipment_calendars": {},
         "maintenance": [
-            {
-                "resource_key": "post:3",
-                "start": "2026-12-21T08:00",
-                "end": "2026-12-21T14:00",
-            },
-            {
-                "resource_key": "brigade:4",
-                "start": "2026-12-22T15:30",
-                "end": "2026-12-22T19:30",
-            },
+            {"resource_key": "post:3", "start": (datetime.combine(REFERENCE_DAY + timedelta(days=8), datetime.min.time()) + timedelta(hours=8)).isoformat(), "end": (datetime.combine(REFERENCE_DAY + timedelta(days=8), datetime.min.time()) + timedelta(hours=10)).isoformat()},
+            {"resource_key": "brigade:4", "start": (datetime.combine(REFERENCE_DAY + timedelta(days=15), datetime.min.time()) + timedelta(hours=16)).isoformat(), "end": (datetime.combine(REFERENCE_DAY + timedelta(days=15), datetime.min.time()) + timedelta(hours=18)).isoformat()},
         ],
         "hours_per_day": None,
-        "planning_horizon_days": 90,
+        "planning_horizon_days": 365,
         "inherit_plant_calendar_for_brigades": False,
         "allow_brigade_reassignment": True,
-        "operation_policies": {
-            "1008": {"interruption_policy": "phase_boundary", "phases_hours": [2.0, 2.0, 2.0]},
-            "1010": {"interruption_policy": "phase_boundary", "phases_hours": [1.5, 1.2]},
-        },
+        "operation_policies": {},
     }
-
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Создать изолированную демонстрационную БД NEVZ")
@@ -152,7 +129,9 @@ def main() -> int:
                 ("dataset_type", "synthetic_demo"),
                 ("generated_at", datetime.now().isoformat(timespec="seconds")),
                 ("reference_day", REFERENCE_DAY.isoformat()),
-                ("description", "Синтетический сценарий NEVZ; не является фактической производственной статистикой."),
+                ("planning_horizon_days", "365"),
+                ("shift_count", "6"),
+                ("description", "Синтетический сценарий NEVZ: все 6 постов заняты на каждой из 6 смен; годовой горизонт; не является фактической производственной статистикой."),
             ],
         )
 
@@ -191,61 +170,53 @@ def main() -> int:
                  status, 1 if index % 4 == 0 else 0),
             )
 
-        # 6 независимых технологических цепочек, по 12 операций в каждой.
-        # Первые 7 операций каждой цепочки — завершённая история с actual_start/actual_end.
-        op_number = 1001
-        for chain_index in range(6):
-            previous_number = None
-            chain_start = date(2026, 9, 1) + timedelta(days=chain_index * 2)
-            for step_index, (post, title, brigade_code, labor, people, duration,
-                             priority, location) in enumerate(OPERATION_TEMPLATES):
-                number = op_number
-                op_number += 1
-                code_to_brigade = {
-                    "ТБ": "Бригада тележечного оборудования",
-                    "МР": "Бригада механической сборки",
-                    "КШ": "Бригада механической сборки",
-                    "ЭЛ": "Бригада электрического монтажа",
-                    "ПН": "Бригада пневматики",
-                    "ОТК": "Бригада ОТК",
-                    "ОТД": "Бригада отделочных работ",
-                }
-                brigade_id = brigade_ids[code_to_brigade[brigade_code]]
-                is_completed = step_index < 7
-                planned_start = chain_start + timedelta(days=step_index * 2)
-                planned_end = planned_start + timedelta(days=max(1, round(duration / 8)))
-                delay_days = rng.choice([-1, 0, 0, 1, 2, 3]) if is_completed else 0
-                actual_start = planned_start + timedelta(days=rng.choice([-1, 0, 0, 1])) if is_completed else None
-                actual_end = (
-                    max(
-                        planned_end + timedelta(days=delay_days),
-                        actual_start + timedelta(days=max(1, round(duration / 8))),
+        # Расширенная годовая модель: 6 постов, 6 смен, 365 дней.
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(operations)")}
+        if "demo_shift_id" not in columns:
+            conn.execute("ALTER TABLE operations ADD COLUMN demo_shift_id TEXT")
+        operation_number = 200000
+        previous_by_post = {post: None for post in range(1, 7)}
+        historical_days = 7
+        horizon_days = 365
+        for day_index in range(-historical_days, horizon_days):
+            work_date = REFERENCE_DAY + timedelta(days=day_index)
+            for shift_index in range(6):
+                shift_start = datetime.combine(work_date, datetime.min.time()) + timedelta(hours=shift_index * 4)
+                for post in range(1, 7):
+                    number = operation_number
+                    operation_number += 1
+                    previous_number = previous_by_post[post]
+                    is_completed = day_index < 0
+                    actual_start = shift_start + timedelta(minutes=rng.choice([0, 5, 10])) if is_completed else None
+                    actual_end = actual_start + timedelta(hours=3, minutes=30) if is_completed else None
+                    status = "completed" if is_completed else "pending"
+                    title = [
+                        "Подготовка узла", "Механическая сборка", "Монтаж электрических систем",
+                        "Монтаж пневматики", "Контроль качества", "Финишная сборка и приемка"
+                    ][post - 1]
+                    priority = "critical" if post in (3, 5) else "high" if post in (1, 2, 4) else "medium"
+                    note = "СИНТЕТИЧЕСКИЕ ДЕМО-ДАННЫЕ. Не является фактической статистикой НЭВЗ."
+                    conn.execute(
+                        """INSERT INTO operations(
+                            post, op_number, prev_ops, next_ops, name, drawing, labor_hours,
+                            people_count, duration, brigade_id, location, time_reserve, status,
+                            priority, start_date, end_date, actual_start, actual_end,
+                            assigned_workers, notes, demo_shift_id
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            post, number,
+                            json.dumps([previous_number] if previous_number is not None else []),
+                            "[]", f"{title} · {work_date.isoformat()} · смена {shift_index + 1}",
+                            f"NEVZ-DEMO-POST-{post}", 7.0, 2, 3.5, post,
+                            f"Производственный сектор {post}", round(rng.uniform(0.5, 2.0), 1),
+                            status, priority, shift_start.isoformat(timespec="minutes"),
+                            (shift_start + timedelta(hours=3, minutes=30)).isoformat(timespec="minutes"),
+                            actual_start.isoformat(timespec="minutes") if actual_start else None,
+                            actual_end.isoformat(timespec="minutes") if actual_end else None,
+                            "[]", note, f"S{shift_index + 1}",
+                        ),
                     )
-                    if is_completed else None
-                )
-                status = "completed" if is_completed else ("in_progress" if step_index == 7 else "pending")
-                prev_ops = [previous_number] if previous_number is not None else []
-                next_ops = [number + 1] if step_index < len(OPERATION_TEMPLATES) - 1 else []
-                note = "СИНТЕТИЧЕСКИЕ ДЕМО-ДАННЫЕ. Не использовать как фактический отчет." 
-                conn.execute(
-                    """INSERT INTO operations(
-                        post, op_number, prev_ops, next_ops, name, drawing, labor_hours,
-                        people_count, duration, brigade_id, location, time_reserve, status,
-                        priority, start_date, end_date, actual_start, actual_end, assigned_workers, notes
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (
-                        post, number, json.dumps(prev_ops), json.dumps(next_ops),
-                        f"{title} · заказ ДЕМО-{chain_index + 1:02d}", f"NEVZ-DEMO-{post:02d}",
-                        labor, people, duration, brigade_id, location,
-                        round(rng.uniform(0.5, 4.0), 1), status, priority,
-                        planned_start.isoformat(), planned_end.isoformat(),
-                        actual_start.isoformat() if actual_start else None,
-                        actual_end.isoformat() if actual_end else None,
-                        "[]", note,
-                    ),
-                )
-                previous_number = number
-
+                    previous_by_post[post] = number
         # Создаем связанный набор фактов для анализа, но помечаем его как синтетический.
         conn.execute(
             """CREATE TABLE IF NOT EXISTS demo_training_labels (
@@ -258,11 +229,11 @@ def main() -> int:
             """SELECT op_number, start_date, end_date, actual_end
                FROM operations WHERE status = 'completed' AND actual_end IS NOT NULL"""
         ).fetchall():
-            planned_end = date.fromisoformat(row["end_date"])
-            actual_end = date.fromisoformat(row["actual_end"])
+            planned_end = datetime.fromisoformat(row["end_date"])
+            actual_end = datetime.fromisoformat(row["actual_end"])
             conn.execute(
                 "INSERT INTO demo_training_labels(op_number, actual_delay_days, source) VALUES (?, ?, 'synthetic_demo')",
-                (row["op_number"], (actual_end - planned_end).days),
+                (row["op_number"], (actual_end - planned_end).total_seconds() / 86400.0),
             )
 
         # Обновляем загрузку бригад по фактическому числу активных назначенных операций.
@@ -285,6 +256,9 @@ def main() -> int:
 
         counts = {
             "brigades": conn.execute("SELECT COUNT(*) FROM brigades").fetchone()[0],
+            "posts": conn.execute("SELECT COUNT(DISTINCT post) FROM operations").fetchone()[0],
+            "shift_slots": conn.execute("SELECT COUNT(DISTINCT demo_shift_id) FROM operations").fetchone()[0],
+            "planning_days": conn.execute("SELECT COUNT(DISTINCT substr(start_date,1,10)) FROM operations").fetchone()[0],
             "workers": conn.execute("SELECT COUNT(*) FROM workers").fetchone()[0],
             "operations": conn.execute("SELECT COUNT(*) FROM operations").fetchone()[0],
             "completed_with_actual_end": conn.execute(
@@ -297,6 +271,7 @@ def main() -> int:
         for key, value in counts.items():
             print(f"     {key}: {value}")
         print(f"     calendar_config: {DEMO_CALENDAR}")
+        print("     Горизонт: 7 дней истории + 365 дней плана; 6 постов × 6 смен × 372 дня")
         print("     Тип данных: synthetic_demo (синтетические, не производственные факты)")
         print("     Рабочая manufacturing.db не затрагивалась.")
         return 0

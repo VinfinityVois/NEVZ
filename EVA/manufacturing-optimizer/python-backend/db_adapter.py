@@ -25,12 +25,19 @@ def get_db():
     conn.row_factory = sqlite3.Row
     return conn
 
-def build_ai_plan_from_db() -> Dict:
-    """Текущий план из БД в формате AI Engine"""
+def build_ai_plan_from_db(horizon_days: int | None = None) -> Dict:
+    """Текущий план из БД; при horizon_days ограничивает выборку временным окном."""
     conn = get_db()
     cursor = conn.cursor()
 
-    cursor.execute("SELECT * FROM operations ORDER BY op_number")
+    if horizon_days is not None:
+        horizon_days = max(1, min(int(horizon_days), 365))
+        cursor.execute(
+            "SELECT * FROM operations WHERE start_date IS NULL OR date(start_date) <= date('now', ?) ORDER BY start_date, op_number",
+            (f"+{horizon_days} days",),
+        )
+    else:
+        cursor.execute("SELECT * FROM operations ORDER BY op_number")
     ops = [dict(r) for r in cursor.fetchall()]
 
     cursor.execute("SELECT * FROM brigades")
@@ -54,6 +61,10 @@ def build_ai_plan_from_db() -> Dict:
             "id": f"T{op['op_number']}",
             "name": op['name'],
             "duration_days": duration,
+            "duration_hours": duration,
+            "start_date": op.get("start_date"),
+            "end_date": op.get("end_date"),
+            "shift_id": op.get("demo_shift_id"),
             "dependencies": [f"T{p}" for p in prev],
             "priority": 1 if op.get('priority') == 'critical' else 2 if op.get('priority') == 'high' else 3,
             "required_skills": [],
@@ -84,6 +95,7 @@ def build_ai_plan_from_db() -> Dict:
         "resources": [],
         "start_date": None,
         "horizon": "month",
+        "task_count": len(tasks),
         "total_duration_days": total_duration,
         "critical_path_ids": [],
         "generated_at": None
