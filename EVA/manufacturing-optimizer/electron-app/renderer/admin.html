@@ -583,6 +583,15 @@
                         </div>
                         <div class="gantt-controls">
                             <label class="gantt-control">
+                                <span>Группировка</span>
+                                <select id="ganttGroupBy" class="input" onchange="renderGantt()">
+                                    <option value="none">Без группировки</option>
+                                    <option value="post">По постам</option>
+                                    <option value="brigade">По бригадам</option>
+                                    <option value="status">По статусам</option>
+                                </select>
+                            </label>
+                            <label class="gantt-control">
                                 <span>Масштаб</span>
                                 <select id="ganttViewMode" class="input" onchange="changeGanttView(this.value)">
                                     <option value="Day">День</option>

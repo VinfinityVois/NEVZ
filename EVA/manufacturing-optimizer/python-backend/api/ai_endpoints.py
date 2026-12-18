@@ -1822,7 +1822,7 @@ async def qwen_chat(payload: dict = Body(...)):
             "operations": [
                 {
                     "id": task.get("id"),
-                    "op_number": task.get("id"),
+                    "op_number": str(task.get("id") or "").lstrip("T"),
                     "name": task.get("name"),
                     "status": task.get("status"),
                     "post": task.get("post"),

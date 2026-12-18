@@ -8311,15 +8311,35 @@ function renderGantt() {
       return;
     }
 
-    const tasks = scheduledOperations.map((operation) => {
+    const groupMode = document.getElementById('ganttGroupBy')?.value || 'none';
+    const groupLabelFor = (operation) => {
+      const source = operation._sourceOperation || operation;
+      if (groupMode === 'post') return operation.post != null ? 'Пост ' + operation.post : 'Пост не назначен';
+      if (groupMode === 'brigade') {
+        const brigadeId = operation.brigade_id ?? source.brigade_id;
+        return brigadeId != null
+          ? (typeof getBrigadeName === 'function' ? getBrigadeName(brigadeId) : 'Бригада ' + brigadeId)
+          : 'Бригада не назначена';
+      }
+      if (groupMode === 'status') {
+        const status = source.status || operation.status || 'pending';
+        return ({completed:'Завершено',in_progress:'В работе',blocked:'Заблокировано',pending:'Ожидает'})[status] || status;
+      }
+      return '';
+    };
+    const groupedScheduledOperations = [...scheduledOperations].sort((left, right) => {
+      const groupCompare = groupLabelFor(left).localeCompare(groupLabelFor(right), 'ru');
+      if (groupCompare) return groupCompare;
+      return Number(left.op_number ?? left.id) - Number(right.op_number ?? right.id);
+    });
+    const tasks = groupedScheduledOperations.map((operation) => {
       const sourceOperation = operation._sourceOperation || operation;
       const number = operation.op_number ?? operation.id;
       const start = String(operation.start_date).slice(0, 10);
       const end = String(operation.end_date).slice(0, 10);
       const status = sourceOperation.status || operation.status || 'pending';
       const progress = status === 'completed' ? 100
-        : status === 'in_progress' ? Number(sourceOperation.progress ?? 50)
-        : Number(sourceOperation.progress ?? 0);
+        : Number(sourceOperation.progress ?? operation.progress ?? 0);
 
       const isCritical = Boolean(operation.is_critical)
         || (AdminState.criticalPath || []).some(
@@ -8339,7 +8359,8 @@ function renderGantt() {
 
       return {
         id: `op${number}`,
-        name: truncate(operation.name || sourceOperation.name || ('#' + number), 28),
+        name: (groupLabelFor(operation) ? groupLabelFor(operation) + ' · ' : '') +
+          '#' + number + ' · ' + truncate(operation.name || sourceOperation.name || 'Операция', groupMode === 'none' ? 22 : 15),
         start, end, progress, dependencies: deps,
         custom_class: isCritical ? 'gantt-critical' : `gantt-${status === 'planned' ? 'pending' : status}`,
         _op_number: number,
@@ -8347,6 +8368,8 @@ function renderGantt() {
         _brigade: typeof getBrigadeName === 'function'
           ? getBrigadeName(operation.brigade_id ?? getOperationBrigadeId(sourceOperation))
           : '—',
+        _post: operation.post ?? sourceOperation.post ?? null,
+        _labor_hours: sourceOperation.labor_hours ?? operation.labor_hours ?? null,
         _duration: durationHours,
         _status: status,
         _segments: Array.isArray(operation.segments) ? operation.segments : []
@@ -8376,8 +8399,10 @@ function renderGantt() {
             <div style="font-weight:700;margin-bottom:4px;">#${task._op_number} · ${task.name}</div>
             <div style="color:#94a3b8;line-height:1.55;">
               <div>Период: ${start} → ${end}</div>
+              <div>Пост: ${task._post == null ? 'Не назначен' : task._post}</div>
               <div>Бригада: ${task._brigade}</div>
               <div>Рабочее время: ${dur} ч · Выполнение: ${task.progress}%</div>
+              ${task._labor_hours == null ? '' : `<div>Трудоёмкость: ${task._labor_hours} чел·ч</div>`}
               ${segments ? `<div style="margin-top:6px;color:#cbd5e1;">${segments}</div>` : ''}
             </div>
             <button type="button" onclick="openGanttTaskModal(${task._op_number})"

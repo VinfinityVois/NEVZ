@@ -181,6 +181,8 @@ class LiveProductionSimulator:
                 if target_id not in self._tasks:
                     raise ValueError(f"Операция {target_id} не найдена")
                 task = self._tasks[target_id]
+                if task["status"] == "completed":
+                    raise ValueError("Нельзя менять длительность уже завершённой операции")
                 if event_type == "operation_delay":
                     task["duration_minutes"] += duration_minutes
                     if task["status"] == "in_progress":
@@ -216,6 +218,10 @@ class LiveProductionSimulator:
                 and not (
                     task.get("brigade_id") is not None
                     and self._is_unavailable_locked("brigade:" + str(task["brigade_id"]))
+                )
+                and not (
+                    self._holds.get(task["id"]) is not None
+                    and self._virtual_time < self._holds[task["id"]]
                 )
             ]
             boundaries = [remaining]
