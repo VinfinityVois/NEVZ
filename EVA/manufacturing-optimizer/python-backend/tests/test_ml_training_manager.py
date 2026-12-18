@@ -82,3 +82,62 @@ def test_candidate_must_beat_naive_baseline_and_active_model():
 def test_candidate_quality_gate_rejects_non_finite_metrics():
     assert not _passes_delay_quality_gate(float("nan"), 1.4, None)
     assert not _passes_delay_quality_gate(1.0, float("inf"), None)
+
+
+def test_training_run_persists_train_validation_overfit_diagnostics(tmp_path, monkeypatch):
+    import json
+    import numpy as np
+    import ai.training_manager as training_manager
+
+    class ConstantModel:
+        def predict(self, features):
+            return np.zeros(len(features), dtype=float)
+
+    class FakePredictor:
+        def __init__(self, config=None):
+            self.delay_model = None
+            self.anomaly_model = None
+
+        @staticmethod
+        def _task_features(row, is_critical=False):
+            return np.asarray([float(row["x"])], dtype=float)
+
+        def train_delay_model(self, rows, save=True):
+            self.delay_model = ConstantModel()
+            return {"success": True, "r2_train": 1.0}
+
+    db = tmp_path / "manufacturing.db"
+    manager = MLTrainingManager(str(db), str(tmp_path / "models"))
+    samples = []
+    for index in range(50):
+        samples.append({
+            "operation_id": index + 1,
+            "op_number": str(index + 1),
+            "actual_end": f"2026-01-{index + 1:02d}",
+            "actual_delay_days": 0.0 if index < 40 else 2.0,
+            "duration_days": 1.0,
+            "duration": 1.0,
+            "labor_hours": 8.0,
+            "people_count": 1.0,
+            "priority": 2.0,
+            "deps_count": 0.0,
+            "next_count": 0.0,
+            "time_reserve": 0.0,
+            "post": 1,
+            "is_critical": False,
+            "x": index,
+        })
+    monkeypatch.setattr(manager, "_load_samples", lambda: samples)
+    monkeypatch.setattr(training_manager, "Predictor", FakePredictor)
+    monkeypatch.setattr(training_manager, "HAS_SKLEARN", True)
+
+    result = manager.run(force=True)
+    assert result["status"] == "rejected"
+    with sqlite3.connect(db) as conn:
+        metrics_json = conn.execute(
+            "SELECT metrics_json FROM ml_model_versions ORDER BY created_at DESC LIMIT 1"
+        ).fetchone()[0]
+    metrics = json.loads(metrics_json)
+    assert metrics["train_mae"] == 0.0
+    assert metrics["validation_mae"] == 2.0
+    assert metrics["overfit_warning"] is True

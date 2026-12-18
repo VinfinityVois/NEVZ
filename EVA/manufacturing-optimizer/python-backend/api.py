@@ -471,6 +471,8 @@ class OperationCreate(BaseModel):
     priority: str = "medium"
     start_date: Optional[str] = None
     end_date: Optional[str] = None
+    shift_id: Optional[str] = Field(None, max_length=80)
+    operation_type: Optional[str] = Field(None, max_length=120)
 
     @validator("op_number", "people_count", "post", "brigade_id", pre=True)
     def reject_boolean_integer_fields(cls, value):
@@ -510,6 +512,8 @@ class OperationUpdate(BaseModel):
     end_date: Optional[str] = None
     actual_start: Optional[str] = None
     actual_end: Optional[str] = None
+    shift_id: Optional[str] = Field(None, max_length=80)
+    operation_type: Optional[str] = Field(None, max_length=120)
 
     @validator("op_number", "people_count", "post", "brigade_id", pre=True)
     def reject_boolean_integer_fields(cls, value):
@@ -1417,13 +1421,13 @@ async def create_operation(op: OperationCreate, user: dict = Depends(get_current
             """INSERT INTO operations
                (post, op_number, prev_ops, next_ops, name, drawing, labor_hours,
                 people_count, duration, brigade_id, location, time_reserve,
-                status, priority, start_date, end_date)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                status, priority, start_date, end_date, shift_id, operation_type)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 op.post, op.op_number, json.dumps(op.prev_ops), json.dumps(op.next_ops),
                 op.name, op.drawing, op.labor_hours, op.people_count, op.duration,
                 op.brigade_id, op.location, op.time_reserve, op.status, op.priority,
-                op.start_date, op.end_date,
+                op.start_date, op.end_date, op.shift_id, op.operation_type,
             ),
         )
         op_id = cursor.lastrowid
@@ -1536,7 +1540,7 @@ async def update_operation(op_id: int, op: OperationUpdate, user: dict = Depends
                 "post", "op_number", "prev_ops", "next_ops", "name", "drawing",
                 "labor_hours", "people_count", "duration", "brigade_id", "location",
                 "time_reserve", "status", "priority", "start_date", "end_date",
-                "actual_start", "actual_end",
+                "actual_start", "actual_end", "shift_id", "operation_type",
             }
             for field, value in data.items():
                 if field not in allowed_fields:

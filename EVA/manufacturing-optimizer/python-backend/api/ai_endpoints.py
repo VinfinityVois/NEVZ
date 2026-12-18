@@ -188,6 +188,7 @@ def get_engine() -> AIEngine:
         if AIEngine is None:
             raise HTTPException(status_code=503, detail="AI Engine недоступен")
         _engine = AIEngine(config={
+            "db_path": get_db_path(),
             "max_extension_days": 7.0,
             "delay_threshold_days": 2.0,
             "critical_delay_days": 5.0,
@@ -206,6 +207,9 @@ class TaskIn(BaseModel):
     priority: int = 1
     required_skills: List[str] = []
     brigade_id: Optional[str] = None
+    op_number: Optional[str] = None
+    shift_id: Optional[str] = None
+    operation_type: Optional[str] = None
 
 
 class BrigadeIn(BaseModel):
@@ -1071,7 +1075,18 @@ def training_feedback(payload: dict = Body(...)):
         merged = [s for s in existing if str(s.get("op_number") or "") != opn]
         merged.append(sample)
         n = sync_samples_to_training_table(path, merged)
-        return {"success": True, "accepted": True, "samples_total": n, "op_number": opn}
+        monitoring = {"recorded": False}
+        try:
+            from ai.ml_monitoring import MLMonitoringStore
+            monitoring = MLMonitoringStore(path).record_actual(payload)
+        except Exception:
+            # Training-data ingestion must not fail because optional observability
+            # storage is unavailable; the operation remains in the source DB.
+            logger.exception("Could not append operation outcome to ML monitoring ledger")
+        return {
+            "success": True, "accepted": True, "samples_total": n,
+            "op_number": opn, "monitoring": monitoring,
+        }
     except Exception as e:
         logger.exception("training_feedback")
         return {"success": False, "detail": str(e)}

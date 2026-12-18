@@ -80,3 +80,50 @@ async def daily_ml_training_loop():
             raise
         except Exception:
             logger.exception("Daily NEVZ ML training failed")
+
+
+@router.get("/analytics")
+def ml_training_analytics(period: str = "month", limit: int = 24):
+    """Historical MAE/RMSE trends and error breakdown by production dimensions."""
+    from ai.ml_monitoring import MLMonitoringStore
+    manager = _manager()
+    try:
+        return MLMonitoringStore(manager.db_path).analytics(period=period, limit=limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.post("/prediction")
+def ml_training_record_prediction(payload: dict):
+    """Persist a prediction so it can later be matched with the operation outcome."""
+    from ai.ml_monitoring import MLMonitoringStore
+    manager = _manager()
+    try:
+        payload = dict(payload)
+        payload.setdefault("model_version", manager.status().get("active_version") or "unversioned")
+        return MLMonitoringStore(manager.db_path).record_prediction(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.post("/feedback")
+def ml_training_record_feedback(payload: dict):
+    """Attach a completed operation fact to all saved predictions for that operation."""
+    from ai.ml_monitoring import MLMonitoringStore
+    manager = _manager()
+    try:
+        return MLMonitoringStore(manager.db_path).record_actual(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.get("/compare-versions")
+def ml_training_compare_versions(limit: int = 20):
+    """Compare registered production artifacts on the same chronological holdout."""
+    from ai.ml_monitoring import compare_model_versions
+    manager = _manager()
+    try:
+        return compare_model_versions(manager.db_path, str(manager.model_dir), limit=limit)
+    except Exception:
+        logger.exception("ML version comparison failed")
+        raise HTTPException(status_code=500, detail="Не удалось сравнить версии на общем holdout")

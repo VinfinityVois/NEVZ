@@ -243,6 +243,20 @@ class MLTrainingManager:
                 candidate_mae = _mae(y_valid, candidate_predictions)
                 candidate_rmse = _rmse(y_valid, candidate_predictions)
 
+                # Explicit train-vs-holdout diagnostics: a high train score alone
+                # is not evidence of generalization.
+                X_train = np.vstack([
+                    candidate._task_features(row, is_critical=bool(row.get("is_critical")))
+                    for row in train_rows
+                ])
+                y_train = np.asarray([float(row["actual_delay_days"]) for row in train_rows], dtype=float)
+                train_predictions = np.maximum(0.0, candidate.delay_model.predict(X_train))
+                train_mae = _mae(y_train, train_predictions)
+                train_rmse = _rmse(y_train, train_predictions)
+                overfit_gap = max(0.0, candidate_mae - train_mae)
+                overfit_ratio = candidate_mae / max(train_mae, 1e-9)
+                overfit_warning = overfit_gap > 0.25 and overfit_ratio > 1.5
+
                 # A simple median predictor is the minimum baseline every candidate
                 # must beat; training R² alone is never a promotion criterion.
                 baseline_value = max(0.0, float(np.median([
@@ -299,6 +313,13 @@ class MLTrainingManager:
                     "validation_samples": len(validation_rows),
                     "train_samples": len(train_rows),
                     "r2_train": trained.get("r2_train"),
+                    "train_mae": round(train_mae, 6),
+                    "train_rmse": round(train_rmse, 6),
+                    "validation_mae": round(candidate_mae, 6),
+                    "validation_rmse": round(candidate_rmse, 6),
+                    "overfit_gap_mae": round(overfit_gap, 6),
+                    "overfit_ratio_mae": round(overfit_ratio, 6),
+                    "overfit_warning": overfit_warning,
                     "holdout_fraction": HOLDOUT_FRACTION,
                     "anomaly_detection": anomaly_metrics,
                 }

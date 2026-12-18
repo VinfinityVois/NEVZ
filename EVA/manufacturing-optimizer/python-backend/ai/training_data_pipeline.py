@@ -169,6 +169,11 @@ def row_to_sample(row: Dict, critical_ids: Optional[set] = None) -> Optional[Dic
         "total_float": reserve,
         "time_reserve": reserve,
         "post": post,
+        # Optional dimensions are preserved only when the source schema provides them.
+        # The current canonical operations schema has no shift/operation_type columns.
+        "brigade_id": row.get("brigade_id"),
+        "shift": row.get("shift") or row.get("shift_id") or row.get("shift_name"),
+        "operation_type": row.get("operation_type") or row.get("type"),
         "is_critical": bool(is_crit),
         "progress": 1.0,  # completed
         "required_skills": [],  # в operations нет — не выдумываем skills
