@@ -4477,3 +4477,19 @@ body.sidebar-collapsed .main-content {
 .sim-shift-card small { color: var(--text-secondary, #64748b); }
 @media (max-width: 900px) { .simulation-shift-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .simulation-shift-grid { grid-template-columns: 1fr; } }
+
+.ai-horizon-control {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 150px;
+    color: var(--text-secondary, #64748b);
+    font-size: 12px;
+    font-weight: 600;
+}
+.ai-optimization-status {
+    max-width: 260px;
+    color: var(--text-secondary, #64748b);
+    font-size: 12px;
+    line-height: 1.4;
+}

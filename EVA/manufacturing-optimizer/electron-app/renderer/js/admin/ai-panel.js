@@ -212,7 +212,7 @@ export class AIPanel {
                   }),
                 resources: [],
                 do_leveling: options.calendarAwareScheduling !== true,
-                horizon: horizonDays <= 1 ? 'day' : horizonDays <= 30 ? 'month' : horizonDays <= 90 ? 'quarter' : horizonDays <= 180 ? 'half_year' : 'year'
+                horizon: horizonDays <= 30 ? 'month' : horizonDays <= 180 ? 'half_year' : 'year'
             };
 
             console.log('📤 Отправка запроса на /ai/build-plan:', planData);
@@ -395,7 +395,7 @@ export class AIPanel {
                     success: false,
                     mode: 'timeout',
                     error: error.message || 'Оптимизация прервана по тайм-ауту',
-                    summary: { totalOperations: planOps?.length || 0, projectDuration: 0, criticalPath: [], degraded: true }
+                    summary: { totalOperations: (operations || []).length, projectDuration: 0, criticalPath: [], degraded: true }
                 };
             }
             console.error('AI Engine недоступен, пробуем fallback:', error);

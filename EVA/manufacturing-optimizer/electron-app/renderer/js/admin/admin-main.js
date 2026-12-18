@@ -7268,7 +7268,8 @@ async function runOptimization() {
           }
         );
 
-        if (aiStatus) aiStatus.textContent = result?.summary?.optimizationWindowLimited
+        if (aiStatus && result?.success === false) aiStatus.textContent = result.error || 'Оптимизация не завершена.';
+        if (aiStatus && result?.success !== false) aiStatus.textContent = result?.summary?.optimizationWindowLimited
           ? 'Рассчитано частичное окно: ' + (result.summary.optimizedOperations || 0) + ' из ' + (result.summary.horizonOperations || 0) + ' операций.'
           : 'Расчёт завершён.';
 
