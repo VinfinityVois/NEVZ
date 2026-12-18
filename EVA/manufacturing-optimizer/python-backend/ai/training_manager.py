@@ -232,9 +232,9 @@ class MLTrainingManager:
 
                 # A simple median predictor is the minimum baseline every candidate
                 # must beat; training R² alone is never a promotion criterion.
-                baseline_value = float(np.median([
+                baseline_value = max(0.0, float(np.median([
                     float(row["actual_delay_days"]) for row in train_rows
-                ]))
+                ])))
                 baseline_predictions = np.full(y_valid.shape, baseline_value, dtype=float)
                 baseline_mae = _mae(y_valid, baseline_predictions)
 
