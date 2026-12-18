@@ -24,6 +24,22 @@ jobs:
           cache: pip
       - name: Install focused ML test dependencies
         run: python -m pip install --upgrade pip pytest numpy scikit-learn joblib
+      - name: Compile changed Python modules
+        working-directory: EVA/manufacturing-optimizer/python-backend
+        run: |
+          python -m py_compile \
+            ai/ml_monitoring.py \
+            ai/training_data_pipeline.py \
+            ai/training_manager.py \
+            api.py \
+            api/ai_endpoints.py \
+            api/ml_training_api.py \
+            db_unified.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check admin AI panel JavaScript syntax
+        run: node --check EVA/manufacturing-optimizer/electron-app/renderer/js/admin/ai-panel.js
       - name: Run ML manager, monitoring and anomaly tests
         working-directory: EVA/manufacturing-optimizer/python-backend
         run: |
