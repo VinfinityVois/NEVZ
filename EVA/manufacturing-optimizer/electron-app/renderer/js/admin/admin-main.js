@@ -2653,7 +2653,7 @@ let brigadesCache = [];
 
 function updateBrigadesCache() {
     brigadesCache = AdminState.brigades.map(brigade => {
-        const workers = AdminState.workers.filter(w => w.brigade_id === brigade.id);
+        const workers = AdminState.workers.filter(w => String(w.brigade_id) === String(brigade.id));
         const brigadier = workers.find(w => w.is_brigadier);
         return {
             ...brigade,
@@ -5663,7 +5663,7 @@ function buildGraphElements() {
   // ===== 1. УЗЛЫ ОПЕРАЦИЙ =====
   ops.forEach(op => {
     const isCritical = cp.includes(op.op_number);
-    const brigade = brigades.find(b => b.id === op.brigade_id);
+    const brigade = brigades.find(b => String(b.id) === String(op.brigade_id));
     const brigadeGroup = typeof findBrigadeGroup === 'function' ? findBrigadeGroup(op.brigade_id) : null;
 
     let nodeStatus = op.status || 'pending';
@@ -5715,7 +5715,7 @@ function buildGraphElements() {
   if (graphFilters.showBrigades) {
       AdminState.brigades.forEach(brigade => {
           const workers = AdminState.workers.filter(w => w.brigade_id === brigade.id);
-          const brigadeOps = ops.filter(o => o.brigade_id === brigade.id);
+          const brigadeOps = ops.filter(o => String(o.brigade_id) === String(brigade.id));
           
           // Статус бригады по загрузке
           let brigadeStatus = 'pending';
@@ -6845,7 +6845,7 @@ function showBrigadeInfo(data) {
     critical: 'Критическая', high: 'Высокая', medium: 'Средняя', low: 'Низкая'
   };
   const safe = (value) => escapeHtml(value == null || value === '' ? '—' : value);
-  const load = Number.isFinite(Number(brigade.current_load))
+  const load = brigade.current_load != null && brigade.current_load !== '' && Number.isFinite(Number(brigade.current_load))
     ? Math.round(Number(brigade.current_load)) + '%' : 'Не рассчитана';
   const efficiencyValue = brigade.efficiency_rating;
   const efficiency = efficiencyValue != null && Number.isFinite(Number(efficiencyValue))
@@ -6987,15 +6987,17 @@ function highlightNode(opNumber) {
 function checkDependenciesCompleted(op) {
   if (!op.prev_ops || op.prev_ops.length === 0) return true;
   
+  const operations = (window.allOperationsCache && window.allOperationsCache.length)
+      ? window.allOperationsCache : (AdminState.operations || []);
   return op.prev_ops.every(prevId => {
-      const prevOp = AdminState.operations.find(o => o.op_number === prevId);
+      const prevOp = operations.find(o => String(o.op_number) === String(prevId));
       return prevOp && prevOp.status === 'completed';
   });
 }
 
 function findBrigadeGroup(brigadeId) {
   const groups = window.brigadeGroupsData || [];
-  return groups.find(g => (g.brigades || []).some(b => b.id === brigadeId));
+  return groups.find(g => (g.brigades || []).some(b => String(b.id) === String(brigadeId)));
 }
 
 function getBrigadeColor(brigade) {
