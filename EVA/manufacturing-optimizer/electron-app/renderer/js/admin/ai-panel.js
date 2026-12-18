@@ -80,6 +80,8 @@ export class AIPanel {
         this.lastBottlenecks = [];
         this.lastExplanation = null;   // ← NEW
         this.API_BASE = 'http://127.0.0.1:8000';
+        // Load training lifecycle state as soon as the admin AI panel is created.
+        Promise.resolve().then(() => this.loadTrainingManager());
     }
 
     
