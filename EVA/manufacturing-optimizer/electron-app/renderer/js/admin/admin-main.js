@@ -6112,6 +6112,15 @@ function getGraphStyle() {
         'target-arrow-color': '#2563eb', 'target-arrow-shape': 'triangle',
         'curve-style': 'bezier', 'z-index': 35
     }},
+    { selector: 'node.selected-node', style: {
+        'border-width': 7,
+        'border-color': '#111827',
+        'border-style': 'solid',
+        'overlay-color': '#38bdf8',
+        'overlay-opacity': 0.22,
+        'overlay-padding': 10,
+        'z-index': 999
+    }},
         ];
         
   }
@@ -6124,10 +6133,10 @@ function getGraphStyle() {
       const node = evt.target;
       const data = node.data();
       cy.nodes().removeClass('selected-node');
-      node.addClass('selected-node');
 
       if (node.hasClass('operation')) {
         highlightPathForNode(node);
+        node.addClass('selected-node');
         showNodeInfo(data);
       } else if (node.hasClass('brigade')) {
         clearPathHighlight();
@@ -7614,9 +7623,11 @@ async function runOptimization() {
         }
             
     } catch (e) { 
+        if (aiStatus) aiStatus.textContent = 'Ошибка: ' + (e.message || e);
         console.error('Ошибка оптимизации:', e);
         showNotification('Ошибка', e.message || 'Не удалось выполнить оптимизацию', 'error'); 
     } finally { 
+        if (aiStatus && aiStatus.textContent.startsWith('Подготовка')) aiStatus.textContent = 'Расчёт остановлен.';
         hideLoading(); 
     }
 }

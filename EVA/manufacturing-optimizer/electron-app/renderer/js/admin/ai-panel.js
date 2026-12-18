@@ -390,6 +390,14 @@ export class AIPanel {
             };
             
         } catch (error) {
+            if (error?.name === 'AbortError' || String(error?.message || '').includes('превысила лимит 90 секунд')) {
+                return {
+                    success: false,
+                    mode: 'timeout',
+                    error: error.message || 'Оптимизация прервана по тайм-ауту',
+                    summary: { totalOperations: planOps?.length || 0, projectDuration: 0, criticalPath: [], degraded: true }
+                };
+            }
             console.error('AI Engine недоступен, пробуем fallback:', error);
             
             try {
