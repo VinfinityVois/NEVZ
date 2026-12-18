@@ -26,6 +26,14 @@ def _manager() -> MLTrainingManager:
     predictor = getattr(engine, "predictor", None)
     if predictor is None:
         raise HTTPException(status_code=503, detail="ML Predictor недоступен")
+
+    normalized_db = str(Path(db_path).expanduser().resolve()).replace("\\\\", "/").lower()
+    is_demo = "/data/demo/" in normalized_db or "manufacturing_demo" in normalized_db
+    if is_demo:
+        # Keep synthetic registry/artifacts separate and never compare them to
+        # or promote them over the production predictor.
+        demo_model_dir = Path(predictor.model_dir).expanduser().resolve() / "demo"
+        return MLTrainingManager(db_path, str(demo_model_dir), predictor=None)
     return MLTrainingManager(db_path, str(predictor.model_dir), predictor=predictor)
 
 
