@@ -144,6 +144,7 @@ def test_predictor_logs_task_prediction_and_matches_t_prefixed_operation_id(tmp_
     from ai.predictor import Predictor
 
     db = tmp_path / "manufacturing.db"
+    sqlite3.connect(db).close()
     predictor = Predictor(config={
         "model_dir": str(tmp_path / "models"),
         "db_path": str(db),
