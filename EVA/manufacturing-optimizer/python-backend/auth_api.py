@@ -182,6 +182,13 @@ HORIZON_DAYS = {
 
 
 def get_db_path() -> str:
+    # Keep authentication on the same database as api.py and every other
+    # backend subsystem. This is essential when NEVZ_DB_PATH selects the
+    # isolated demo database; otherwise login may read a different workers table.
+    configured_path = os.environ.get("NEVZ_DB_PATH", "").strip()
+    if configured_path:
+        return str(Path(configured_path).expanduser().resolve())
+
     here = Path(__file__).resolve().parent
     for p in (
         here.parent / "data" / "manufacturing.db",  # EVA/.../data/manufacturing.db
