@@ -6140,11 +6140,15 @@ function getGraphStyle() {
         showNodeInfo(data);
       } else if (node.hasClass('brigade')) {
         clearPathHighlight();
+        node.addClass('selected-node');
         showBrigadeInfo(data);
       } else if (node.hasClass('group')) {
         clearPathHighlight();
+        node.addClass('selected-node');
         showGroupInfo(data);
       } else {
+        clearPathHighlight();
+        node.addClass('selected-node');
         const panel = document.getElementById('nodeInfoPanel');
         const name = document.getElementById('nodeName');
         const details = document.getElementById('nodeDetails');

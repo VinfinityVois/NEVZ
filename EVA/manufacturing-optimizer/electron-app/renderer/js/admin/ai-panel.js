@@ -215,10 +215,12 @@ export class AIPanel {
                 horizon: horizonDays <= 30 ? 'month' : horizonDays <= 180 ? 'half_year' : 'year'
             };
 
+            const optimizationStatus = document.getElementById('aiOptimizationStatus');
+            if (optimizationStatus) optimizationStatus.textContent = 'Расчёт ' + planOps.length + ' операций · лимит ожидания 45 сек.';
             console.log('📤 Отправка запроса на /ai/build-plan:', planData);
 
             const buildController = new AbortController();
-            const buildTimer = setTimeout(() => buildController.abort(), 90000);
+            const buildTimer = setTimeout(() => buildController.abort(), 45000);
             let response;
             try {
               response = await authFetch(`${this.API_BASE}/ai/build-plan`, {
@@ -228,7 +230,7 @@ export class AIPanel {
                 body: JSON.stringify(planData)
               });
             } catch (requestError) {
-              if (requestError.name === 'AbortError') throw new Error('Оптимизация превысила лимит 90 секунд. Уменьшите горизонт или объём операций.');
+              if (requestError.name === 'AbortError') throw new Error('Оптимизация превысила лимит 45 секунд. Уменьшите горизонт или объём операций.');
               throw requestError;
             } finally { clearTimeout(buildTimer); }
             
@@ -284,6 +286,7 @@ export class AIPanel {
                 this.lastBottlenecks = [];
             }
             
+            if (optimizationStatus) optimizationStatus.textContent = 'План рассчитан · анализ узких мест...';
             let recommendations = result.recommendations || [];
 
             // Если рекомендаций нет — берём из узких мест
@@ -390,7 +393,7 @@ export class AIPanel {
             };
             
         } catch (error) {
-            if (error?.name === 'AbortError' || String(error?.message || '').includes('превысила лимит 90 секунд')) {
+            if (error?.name === 'AbortError' || String(error?.message || '').includes('превысила лимит 45 секунд')) {
                 return {
                     success: false,
                     mode: 'timeout',
