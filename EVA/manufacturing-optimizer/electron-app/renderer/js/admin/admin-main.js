@@ -7208,7 +7208,10 @@ function renderReportsCompare() {
 window.renderReportsCompare = renderReportsCompare;
 window.buildPeriodReportRows = buildPeriodReportRows;
 async function runOptimization() {
-    showLoading('AI оптимизация...');
+    const aiStatus = document.getElementById('aiOptimizationStatus');
+    const aiHorizonDays = Number(document.getElementById('aiOptimizationHorizon')?.value || 30);
+    if (aiStatus) aiStatus.textContent = 'Подготовка операций для горизонта ' + aiHorizonDays + ' дн...';
+    showLoading('AI оптимизация: подготовка данных...');
     
     try {
         const opsForAI =
@@ -7251,9 +7254,14 @@ async function runOptimization() {
           ops2,
           AdminState.brigades || [],
           {
-            ...calendarOptions
+            ...calendarOptions,
+            horizonDays: aiHorizonDays
           }
         );
+
+        if (aiStatus) aiStatus.textContent = result?.summary?.optimizationWindowLimited
+          ? 'Рассчитано частичное окно: ' + (result.summary.optimizedOperations || 0) + ' из ' + (result.summary.horizonOperations || 0) + ' операций.'
+          : 'Расчёт завершён.';
 
         // If an administrator has saved shift calendars, replace the abstract
         // day-based dates with a resource- and shift-aware interval plan.

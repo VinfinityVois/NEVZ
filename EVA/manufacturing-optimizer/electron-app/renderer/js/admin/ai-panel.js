@@ -92,10 +92,23 @@ export class AIPanel {
         
         try {
             const allOps = operations || [];
-            // В граф/план — ВСЕ операции. Иначе рвутся prev→completed и AI даёт 0 дн / 0 крит.
-            const planOps = allOps.filter(
-              (op) => op.op_number != null && op.op_number !== ''
-            );
+            const horizonDays = Math.max(1, Math.min(365, Number(options.horizonDays) || 30));
+            const cutoff = new Date();
+            cutoff.setDate(cutoff.getDate() + horizonDays);
+            const horizonOps = allOps.filter((op) => {
+              if (!op.start_date && !op.end_date) return true;
+              const planned = new Date(op.start_date || op.end_date);
+              return !Number.isFinite(planned.getTime()) || planned <= cutoff;
+            });
+            const eligibleOps = horizonOps.filter((op) => op.op_number != null && op.op_number !== '');
+            const optimizationLimit = 600;
+            const planOps = eligibleOps.slice(0, optimizationLimit);
+            const optimizationWindowLimited = eligibleOps.length > optimizationLimit;
+            if (optimizationWindowLimited) {
+              console.warn('[AI] Ограничено активное окно оптимизации:', {
+                horizonDays, eligible: eligibleOps.length, processed: planOps.length
+              });
+            }
             const activeOps = allOps.filter((op) => op.status !== 'completed');
 
             const skipped = {
@@ -199,16 +212,25 @@ export class AIPanel {
                   }),
                 resources: [],
                 do_leveling: options.calendarAwareScheduling !== true,
-                horizon: 'month'
+                horizon: horizonDays <= 1 ? 'day' : horizonDays <= 30 ? 'month' : horizonDays <= 90 ? 'quarter' : horizonDays <= 180 ? 'half_year' : 'year'
             };
 
             console.log('📤 Отправка запроса на /ai/build-plan:', planData);
 
-            const response = await authFetch(`${this.API_BASE}/ai/build-plan`, {
+            const buildController = new AbortController();
+            const buildTimer = setTimeout(() => buildController.abort(), 90000);
+            let response;
+            try {
+              response = await authFetch(`${this.API_BASE}/ai/build-plan`, {
+                signal: buildController.signal,
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(planData)
-            });
+              });
+            } catch (requestError) {
+              if (requestError.name === 'AbortError') throw new Error('Оптимизация превысила лимит 90 секунд. Уменьшите горизонт или объём операций.');
+              throw requestError;
+            } finally { clearTimeout(buildTimer); }
             
             if (!response.ok) {
                 const errorText = await response.text();
@@ -325,6 +347,9 @@ export class AIPanel {
                     // totalOperations: plan?.tasks?.length || activeOps.length,
                     totalOperations: plan?.tasks?.length || planOps.length,
                     loadedOperations: filterReport.loaded,
+                    horizonOperations: eligibleOps.length,
+                    optimizedOperations: planOps.length,
+                    optimizationWindowLimited,
                     skippedOperations: filterReport.skippedTotal,
                     filterReport,
                     projectDuration: Number(

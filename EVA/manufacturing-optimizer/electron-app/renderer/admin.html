@@ -1084,6 +1084,16 @@
     <div class="page-header">
         <h2 class="page-title">🤖 AI Оптимизация</h2>
         <div class="page-actions">
+            <label class="ai-horizon-control">Горизонт оптимизации
+                <select id="aiOptimizationHorizon" class="input">
+                    <option value="1">Сутки</option>
+                    <option value="30" selected>Месяц</option>
+                    <option value="90">3 месяца</option>
+                    <option value="180">Полгода</option>
+                    <option value="365">Год</option>
+                </select>
+            </label>
+            <span id="aiOptimizationStatus" class="ai-optimization-status" role="status" aria-live="polite">Готов к расчёту</span>
             <button class="btn btn-primary" onclick="runOptimization()">
                 <span>⚡ Запустить AI</span>
             </button>
