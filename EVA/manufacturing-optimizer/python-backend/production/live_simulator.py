@@ -101,7 +101,7 @@ class LiveProductionSimulator:
                 with self._lock:
                     if self._state != "running":
                         return
-                    virtual_minutes = 0.5 * self._speed
+                    virtual_minutes = 0.5 * self._speed / 60.0
                     self._advance_locked(virtual_minutes)
         except asyncio.CancelledError:
             raise
@@ -207,13 +207,26 @@ class LiveProductionSimulator:
         while remaining > epsilon:
             self._schedule_ready_locked()
             active = [task for task in self._tasks.values() if task["status"] == "in_progress"]
-            if not active:
-                self._virtual_time += timedelta(minutes=remaining)
-                remaining = 0
-                break
-            next_finish = min(task["remaining_minutes"] for task in active)
-            chunk = min(remaining, max(epsilon, next_finish))
-            for task in active:
+            working = [
+                task for task in active
+                if not (
+                    task.get("post") is not None
+                    and self._is_unavailable_locked("post:" + str(task["post"]))
+                )
+                and not (
+                    task.get("brigade_id") is not None
+                    and self._is_unavailable_locked("brigade:" + str(task["brigade_id"]))
+                )
+            ]
+            boundaries = [remaining]
+            if working:
+                boundaries.append(min(task["remaining_minutes"] for task in working))
+            for until in list(self._unavailable.values()) + list(self._holds.values()):
+                delta = (until - self._virtual_time).total_seconds() / 60.0
+                if delta > epsilon:
+                    boundaries.append(delta)
+            chunk = min(value for value in boundaries if value > epsilon)
+            for task in working:
                 task["remaining_minutes"] = max(0.0, task["remaining_minutes"] - chunk)
                 task["progress"] = min(
                     99.9,
@@ -221,7 +234,7 @@ class LiveProductionSimulator:
                 )
             self._virtual_time += timedelta(minutes=chunk)
             remaining -= chunk
-            for task in active:
+            for task in working:
                 if task["remaining_minutes"] <= epsilon:
                     task["remaining_minutes"] = 0.0
                     task["progress"] = 100.0
@@ -231,6 +244,14 @@ class LiveProductionSimulator:
                     self._record_event_locked("operation_completed", f"Завершена операция #{task['op_number']}", {
                         "task_id": task["id"], "op_number": task["op_number"]
                     })
+            for key, until in list(self._unavailable.items()):
+                if self._virtual_time >= until:
+                    self._unavailable.pop(key, None)
+                    self._record_event_locked("resource_restored", f"Ресурс снова доступен: {key}", {"resource": key})
+            for task_id, until in list(self._holds.items()):
+                if self._virtual_time >= until:
+                    self._holds.pop(task_id, None)
+                    self._record_event_locked("material_available", f"Комплектующие поступили для операции {task_id}", {"task_id": task_id})
             if chunk <= epsilon:
                 break
         self._schedule_ready_locked()
@@ -238,7 +259,6 @@ class LiveProductionSimulator:
             if self._state == "running":
                 self._state = "completed"
                 self._record_event_locked("simulation_completed", "Все операции завершены")
-
     def _schedule_ready_locked(self) -> None:
         occupied_posts = {
             str(task["post"]) for task in self._tasks.values()
@@ -336,7 +356,7 @@ class LiveProductionSimulator:
             "clock_mode": "virtual_continuous",
             "calendar_note": "В этой версии виртуальные часы непрерывные; сменный календарь отображается отдельно и будет подключён к следующему уровню симуляции.",
             "counts": counts,
-            "progress_percent": round(100 * counts["completed"] / counts["total"], 1) if counts["total"] else 0,
+            "progress_percent": round(100 * (counts["completed"] + sum(task["progress"] / 100.0 for task in tasks if task["status"] == "in_progress")) / counts["total"], 1) if counts["total"] else 0,
             "posts": posts,
             "brigades": brigades,
             "tasks": sorted(tasks, key=lambda task: (task["status"] != "in_progress", task["status"] != "pending", int(task.get("op_number") or 0))),

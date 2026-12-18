@@ -42,7 +42,8 @@ function addMessage(role, content) {
 async function checkStatus() {
   try {
     const state = await call('/status');
-    if (state.configured) setQwenStatus('Настроен · ' + state.provider + ' · ' + state.model, 'success');
+    if (state.configured && state.reachable) setQwenStatus('Подключён · ' + state.provider + ' · ' + state.model, 'success');
+    else if (state.configured) setQwenStatus('Параметры заданы, но модель недоступна: ' + (state.connection_error || 'проверьте сервер и модель'), 'warning');
     else setQwenStatus('Не настроен. Выберите локальный Ollama или облачный Model Studio и задайте переменные окружения.', 'warning');
     if ($('qwenSetupHint')) $('qwenSetupHint').textContent = state.setup_hint || '';
   } catch (error) { setQwenStatus(error.message, 'error'); }

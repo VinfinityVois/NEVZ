@@ -61,3 +61,18 @@ async def complete_chat(messages: list[dict[str, str]]) -> dict[str, Any]:
         "usage": data.get("usage") or {},
         "provider": config["provider"],
     }
+
+
+async def check_connection() -> dict[str, Any]:
+    config = get_qwen_config()
+    if not config["configured"]:
+        return {"configured": False, "reachable": False, "error": "Параметры подключения не заданы"}
+    headers = {"Authorization": f"Bearer {config['api_key'] or 'ollama'}"}
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(4.0, connect=2.0)) as client:
+            response = await client.get(config["base_url"] + "/models", headers=headers)
+        if response.status_code >= 400:
+            return {"configured": True, "reachable": False, "error": f"Сервис вернул HTTP {response.status_code}"}
+        return {"configured": True, "reachable": True, "error": None}
+    except Exception as exc:
+        return {"configured": True, "reachable": False, "error": str(exc)}

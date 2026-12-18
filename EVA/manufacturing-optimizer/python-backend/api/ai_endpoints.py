@@ -30,7 +30,7 @@ from production.plan_store import (
 )
 from production.resource_calendar import intersect_calendars, subtract_intervals
 from production.live_simulator import LiveProductionSimulator
-from ai.qwen_gateway import get_qwen_config, complete_chat
+from ai.qwen_gateway import get_qwen_config, complete_chat, check_connection
 
 # --- Real-data ML pipeline (no synthetic rows) ---
 try:
@@ -1782,10 +1782,13 @@ def live_production_simulation_event(payload: dict = Body(...)):
 
 
 @router.get("/qwen/status")
-def qwen_status():
+async def qwen_status():
     config = get_qwen_config()
+    connection = await check_connection()
     return {
         "configured": config["configured"],
+        "reachable": connection.get("reachable", False),
+        "connection_error": connection.get("error"),
         "provider": config["provider"],
         "model": config["model"],
         "base_url": config["base_url"] if config["provider"] == "ollama" else None,
@@ -1816,6 +1819,23 @@ async def qwen_chat(payload: dict = Body(...)):
             "database_scope": "current NEVZ_DB_PATH database",
             "synthetic_demo_warning": "If this is the demo database, all values are synthetic and not factory facts.",
             "operation_counts": counts,
+            "operations": [
+                {
+                    "id": task.get("id"),
+                    "op_number": task.get("id"),
+                    "name": task.get("name"),
+                    "status": task.get("status"),
+                    "post": task.get("post"),
+                    "brigade_id": task.get("brigade_id"),
+                    "duration_hours": task.get("duration_days"),
+                    "dependencies": task.get("dependencies") or [],
+                }
+                for task in tasks[:100]
+            ],
+            "post_distribution": {
+                str(post_id): sum(task.get("post") == post_id for task in tasks)
+                for post_id in range(1, 7)
+            },
             "brigades": [
                 {"id": item.get("id"), "name": item.get("name"), "capacity": item.get("capacity")}
                 for item in (plan.get("brigades") or [])
