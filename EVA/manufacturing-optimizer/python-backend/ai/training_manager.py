@@ -6,6 +6,7 @@ the active predictor until a chronological holdout evaluation has passed.
 from __future__ import annotations
 
 import json
+import hashlib
 import logging
 import math
 import shutil
@@ -136,6 +137,23 @@ class MLTrainingManager:
         started = _utc_now()
         dataset_kind = self._dataset_kind()
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            lock_row = conn.execute(
+                "SELECT value FROM ml_training_state WHERE key='training_lock_until'"
+            ).fetchone()
+            lock_until = lock_row["value"] if lock_row else None
+            if lock_until and lock_until > started:
+                return {
+                    "success": False, "status": "busy", "promoted": False,
+                    "dataset_kind": dataset_kind,
+                    "message": "Обучение уже выполняется в другом процессе",
+                }
+            from datetime import timedelta
+            lease_until = (datetime.now(timezone.utc) + timedelta(hours=3)).isoformat()
+            conn.execute(
+                "INSERT OR REPLACE INTO ml_training_state(key,value) VALUES('training_lock_until',?)",
+                (lease_until,),
+            )
             cursor = conn.execute(
                 "INSERT INTO ml_training_runs(started_at,status,dataset_kind,message) VALUES(?,?,?,?)",
                 (started, "running", dataset_kind, "Сбор и проверка фактических данных"),
@@ -147,6 +165,24 @@ class MLTrainingManager:
                 raise RuntimeError("scikit-learn не установлен")
             samples = self._load_samples()
             total = len(samples)
+            fingerprint_payload = [
+                (str(row.get("op_number") or row.get("operation_id") or ""),
+                 str(row.get("actual_end") or ""),
+                 round(float(row.get("actual_delay_days") or 0.0), 8))
+                for row in samples
+            ]
+            dataset_fingerprint = hashlib.sha256(
+                json.dumps(fingerprint_payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+            with self._connect() as conn:
+                previous = conn.execute(
+                    "SELECT value FROM ml_training_state WHERE key='dataset_fingerprint'"
+                ).fetchone()
+            if previous and previous["value"] == dataset_fingerprint and not force:
+                return self._finish(
+                    run_id, "skipped", total, 0, 0, None, None, False, None,
+                    "Новых или изменённых фактических данных нет; действующая модель сохранена",
+                )
             if total < MIN_SAMPLES:
                 return self._finish(run_id, "skipped", total, 0, 0, None, None, False, None,
                                     f"Недостаточно фактов: {total}; требуется минимум {MIN_SAMPLES}")
@@ -214,6 +250,11 @@ class MLTrainingManager:
                     with self._connect() as conn:
                         conn.execute("UPDATE ml_model_versions SET status=? WHERE version=?", ("candidate_only" if dataset_kind == "synthetic_demo" else "rejected", version))
 
+                with self._connect() as conn:
+                    conn.execute(
+                        "INSERT OR REPLACE INTO ml_training_state(key,value) VALUES('dataset_fingerprint',?)",
+                        (dataset_fingerprint,),
+                    )
                 return self._finish(
                     run_id, "promoted" if promoted else ("candidate_only" if dataset_kind == "synthetic_demo" else "rejected"), total, len(train_rows), len(validation_rows),
                     candidate_mae, active_mae, promoted, version,
@@ -257,6 +298,46 @@ class MLTrainingManager:
             conn.execute("INSERT OR REPLACE INTO ml_training_state(key,value) VALUES('active_version',?)", (str(version),))
         return {"success": True, "active_version": str(version), "message": "Версия модели восстановлена"}
 
+
+    def rollback(self, version: str) -> Dict[str, Any]:
+        """Restore a previously published production model version."""
+        if self._dataset_kind() != "production":
+            raise ValueError("Откат доступен только для производственной модели")
+        if not version or not all(ch.isalnum() or ch in "T:_-" for ch in version):
+            raise ValueError("Некорректный идентификатор версии")
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM ml_model_versions WHERE version=? AND dataset_kind='production'",
+                (version,),
+            ).fetchone()
+        if row is None or row["status"] not in ("active", "superseded"):
+            raise ValueError("Версия не найдена или не может быть восстановлена")
+        artifact_dir = Path(row["artifact_dir"]).resolve()
+        if artifact_dir.parent != self.versions_dir.resolve() or not artifact_dir.is_dir():
+            raise ValueError("Каталог артефактов версии недоступен или находится вне реестра")
+        if not (artifact_dir / "delay_model.joblib").is_file():
+            raise ValueError("В версии отсутствует файл модели задержек")
+        for name in ("delay_model.joblib", "delay_train_meta.json", "anomaly_model.joblib"):
+            source = artifact_dir / name
+            if source.exists():
+                target = self.model_dir / name
+                temporary = target.with_suffix(target.suffix + ".rollback")
+                shutil.copy2(source, temporary)
+                temporary.replace(target)
+        if self.predictor is not None:
+            self.predictor.model_dir = self.model_dir
+            self.predictor.delay_model = None
+            self.predictor.anomaly_model = None
+            self.predictor._load_models()
+        with self._connect() as conn:
+            conn.execute("UPDATE ml_model_versions SET status='superseded' WHERE status='active'")
+            conn.execute("UPDATE ml_model_versions SET status='active' WHERE version=?", (version,))
+            conn.execute(
+                "INSERT OR REPLACE INTO ml_training_state(key,value) VALUES('active_version',?)",
+                (version,),
+            )
+        return {"success": True, "version": version, "message": f"Версия {version} восстановлена"}
+
     def _finish(self, run_id, status, total, train_count, valid_count, candidate_mae, active_mae,
                 promoted, version, message):
         finished = _utc_now()
@@ -268,6 +349,7 @@ class MLTrainingManager:
                  int(bool(promoted)), version, message, run_id),
             )
             conn.execute("INSERT OR REPLACE INTO ml_training_state(key,value) VALUES('last_run_at',?)", (finished,))
+            conn.execute("DELETE FROM ml_training_state WHERE key='training_lock_until'")
         return {
             "success": status in ("promoted", "rejected", "skipped"),
             "status": status, "run_id": run_id, "samples_total": total,
