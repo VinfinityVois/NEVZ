@@ -136,7 +136,7 @@ async def lifespan(app: FastAPI):
     conn.close()
     ml_training_task = None
     try:
-        from api.ml_training_api import daily_ml_training_loop
+        from ml_training_api import daily_ml_training_loop
         import asyncio
         ml_training_task = asyncio.create_task(daily_ml_training_loop())
         print("[OK] Daily ML training scheduler started (02:00 UTC)")
@@ -193,7 +193,7 @@ try:
     from ai_endpoints import router as ai_router
     app.include_router(ai_router)
     print("[OK] AI endpoints loaded, routes:", len(list(ai_router.routes)))
-    from api.ml_training_api import router as ml_training_router
+    from ml_training_api import router as ml_training_router
     app.include_router(ml_training_router)
     print("[OK] ML Training Manager loaded, routes:", len(list(ml_training_router.routes)))
 except Exception:
