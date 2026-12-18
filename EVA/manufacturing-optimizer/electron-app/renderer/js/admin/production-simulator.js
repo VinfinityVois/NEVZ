@@ -69,6 +69,9 @@ function renderTasks(state) {
       (task.waiting_reason ? '<small>' + escapeText(task.waiting_reason) + '</small>' : '') + '</div>' +
       '<div class="sim-task-progress"><div><i style="width:' + width + '%"></i></div><b>' + width.toFixed(0) + '%</b></div></div>';
   }).join('') || '<p class="sim-muted">Запустите симуляцию, чтобы увидеть операции.</p>';
+  if (Number(state.tasks_total) > Number(state.tasks_visible)) {
+    box.insertAdjacentHTML('beforeend', '<p class="sim-muted">Показаны ' + state.tasks_visible + ' из ' + state.tasks_total + ' операций. Счётчики и загрузка ресурсов учитывают весь выбранный горизонт.</p>');
+  }
 }
 function renderEvents(state) {
   const box = $('simulationEvents');
