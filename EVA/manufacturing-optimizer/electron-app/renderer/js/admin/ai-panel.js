@@ -1077,7 +1077,7 @@ export class AIPanel {
         const formatHours = (value) => {
           const hours = Number(value);
           if (!Number.isFinite(hours)) return '—';
-          return `${hours.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ч`;
+          return `${hours.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} календарных ч`;
         };
         const formatDateTime = (value) => {
           if (!value) return '—';
