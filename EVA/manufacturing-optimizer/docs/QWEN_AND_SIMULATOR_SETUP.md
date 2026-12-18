@@ -50,3 +50,32 @@ Use the endpoint and API key from the same Model Studio region. Do not put API k
 Qwen currently receives a compact read-only production context (operation statuses, post distribution, brigade summary, and simulation summary). It can explain and recommend; it cannot change the database, edit assignments, or publish a plan. The AI response is not a substitute for the deterministic scheduler or the ML delay model.
 
 Demo data remains synthetic and must not be reported as actual NEVZ production statistics.
+
+## ML Training Manager (без Qwen)
+
+ML Training Manager работает независимо от Qwen и не требует загрузки языковой модели.
+
+### Что делает
+- Собирает обучающие примеры только из завершённых операций с фактическими датами и вычисляемой задержкой.
+- Запускает ежедневную проверку и обучение в 02:00 UTC, пока backend запущен.
+- Требует минимум 40 примеров; использует хронологическое разделение train/holdout.
+- Оценивает кандидата по MAE на отложенной выборке и сравнивает с действующей моделью.
+- Хранит версии и историю запусков в SQLite и артефакты в каталоге `ai/models/saved/versions`.
+- Публикует только кандидата, который не хуже активной модели; прежние версии можно восстановить.
+- Демобаза помечается как `synthetic_demo`: её кандидаты не заменяют производственную модель.
+
+### API (только администратор)
+- `GET /ai/ml-training/status` — состояние, активная версия, последние версии.
+- `GET /ai/ml-training/history?limit=30` — журнал циклов.
+- `POST /ai/ml-training/run` — ручной запуск проверки и обучения.
+- `POST /ai/ml-training/rollback` с JSON `{"version":"<version-id>"}` — восстановление ранее опубликованной производственной версии.
+
+Ежедневный цикл запускается при старте backend и ждёт ближайших 02:00 UTC. Если backend выключен в это время, цикл выполнится в следующий доступный день после запуска; пропущенные дни не воспроизводятся задним числом.
+
+### Проверка
+Откройте «Администратор → AI-оптимизация → ML Training Manager». Для демонстрационной БД допустимо обучить и сохранить candidate-only версию, но она не будет активирована в производственной модели. Для публикации нужны фактические производственные записи, а не сгенерированные демонстрационные операции.
+
+Backend-тест:
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests\test_ml_training_manager.py -v
+```
