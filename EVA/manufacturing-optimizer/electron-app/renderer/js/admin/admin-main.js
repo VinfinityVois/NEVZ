@@ -5842,6 +5842,9 @@ function buildGraphElements() {
                 source: `op${op.op_number}`,
                 target: `op${tid}`,
                 type: 'dependency',
+                sourceOp: op.op_number,
+                targetOp: tid,
+                isCritical: cp.includes(op.op_number) && cp.includes(tid),
                 sourceCompleted: sourceCompleted
             },
             classes: edgeClass
