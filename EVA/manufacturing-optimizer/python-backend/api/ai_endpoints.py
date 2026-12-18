@@ -206,6 +206,9 @@ class TaskIn(BaseModel):
     priority: int = 1
     required_skills: List[str] = []
     brigade_id: Optional[str] = None
+    op_number: Optional[str] = None
+    shift_id: Optional[str] = None
+    operation_type: Optional[str] = None
 
 
 class BrigadeIn(BaseModel):
