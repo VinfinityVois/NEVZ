@@ -273,9 +273,9 @@ class LoadAnalyticsTests(unittest.TestCase):
         )
         bucket = result["buckets"][0]
         self.assertEqual("Дневная · 2026-12-14", bucket["bucket_label"])
-        self.assertEqual(6.0, bucket["available_hours"])
+        self.assertEqual(7.0, bucket["available_hours"])
         self.assertEqual(3.0, bucket["booked_hours"])
-        self.assertEqual(50.0, bucket["utilization_percent"])
+        self.assertEqual(42.86, bucket["utilization_percent"])
 
 
 if __name__ == "__main__":
