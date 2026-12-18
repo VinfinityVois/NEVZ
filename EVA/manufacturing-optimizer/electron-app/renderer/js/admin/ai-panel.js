@@ -677,6 +677,15 @@ export class AIPanel {
             const data = await response.json();
             if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
             const latest = data.latest_run || {};
+            const historyResponse = await authFetch(`${this.API_BASE}/ai/ml-training/history?limit=10`);
+            const historyPayload = historyResponse.ok ? await historyResponse.json() : { runs: [] };
+            const history = (historyPayload.runs || []).map(run =>
+                `<div style="display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:10px;padding:7px 0;border-bottom:1px solid #e5e7eb;font-size:12px;align-items:center;">
+                    <span>${String(run.started_at || '').replace('T',' ').slice(0,16)}</span>
+                    <span>${String(run.message || run.status)}</span>
+                    <b>${String(run.status || '—')}</b>
+                 </div>`
+            ).join('');
             const versions = (data.versions || []).map(v =>
                 `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid #e5e7eb;flex-wrap:wrap;"><span><b>${String(v.version)}</b> · ${String(v.status)}</span><span>${v.validation_mae == null ? '—' : Number(v.validation_mae).toFixed(3)} MAE ${v.dataset_kind === 'production' && v.status !== 'active' ? `<button type="button" class="btn btn-ghost btn-sm" onclick="window.aiPanel&&window.aiPanel.rollbackModelVersion('${String(v.version)}')">Восстановить</button>` : ''}</span></div>`
             ).join('');
@@ -686,9 +695,11 @@ export class AIPanel {
                 <div class="card" style="padding:12px;"><small>Тип данных</small><div style="font-size:16px;font-weight:700;">${data.dataset_kind === 'synthetic_demo' ? 'Демо / синтетика' : 'Производственные'}</div></div>
                 <div class="card" style="padding:12px;"><small>Последний запуск</small><div style="font-size:13px;font-weight:700;">${data.last_run_at || 'Ещё не запускалось'}</div></div>
               </div>
-              <div style="font-size:13px;color:#475569;margin-bottom:10px;">Расписание: ежедневно в 02:00 UTC. Минимум ${data.min_samples || 40} подтверждённых фактов. Новая версия публикуется только после независимой проверки.</div>
+              <div style="font-size:13px;color:#475569;margin-bottom:10px;">Расписание: ежедневно в 02:00 UTC · следующий запуск: ${data.next_run_at || "—"}. Минимум ${data.min_samples || 40} подтверждённых фактов. Без новых фактов обучение пропускается; демо-версии не заменяют производственную модель.</div>
               <div style="font-size:13px;margin-bottom:8px;"><b>Последний результат:</b> ${latest.message || 'Нет запусков'}</div>
-              <div style="font-size:13px;"><b>Версии моделей</b></div>
+              <div style="font-size:13px;margin:12px 0 4px;"><b>История запусков</b></div>
+              ${history || '<div style="color:#64748b;font-size:13px;padding:8px 0;">Запусков пока нет</div>'}
+              <div style="font-size:13px;margin-top:12px;"><b>Версии моделей</b></div>
               ${versions || '<div style="color:#64748b;font-size:13px;padding:8px 0;">История пока пуста</div>'}
             `;
             return data;
