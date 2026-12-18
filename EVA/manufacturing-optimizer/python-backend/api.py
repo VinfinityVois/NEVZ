@@ -134,11 +134,27 @@ async def lifespan(app: FastAPI):
         print("[INFO] Database empty, seeding...")
         seed_database()
     conn.close()
+    ml_training_task = None
+    try:
+        from api.ml_training_api import daily_ml_training_loop
+        import asyncio
+        ml_training_task = asyncio.create_task(daily_ml_training_loop())
+        print("[OK] Daily ML training scheduler started (02:00 UTC)")
+    except Exception:
+        logging.getLogger("nevz.api").exception("Daily ML scheduler could not start")
     print("[INFO] API running at: http://127.0.0.1:8000")
     print("[INFO] API docs at: http://127.0.0.1:8000/docs")
     print("=" * 60)
-    yield
-    print("[INFO] API shutting down...")
+    try:
+        yield
+    finally:
+        if ml_training_task is not None:
+            ml_training_task.cancel()
+            try:
+                await ml_training_task
+            except asyncio.CancelledError:
+                pass
+        print("[INFO] API shutting down...")
 
 # ================================================================
 # FASTAPI APP
@@ -177,6 +193,9 @@ try:
     from ai_endpoints import router as ai_router
     app.include_router(ai_router)
     print("[OK] AI endpoints loaded, routes:", len(list(ai_router.routes)))
+    from api.ml_training_api import router as ml_training_router
+    app.include_router(ml_training_router)
+    print("[OK] ML Training Manager loaded, routes:", len(list(ml_training_router.routes)))
 except Exception:
     import traceback
     print("[WARN] AI endpoints FULL module failed:")
