@@ -71,6 +71,19 @@ def _rmse(actual: np.ndarray, predicted: np.ndarray) -> float:
     return float(np.sqrt(np.mean(np.square(actual - predicted))))
 
 
+def _passes_delay_quality_gate(candidate_mae: float, baseline_mae: float,
+                               active_mae: Optional[float]) -> bool:
+    """Candidate must beat the naive baseline and not regress the active model."""
+    values = [candidate_mae, baseline_mae]
+    if active_mae is not None:
+        values.append(active_mae)
+    if not all(math.isfinite(float(value)) for value in values):
+        return False
+    beats_baseline = candidate_mae < baseline_mae - 1e-9
+    does_not_regress_active = active_mae is None or candidate_mae <= active_mae + 1e-9
+    return beats_baseline and does_not_regress_active
+
+
 class MLTrainingManager:
     """Coordinates candidate training, holdout evaluation and safe promotion."""
 
@@ -267,11 +280,10 @@ class MLTrainingManager:
                 # against the currently active production model.
                 beats_baseline = candidate_mae < baseline_mae - 1e-9
                 does_not_regress_active = active_mae is None or candidate_mae <= active_mae + 1e-9
-                promoted = (
-                    dataset_kind != "synthetic_demo"
-                    and beats_baseline
-                    and does_not_regress_active
+                quality_gate_passed = _passes_delay_quality_gate(
+                    candidate_mae, baseline_mae, active_mae
                 )
+                promoted = dataset_kind != "synthetic_demo" and quality_gate_passed
                 version = datetime.now(timezone.utc).strftime("v%Y%m%dT%H%M%SZ") + ("-demo" if dataset_kind == "synthetic_demo" else "-prod") + f"-r{run_id}"
                 version_dir = self.versions_dir / version
                 shutil.copytree(tmp, version_dir)
@@ -283,6 +295,7 @@ class MLTrainingManager:
                     "active_mae": round(active_mae, 6) if active_mae is not None else None,
                     "beats_baseline": beats_baseline,
                     "does_not_regress_active": does_not_regress_active,
+                    "quality_gate_passed": quality_gate_passed,
                     "validation_samples": len(validation_rows),
                     "train_samples": len(train_rows),
                     "r2_train": trained.get("r2_train"),
