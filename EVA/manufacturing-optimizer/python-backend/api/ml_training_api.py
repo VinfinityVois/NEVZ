@@ -39,6 +39,17 @@ def ml_training_history(limit: int = 30):
     return {"runs": _manager().history(limit)}
 
 
+@router.post("/rollback")
+def ml_training_rollback(payload: dict):
+    version = str(payload.get("version") or "").strip()
+    if not version:
+        raise HTTPException(status_code=400, detail="Не указана версия модели")
+    try:
+        return _manager().rollback(version)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
 @router.post("/run")
 def ml_training_run(payload: dict | None = None):
     payload = payload or {}
