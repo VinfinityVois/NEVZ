@@ -172,6 +172,10 @@ class MLMonitoringStore:
             total_actual = conn.execute(
                 "SELECT COUNT(*) FROM ml_prediction_feedback WHERE actual_delay_days IS NOT NULL"
             ).fetchone()[0]
+            unmatched_actual = conn.execute(
+                """SELECT COUNT(*) FROM ml_prediction_feedback
+                   WHERE actual_delay_days IS NOT NULL AND predicted_delay_days IS NULL"""
+            ).fetchone()[0]
         buckets = defaultdict(list)
         for row in rows:
             key = _period_key(row.get("completed_at") or row["predicted_at"], period)
@@ -204,7 +208,7 @@ class MLMonitoringStore:
         return {
             "period": period, "trend": trend, "dimensions": dimensions,
             "matched_prediction_samples": len(rows), "completed_feedback_records": int(total_actual),
-            "unmatched_feedback_records": max(0, int(total_actual) - len(rows)),
+            "unmatched_feedback_records": int(unmatched_actual),
             "dimension_availability": {
                 field: bool(dimensions[field]) for field in dimensions
             },
