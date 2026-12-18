@@ -24,6 +24,54 @@ except ImportError:
     logger.warning("Модуль cpm не найден. Используется упрощённый планировщик.")
 
 
+def build_optimization_comparison(
+    start: datetime,
+    project_end: str,
+    cpm_result: Dict[str, Any],
+    final_tasks: List[Dict],
+    scheduled_tasks: List[Dict],
+) -> Dict[str, Any]:
+    """Compare CPM duration before resource leveling with the final resource schedule."""
+    baseline_days = cpm_result.get("project_duration_days")
+    if baseline_days is None:
+        baseline_days = max(
+            (float(task.get("ef", 0) or 0) for task in cpm_result.get("tasks", [])),
+            default=0.0,
+        )
+    optimized_days = max(
+        (float(task.get("ef", 0) or 0) for task in final_tasks),
+        default=0.0,
+    )
+    baseline_days = max(0.0, float(baseline_days or 0))
+    optimized_days = max(0.0, float(optimized_days or 0))
+    available = bool(scheduled_tasks) and baseline_days > 0
+    saved_days = baseline_days - optimized_days if available else None
+
+    return {
+        "available": available,
+        "basis": "cpm_before_resource_leveling_vs_resource_constrained_schedule",
+        "baseline_label": "CPM до выравнивания ресурсов",
+        "optimized_label": "После выравнивания ресурсов",
+        "baseline_duration_days": baseline_days if available else None,
+        "optimized_duration_days": optimized_days if available else None,
+        "baseline_duration_hours": baseline_days * 24 if available else None,
+        "optimized_duration_hours": optimized_days * 24 if available else None,
+        "saved_duration_days": saved_days,
+        "saved_duration_hours": saved_days * 24 if saved_days is not None else None,
+        "saved_percent": (
+            (saved_days / baseline_days) * 100
+            if saved_days is not None and baseline_days > 0 else None
+        ),
+        "source_at": start.isoformat() if available else None,
+        "sink_before_at": (
+            start + timedelta(days=baseline_days)
+        ).isoformat() if available else None,
+        "sink_after_at": project_end if available else None,
+        "tasks_compared": len(scheduled_tasks),
+        "is_historical_baseline": False,
+    }
+
+
 class Scheduler:
     def __init__(self, config: Optional[Dict] = None):
         self.config = config or {}
@@ -118,46 +166,13 @@ class Scheduler:
 
         project_end = max(t["end"] for t in scheduled_tasks) if scheduled_tasks else start.isoformat()
 
-        # Сравниваем одну выборку задач: CPM до выравнивания ресурсов
-        # против расписания после выравнивания постов и бригад.
-        # Это не исторический производственный план.
-        baseline_days = cpm_result.get("project_duration_days")
-        if baseline_days is None:
-            baseline_days = max(
-                (float(task.get("ef", 0) or 0) for task in cpm_result.get("tasks", [])),
-                default=0.0,
-            )
-        optimized_days = max(
-            (float(task.get("ef", 0) or 0) for task in final_tasks),
-            default=0.0,
+        optimization_comparison = build_optimization_comparison(
+            start=start,
+            project_end=project_end,
+            cpm_result=cpm_result,
+            final_tasks=final_tasks,
+            scheduled_tasks=scheduled_tasks,
         )
-        baseline_days = max(0.0, float(baseline_days or 0))
-        optimized_days = max(0.0, float(optimized_days or 0))
-        comparison_available = bool(scheduled_tasks) and baseline_days > 0
-        saved_days = baseline_days - optimized_days if comparison_available else None
-        optimization_comparison = {
-            "available": comparison_available,
-            "basis": "cpm_before_resource_leveling_vs_resource_constrained_schedule",
-            "baseline_label": "CPM до выравнивания ресурсов",
-            "optimized_label": "После выравнивания ресурсов",
-            "baseline_duration_days": baseline_days if comparison_available else None,
-            "optimized_duration_days": optimized_days if comparison_available else None,
-            "baseline_duration_hours": baseline_days * 24 if comparison_available else None,
-            "optimized_duration_hours": optimized_days * 24 if comparison_available else None,
-            "saved_duration_days": saved_days,
-            "saved_duration_hours": saved_days * 24 if saved_days is not None else None,
-            "saved_percent": (
-                (saved_days / baseline_days) * 100
-                if saved_days is not None and baseline_days > 0 else None
-            ),
-            "source_at": start.isoformat() if comparison_available else None,
-            "sink_before_at": (
-                start + timedelta(days=baseline_days)
-            ).isoformat() if comparison_available else None,
-            "sink_after_at": project_end if comparison_available else None,
-            "tasks_compared": len(scheduled_tasks),
-            "is_historical_baseline": False,
-        }
 
         return {
             "tasks": scheduled_tasks,
