@@ -8270,12 +8270,13 @@ function renderGantt() {
     );
     const ganttRows = hasAiPlanDates
       ? planTasks.map((task) => {
-          const number = task.op_number ?? task.id;
-          const sourceOperation = byNum.get(String(number)) || {};
+          const rawNumber = task.op_number ?? task.id;
+          const number = String(rawNumber ?? '').replace(/^T/i, '');
+          const sourceOperation = byNum.get(number) || byNum.get(String(rawNumber)) || {};
           return {
             ...sourceOperation,
             ...task,
-            op_number: number ?? sourceOperation.op_number,
+            op_number: number || sourceOperation.op_number,
             start_date: task.start ?? task.start_date ?? sourceOperation.start_date,
             end_date: task.end ?? task.end_date ?? sourceOperation.end_date,
             brigade_id: task.brigade_id ?? sourceOperation.brigade_id,

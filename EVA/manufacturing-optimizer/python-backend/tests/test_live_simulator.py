@@ -68,6 +68,12 @@ class LiveProductionSimulatorTests(unittest.TestCase):
         self.assertEqual(before["remaining_minutes"], after["remaining_minutes"])
         self.assertEqual(after["status"], "in_progress")
 
+    def test_snapshot_is_detached_from_internal_state(self):
+        state = self.sim.start(self.plan, speed=60)
+        state["tasks"][0]["remaining_minutes"] = -999
+        fresh = self.sim.snapshot()
+        self.assertGreater(fresh["tasks"][0]["remaining_minutes"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

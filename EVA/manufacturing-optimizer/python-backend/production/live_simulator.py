@@ -6,6 +6,7 @@ It runs against a copied plan and exposes a deterministic virtual clock.
 from __future__ import annotations
 
 import asyncio
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from threading import RLock
 from typing import Any
@@ -320,7 +321,7 @@ class LiveProductionSimulator:
         return True
 
     def _snapshot_locked(self) -> dict[str, Any]:
-        tasks = list(self._tasks.values())
+        tasks = deepcopy(list(self._tasks.values()))
         counts = {
             "total": len(tasks),
             "completed": sum(task["status"] == "completed" for task in tasks),
@@ -366,7 +367,7 @@ class LiveProductionSimulator:
             "posts": posts,
             "brigades": brigades,
             "tasks": sorted(tasks, key=lambda task: (task["status"] != "in_progress", task["status"] != "pending", int(task.get("op_number") or 0))),
-            "events": list(reversed(self._events[-60:])),
+            "events": deepcopy(list(reversed(self._events[-60:]))),
             "last_error": self._last_error,
             "database_is_untouched": True,
         }

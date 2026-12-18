@@ -1845,6 +1845,9 @@ async def qwen_chat(payload: dict = Body(...)):
                 "virtual_time": live_state.get("virtual_time"),
                 "counts": live_state.get("counts"),
                 "progress_percent": live_state.get("progress_percent"),
+                "posts": live_state.get("posts") or [],
+                "brigades": live_state.get("brigades") or [],
+                "recent_events": (live_state.get("events") or [])[:10],
             },
         }
         history = payload.get("history") or []
