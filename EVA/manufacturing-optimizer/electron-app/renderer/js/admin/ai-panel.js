@@ -776,6 +776,8 @@ export class AIPanel {
                       Baseline MAE: ${metrics.baseline_mae == null ? '—' : Number(metrics.baseline_mae).toFixed(3)}
                       · RMSE: ${metrics.candidate_rmse == null ? '—' : Number(metrics.candidate_rmse).toFixed(3)}
                       · Выборка: ${metrics.train_samples || '—'} / ${metrics.validation_samples || '—'}
+                      · Train/validation MAE: ${metrics.train_mae == null ? '—' : Number(metrics.train_mae).toFixed(3)} / ${metrics.validation_mae == null ? '—' : Number(metrics.validation_mae).toFixed(3)}
+                      · Overfit: ${metrics.overfit_warning ? 'возможен' : 'не выявлен'} (Δ ${metrics.overfit_gap_mae == null ? '—' : Number(metrics.overfit_gap_mae).toFixed(3)})
                       <br>${anomalySummary}
                     </div>
                   </div>`;
