@@ -50,10 +50,23 @@ def ml_training_rollback(payload: dict):
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+
+@router.post("/rollback")
+def ml_training_rollback(payload: dict):
+    version = str(payload.get("version") or "").strip()
+    try:
+        return _manager().rollback(version)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except Exception:
+        logger.exception("ML model rollback failed")
+        raise HTTPException(status_code=500, detail="Не удалось восстановить версию модели")
+
+
 @router.post("/run")
 def ml_training_run(payload: dict | None = None):
     payload = payload or {}
-    return _manager().run(force=bool(payload.get("force", False)))
+    return _manager().run(force=payload.get("force") is True)
 
 
 async def daily_ml_training_loop():
