@@ -59,6 +59,7 @@ class LiveProductionSimulator:
                 "op_number": source.get("op_number") or self._number_from_id(task_id),
                 "name": str(source.get("name") or f"Операция {task_id}"),
                 "post": self._optional_int(source.get("post")),
+                "shift_id": str(source.get("shift_id") or "S1"),
                 "brigade_id": str(source.get("brigade_id")) if source.get("brigade_id") is not None else None,
                 "dependencies": dependencies,
                 "priority": int(source.get("priority") or 3),
@@ -207,8 +208,8 @@ class LiveProductionSimulator:
     def _advance_locked(self, minutes: float) -> None:
         remaining = max(0.0, minutes)
         epsilon = 1e-6
+        self._schedule_ready_locked()
         while remaining > epsilon:
-            self._schedule_ready_locked()
             active = [task for task in self._tasks.values() if task["status"] == "in_progress"]
             working = [
                 task for task in active
@@ -241,8 +242,10 @@ class LiveProductionSimulator:
                 )
             self._virtual_time += timedelta(minutes=chunk)
             remaining -= chunk
+            completed_any = False
             for task in working:
                 if task["remaining_minutes"] <= epsilon:
+                    completed_any = True
                     task["remaining_minutes"] = 0.0
                     task["progress"] = 100.0
                     task["status"] = "completed"
@@ -259,6 +262,8 @@ class LiveProductionSimulator:
                 if self._virtual_time >= until:
                     self._holds.pop(task_id, None)
                     self._record_event_locked("material_available", f"Комплектующие поступили для операции {task_id}", {"task_id": task_id})
+            if completed_any:
+                self._schedule_ready_locked()
             if chunk <= epsilon:
                 break
         self._schedule_ready_locked()
@@ -343,6 +348,18 @@ class LiveProductionSimulator:
                 "active_operations": len(active), "operations_total": len(assigned),
                 "load_percent": round(100 * len(active), 1),
                 "active_task_ids": [task["id"] for task in active],
+                "shift_ids": sorted({task.get("shift_id") for task in assigned if task.get("shift_id")}),
+            })
+        shifts = []
+        for shift_index in range(1, 7):
+            shift_id = f"S{shift_index}"
+            assigned = [task for task in tasks if task.get("shift_id") == shift_id]
+            active = [task for task in assigned if task["status"] == "in_progress"]
+            shifts.append({
+                "id": shift_id, "name": f"Смена {shift_index}",
+                "operations_total": len(assigned), "active_operations": len(active),
+                "completed_operations": sum(task["status"] == "completed" for task in assigned),
+                "load_percent": round(100.0 * len(active), 1),
             })
         brigades = []
         for brigade in self._brigades:
@@ -365,6 +382,7 @@ class LiveProductionSimulator:
             "counts": counts,
             "progress_percent": round(100 * (counts["completed"] + sum(task["progress"] / 100.0 for task in tasks if task["status"] == "in_progress")) / counts["total"], 1) if counts["total"] else 0,
             "posts": posts,
+            "shifts": shifts,
             "brigades": brigades,
             "tasks": sorted(tasks, key=lambda task: (task["status"] != "in_progress", task["status"] != "pending", int(task.get("op_number") or 0))),
             "events": deepcopy(list(reversed(self._events[-60:]))),

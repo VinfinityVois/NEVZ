@@ -1721,7 +1721,7 @@ def live_production_simulation_status():
 async def live_production_simulation_start(payload: dict = Body(default={})):
     global _live_production_clock_task
     try:
-        plan = build_ai_plan_from_db()
+        plan = build_ai_plan_from_db(horizon_days=int(payload.get("horizon_days", 30)))
         state = _live_production_simulator.start(plan, speed=int(payload.get("speed", 60)))
         if _live_production_clock_task and not _live_production_clock_task.done():
             _live_production_clock_task.cancel()
