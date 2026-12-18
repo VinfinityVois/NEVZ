@@ -116,7 +116,9 @@ class MLMonitoringStore:
                     "detail": "Для обратной связи нужны completed, actual_end и плановая длительность"}
         operation_id = str(sample.get("operation_id") or payload.get("id") or "").strip() or None
         op_number = str(sample.get("op_number") or "").strip() or None
-        actual = _finite_nonnegative(max(0.0, float(sample["actual_delay_days"])), "actual_delay_days")
+        actual = float(sample["actual_delay_days"])
+        if not math.isfinite(actual):
+            raise ValueError("actual_delay_days: значение должно быть конечным")
         completed_at = str(sample.get("actual_end") or _now())
         fields = {
             "post": payload.get("post"),
