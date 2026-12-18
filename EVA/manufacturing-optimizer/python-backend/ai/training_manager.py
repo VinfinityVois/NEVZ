@@ -212,6 +212,38 @@ class MLTrainingManager:
             logger.exception("NEVZ ML training run failed")
             return self._finish(run_id, "failed", 0, 0, 0, None, None, False, None, str(exc))
 
+    def rollback(self, version: str) -> Dict[str, Any]:
+        """Restore a previously accepted production model version."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM ml_model_versions WHERE version=?", (str(version),)
+            ).fetchone()
+        if row is None:
+            raise ValueError("Версия модели не найдена")
+        if row["dataset_kind"] == "synthetic_demo":
+            raise ValueError("Демо-модель нельзя назначить производственной")
+        artifact_dir = Path(row["artifact_dir"]).resolve()
+        if self.versions_dir not in artifact_dir.parents or not artifact_dir.is_dir():
+            raise ValueError("Артефакты версии недоступны или находятся вне каталога моделей")
+        required = artifact_dir / "delay_model.joblib"
+        if not required.is_file():
+            raise ValueError("В версии отсутствует delay_model.joblib")
+        self.model_dir.mkdir(parents=True, exist_ok=True)
+        for name in ("delay_model.joblib", "delay_train_meta.json", "anomaly_model.joblib"):
+            source = artifact_dir / name
+            if source.is_file():
+                target = self.model_dir / name
+                temporary = target.with_suffix(target.suffix + ".rollback")
+                shutil.copy2(source, temporary)
+                temporary.replace(target)
+        if self.predictor is not None:
+            self.predictor._load_models()
+        with self._connect() as conn:
+            conn.execute("UPDATE ml_model_versions SET status='superseded' WHERE status='active'")
+            conn.execute("UPDATE ml_model_versions SET status='active' WHERE version=?", (str(version),))
+            conn.execute("INSERT OR REPLACE INTO ml_training_state(key,value) VALUES('active_version',?)", (str(version),))
+        return {"success": True, "active_version": str(version), "message": "Версия модели восстановлена"}
+
     def _finish(self, run_id, status, total, train_count, valid_count, candidate_mae, active_mae,
                 promoted, version, message):
         finished = _utc_now()
