@@ -676,7 +676,7 @@ export class AIPanel {
             if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
             const latest = data.latest_run || {};
             const versions = (data.versions || []).map(v =>
-                `<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #e5e7eb;"><span><b>${this.escapeHtml ? this.escapeHtml(v.version) : String(v.version)}</b> · ${this.escapeHtml ? this.escapeHtml(v.status) : String(v.status)}</span><span>${v.validation_mae == null ? '—' : Number(v.validation_mae).toFixed(3)} MAE</span></div>`
+                `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid #e5e7eb;flex-wrap:wrap;"><span><b>${String(v.version)}</b> · ${String(v.status)}</span><span>${v.validation_mae == null ? '—' : Number(v.validation_mae).toFixed(3)} MAE ${v.dataset_kind === 'production' && v.status !== 'active' ? `<button type="button" class="btn btn-ghost btn-sm" onclick="window.aiPanel&&window.aiPanel.rollbackModelVersion('${String(v.version)}')">Восстановить</button>` : ''}</span></div>`
             ).join('');
             host.innerHTML = `
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px;">
@@ -693,6 +693,24 @@ export class AIPanel {
         } catch (error) {
             host.innerHTML = `<div style="color:#b45309;font-size:13px;padding:10px;">Менеджер обучения недоступен: ${String(error.message || error)}</div>`;
             return null;
+        }
+    }
+
+    async rollbackModelVersion(version) {
+        if (!version || !/^[a-zA-Z0-9T:_-]+$/.test(version)) return;
+        if (!window.confirm(`Восстановить версию ML ${version}? Текущая активная версия будет заменена.`)) return;
+        try {
+            const response = await authFetch(`${this.API_BASE}/ai/ml-training/rollback`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ version })
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+            if (typeof showNotification === 'function') showNotification('ML', data.message, 'success');
+            await this.loadTrainingManager();
+        } catch (error) {
+            if (typeof showNotification === 'function') showNotification('ML', error.message || String(error), 'error');
         }
     }
 
