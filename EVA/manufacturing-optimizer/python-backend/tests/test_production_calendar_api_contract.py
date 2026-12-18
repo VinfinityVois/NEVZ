@@ -156,7 +156,7 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("this.averageHoursPerDay(profile) ?? 0", self.manager)
         self.assertIn("inheritBrigadeCalendar ? plantHours : 0", self.manager)
         self.assertIn("hasCalendarHours", self.ai_panel)
-        self.assertIn("capacity: Number(seats) * availableHours", self.ai_panel)
+        self.assertIn("capacity: staffedCount * availableHours", self.ai_panel)
 
     def test_optional_brigade_balancing_is_wired_from_admin_to_interval_scheduler(self):
         self.assertIn('id="calendarAutoBalanceBrigades"', self.html)
