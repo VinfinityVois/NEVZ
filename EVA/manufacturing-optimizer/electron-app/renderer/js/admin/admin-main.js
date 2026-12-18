@@ -6954,11 +6954,13 @@ function showEdgeInfo(data) {
       '<button class="btn btn-outline btn-sm" style="margin-top:12px;width:100%;" onclick="highlightNode(' +
       Number(data.op_number) + ')">Показать операцию</button>';
   } else if (data.type === 'membership') {
+    const group = (window.brigadeGroupsData || []).find((item) => 'group' + item.id === String(data.source));
+    const brigade = (AdminState.brigades || []).find((item) => 'brigade' + item.id === String(data.target));
     nameEl.textContent = 'Связь группы и бригады';
     detailsEl.innerHTML =
       '<div class="node-info-row"><span class="node-info-label">Группа</span><span class="node-info-value">' +
-      safe(data.source) + '</span></div><div class="node-info-row"><span class="node-info-label">Бригада</span><span class="node-info-value">' +
-      safe(data.target) + '</span></div>';
+      safe(group?.name || data.source) + '</span></div><div class="node-info-row"><span class="node-info-label">Бригада</span><span class="node-info-value">' +
+      safe(brigade?.name || data.target) + '</span></div>';
   } else {
     nameEl.textContent = 'Связь графа';
     detailsEl.innerHTML = '<p class="node-info-empty">Тип связи: ' + safe(data.type || 'неизвестно') + '</p>';
