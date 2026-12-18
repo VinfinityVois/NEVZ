@@ -109,9 +109,18 @@ class MLTrainingManager:
         return {
             "enabled": HAS_SKLEARN,
             "dataset_kind": self._dataset_kind(),
-            "schedule": state.get("schedule", "daily"),
+            now = datetime.now(timezone.utc)
+        next_run = now.replace(hour=2, minute=0, second=0, microsecond=0)
+        if next_run <= now:
+            from datetime import timedelta
+            next_run += timedelta(days=1)
+        return {
+            "enabled": HAS_SKLEARN,
+            "dataset_kind": self._dataset_kind(),
+            "schedule": "daily at 02:00 UTC",
+            "schedule_timezone": "UTC",
             "last_run_at": state.get("last_run_at"),
-            "next_run_at": state.get("next_run_at"),
+            "next_run_at": next_run.isoformat(),
             "active_version": state.get("active_version"),
             "latest_run": dict(latest) if latest else None,
             "versions": [dict(row) for row in versions],
