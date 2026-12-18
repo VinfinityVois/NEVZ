@@ -4,9 +4,12 @@ from ai.ml_monitoring import MLMonitoringStore
 
 
 def _completed(operation_id=11, op_number="OP-11", delay=2.0):
-    end = datetime.now(timezone.utc).isoformat()
-    start = (datetime.now(timezone.utc) - timedelta(days=5)).isoformat()
-    planned_end = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
+    planned_end_dt = datetime.now(timezone.utc) - timedelta(days=3)
+    actual_end_dt = planned_end_dt + timedelta(days=delay)
+    actual_start_dt = actual_end_dt - timedelta(days=3)
+    end = actual_end_dt.isoformat()
+    start = actual_start_dt.isoformat()
+    planned_end = planned_end_dt.isoformat()
     return {
         "id": operation_id,
         "op_number": op_number,
