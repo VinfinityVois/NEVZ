@@ -26,8 +26,11 @@ class LiveProductionSimulator:
         self._unavailable: dict[str, datetime] = {}
         self._holds: dict[str, datetime] = {}
         self._last_error = None
+        self._auto_events = False
+        self._next_auto_event_at = None
+        self._auto_event_index = 0
 
-    def start(self, plan: dict[str, Any], speed: int = 60) -> dict[str, Any]:
+    def start(self, plan: dict[str, Any], speed: int = 60, auto_events: bool = False) -> dict[str, Any]:
         if speed not in self.SPEEDS:
             raise ValueError(f"Скорость должна быть одной из {self.SPEEDS}")
         source_tasks = plan.get("tasks") or []
@@ -90,6 +93,9 @@ class LiveProductionSimulator:
             self._holds = {}
             self._virtual_time = now
             self._speed = speed
+            self._auto_events = bool(auto_events)
+            self._auto_event_index = 0
+            self._next_auto_event_at = now + timedelta(hours=4) if self._auto_events else None
             self._state = "running"
             self._last_error = None
             self._schedule_ready_locked()
@@ -235,6 +241,10 @@ class LiveProductionSimulator:
                 delta = (until - self._virtual_time).total_seconds() / 60.0
                 if delta > epsilon:
                     boundaries.append(delta)
+            if self._next_auto_event_at is not None:
+                until_event = (self._next_auto_event_at - self._virtual_time).total_seconds() / 60.0
+                if until_event > epsilon:
+                    boundaries.append(until_event)
             chunk = min(value for value in boundaries if value > epsilon)
             for task in working:
                 task["remaining_minutes"] = max(0.0, task["remaining_minutes"] - chunk)
@@ -264,6 +274,8 @@ class LiveProductionSimulator:
                 if self._virtual_time >= until:
                     self._holds.pop(task_id, None)
                     self._record_event_locked("material_available", f"Комплектующие поступили для операции {task_id}", {"task_id": task_id})
+            if self._next_auto_event_at is not None and self._virtual_time >= self._next_auto_event_at:
+                self._trigger_auto_event_locked()
             if completed_any:
                 self._schedule_ready_locked()
             if chunk <= epsilon:
@@ -273,6 +285,21 @@ class LiveProductionSimulator:
             if self._state == "running":
                 self._state = "completed"
                 self._record_event_locked("simulation_completed", "Все операции завершены")
+    def _trigger_auto_event_locked(self) -> None:
+        """Детерминированные демонстрационные сбои с автоматическим восстановлением."""
+        index = self._auto_event_index
+        post_id = (index % 6) + 1
+        duration = 35 + (index % 4) * 15
+        key = f"post:{post_id}"
+        self._unavailable[key] = self._virtual_time + timedelta(minutes=duration)
+        self._record_event_locked(
+            "auto_post_failure",
+            f"Автособытие: кратковременный простой поста {post_id} · {duration} мин.",
+            {"resource": key, "duration_minutes": duration, "automatic": True},
+        )
+        self._auto_event_index += 1
+        self._next_auto_event_at = self._virtual_time + timedelta(hours=4)
+
     def _schedule_ready_locked(self) -> None:
         occupied_posts = {
             str(task["post"]) for task in self._tasks.values()
@@ -384,6 +411,7 @@ class LiveProductionSimulator:
         return {
             "state": self._state,
             "speed": self._speed,
+            "automatic_events": self._auto_events,
             "virtual_time": self._iso(self._virtual_time),
             "clock_mode": "virtual_continuous",
             "calendar_note": "В этой версии виртуальные часы непрерывные; сменный календарь отображается отдельно и будет подключён к следующему уровню симуляции.",

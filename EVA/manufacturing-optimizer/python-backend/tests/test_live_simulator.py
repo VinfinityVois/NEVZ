@@ -89,6 +89,13 @@ class LiveProductionSimulatorTests(unittest.TestCase):
         self.assertEqual(len(state["shifts"]), 6)
         self.assertTrue(all(item["operations_total"] == 1 for item in state["shifts"]))
 
+    def test_auto_events_are_scheduled_and_reported(self):
+        state = self.sim.start(self.plan, speed=600, auto_events=True)
+        self.assertTrue(state["automatic_events"])
+        self.sim.pause()
+        state = self.sim.step(241)
+        self.assertTrue(any(event["type"] == "auto_post_failure" for event in state["events"]))
+
 
 if __name__ == "__main__":
     unittest.main()
