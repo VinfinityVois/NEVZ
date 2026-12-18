@@ -4146,3 +4146,179 @@ body.sidebar-collapsed .main-content {
         flex-direction: column;
     }
 }
+
+
+/* Optimization: source-to-sink result overview */
+.optimization-result-overview {
+    margin: 0 0 14px;
+    padding: 18px;
+    border: 1px solid var(--border-color, #dbe4ef);
+    border-radius: 14px;
+    background: var(--card-bg, #fff);
+    color: var(--text-primary, #172033);
+}
+.optimization-result-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 18px;
+}
+.optimization-result-heading h3 {
+    margin: 3px 0 4px;
+    font-size: 16px;
+    font-weight: 700;
+}
+.optimization-result-heading p,
+.optimization-result-note,
+.optimization-result-overview.is-unavailable p {
+    margin: 0;
+    color: var(--text-secondary, #64748b);
+    font-size: 12px;
+    line-height: 1.5;
+}
+.optimization-result-eyebrow {
+    color: var(--accent-color, #2563eb);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+}
+.optimization-result-saving {
+    flex: 0 0 auto;
+    min-width: 116px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    text-align: center;
+    background: #ecfdf5;
+    color: #047857;
+}
+.optimization-result-saving.is-extension {
+    background: #fff7ed;
+    color: #c2410c;
+}
+.optimization-result-saving strong,
+.optimization-result-saving span {
+    display: block;
+}
+.optimization-result-saving strong {
+    font-size: 20px;
+    line-height: 1.25;
+}
+.optimization-result-saving span {
+    margin-top: 3px;
+    font-size: 10px;
+    font-weight: 700;
+}
+.optimization-result-flow {
+    display: grid;
+    grid-template-columns: minmax(110px, 1fr) minmax(24px, .35fr) minmax(130px, 1fr) minmax(24px, .35fr) minmax(130px, 1fr);
+    align-items: center;
+    gap: 8px;
+    padding: 14px;
+    border-radius: 11px;
+    background: var(--surface-secondary, #f8fafc);
+}
+.optimization-flow-node {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+}
+.optimization-flow-node span {
+    color: var(--text-secondary, #64748b);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .08em;
+}
+.optimization-flow-node strong {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+.optimization-flow-node small {
+    color: var(--text-secondary, #64748b);
+    font-size: 11px;
+}
+.optimization-flow-node.is-optimized strong {
+    color: #059669;
+}
+.optimization-flow-track {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.optimization-flow-track::before {
+    content: "";
+    height: 2px;
+    flex: 1;
+    background: #94a3b8;
+}
+.optimization-flow-track i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #94a3b8;
+}
+.optimization-result-bars {
+    display: grid;
+    gap: 10px;
+    margin: 16px 0 12px;
+}
+.optimization-result-bar-row {
+    display: grid;
+    grid-template-columns: minmax(150px, 1fr) auto;
+    gap: 5px 12px;
+    align-items: center;
+    font-size: 11px;
+}
+.optimization-result-bar-row span {
+    color: var(--text-secondary, #64748b);
+}
+.optimization-result-bar-row strong {
+    font-variant-numeric: tabular-nums;
+}
+.optimization-result-bar {
+    grid-column: 1 / -1;
+    height: 8px;
+    overflow: hidden;
+    border-radius: 99px;
+    background: var(--surface-tertiary, #e2e8f0);
+}
+.optimization-result-bar i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+}
+.optimization-result-bar i.is-before {
+    background: #94a3b8;
+}
+.optimization-result-bar i.is-after {
+    background: #10b981;
+}
+.optimization-result-note {
+    padding-top: 10px;
+    border-top: 1px solid var(--border-color, #e2e8f0);
+    font-size: 10px;
+}
+.optimization-result-overview.is-unavailable {
+    border-style: dashed;
+}
+.optimization-result-overview.is-unavailable strong {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 13px;
+}
+@media (max-width: 680px) {
+    .optimization-result-heading {
+        flex-direction: column;
+    }
+    .optimization-result-flow {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+    .optimization-flow-track {
+        transform: rotate(90deg);
+        width: 32px;
+        margin-left: 8px;
+    }
+}
