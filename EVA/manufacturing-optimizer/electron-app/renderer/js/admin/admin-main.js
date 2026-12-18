@@ -2340,6 +2340,18 @@ function openOperationModal(op = null) {
                     <input type="text" id="opLocation" class="input" value="${op?.location || ''}">
                 </div>
             </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                <div class="form-group">
+                    <label>Смена (ID / название)</label>
+                    <input type="text" id="opShiftId" class="input" maxlength="80"
+                        value="${op?.shift_id || ''}" placeholder="Например: night или shift-3">
+                </div>
+                <div class="form-group">
+                    <label>Тип операции</label>
+                    <input type="text" id="opType" class="input" maxlength="120"
+                        value="${op?.operation_type || ''}" placeholder="Например: сборка, сварка, контроль">
+                </div>
+            </div>
             <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
                 <div class="form-group">
                     <label>Статус</label>
@@ -2382,6 +2394,8 @@ async function saveOperation(id) {
       time_reserve: parseFloat(document.getElementById('opReserve')?.value) || 0,
       brigade_id: parseInt(document.getElementById('opBrigade')?.value) || null,
       location: document.getElementById('opLocation')?.value?.trim() || '',
+      shift_id: document.getElementById('opShiftId')?.value?.trim() || null,
+      operation_type: document.getElementById('opType')?.value?.trim() || null,
       status: document.getElementById('opStatus')?.value || 'pending',
       start_date: document.getElementById('opStartDate')?.value || null,
       end_date: document.getElementById('opEndDate')?.value || null,
