@@ -6712,107 +6712,87 @@ function showNodeInfo(nodeData) {
   const panel = document.getElementById('nodeInfoPanel');
   const nameEl = document.getElementById('nodeName');
   const detailsEl = document.getElementById('nodeDetails');
-  
-  if (!panel) return;
-  
-  const op = AdminState.operations.find(o => o.op_number === nodeData.op_number);
-  if (!op) return;
-  
+  if (!panel || !nameEl || !detailsEl || !nodeData) return;
+
+  const source = (window.allOperationsCache && window.allOperationsCache.length)
+    ? window.allOperationsCache : (AdminState.operations || []);
+  const op = source.find((item) => String(item.op_number) === String(nodeData.op_number))
+    || AdminState.operations.find((item) => String(item.op_number) === String(nodeData.op_number));
+
+  if (!op) {
+    nameEl.textContent = 'Операция не найдена';
+    detailsEl.innerHTML = '<p class="node-info-empty">Узел присутствует в графе, но исходная операция отсутствует в текущем кэше. Обновите данные.</p>';
+    panel.classList.add('active');
+    return;
+  }
+
+  const brigade = (AdminState.brigades || []).find((item) => String(item.id) === String(op.brigade_id));
+  const group = typeof findBrigadeGroup === 'function' && op.brigade_id != null
+    ? findBrigadeGroup(op.brigade_id) : null;
+  const groupName = typeof group === 'string' ? group : (group?.name || '—');
   const statusText = {
-      completed: '✅ Завершено',
-      progress: '🔄 В работе',
-      pending: '⏳ Ожидает',
-      blocked: '🔒 Заблокировано'
+    completed: 'Завершено',
+    in_progress: 'В работе',
+    progress: 'В работе',
+    pending: 'Ожидает',
+    blocked: 'Заблокировано',
+    cancelled: 'Отменено'
   };
-  
-  const missingDeps = (op.prev_ops || []).filter(prevId => {
-      const prevOp = AdminState.operations.find(o => o.op_number === prevId);
-      return !prevOp || prevOp.status !== 'completed';
+  const status = String(op.status || nodeData.status || 'pending');
+  const statusLabel = statusText[status] || status;
+  const dependencies = Array.isArray(op.prev_ops) ? op.prev_ops : [];
+  const nextOperations = Array.isArray(op.next_ops) ? op.next_ops : [];
+  const missingDeps = dependencies.filter((dep) => {
+    const previous = source.find((item) => String(item.op_number) === String(dep));
+    return !previous || previous.status !== 'completed';
   });
-  
-  nameEl.textContent = `Операция #${op.op_number}`;
-  detailsEl.innerHTML = `
-      <div class="node-info-row">
-          <span class="node-info-label">Название:</span>
-          <span class="node-info-value">${op.name}</span>
-      </div>
-      <div class="node-info-row">
-          <span class="node-info-label">Статус:</span>
-          <span class="node-info-status ${nodeData.status}">${statusText[nodeData.status] || statusText.pending}</span>
-      </div>
-      <div class="node-info-row">
-          <span class="node-info-label">Бригада:</span>
-          <span class="node-info-value">${nodeData.brigade_name}</span>
-      </div>
-      <div class="node-info-row">
-          <span class="node-info-label">Группа:</span>
-          <span class="node-info-value">${nodeData.brigade_group}</span>
-      </div>
-      <div class="node-info-row">
-          <span class="node-info-label">Длительность:</span>
-          <span class="node-info-value">${op.duration} ч</span>
-      </div>
-      <div class="node-info-row">
-          <span class="node-info-label">Трудоёмкость:</span>
-          <span class="node-info-value">${op.labor_hours} чел/ч</span>
-      </div>
-      <div class="node-info-row">
-          <span class="node-info-label">Исполнителей:</span>
-          <span class="node-info-value">${op.people_count}</span>
-      </div>
-      ${op.end_date ? `
-      <div class="node-info-row">
-          <span class="node-info-label">Срок:</span>
-          <span class="node-info-value">${formatDate(op.end_date)}</span>
-      </div>
-      ` : ''}
-      <div class="node-info-row">
-          <span class="node-info-label">Критический путь:</span>
-          <span class="node-info-value">${nodeData.isCritical ? '✅ Да' : '❌ Нет'}</span>
-      </div>
-      
-      ${missingDeps.length > 0 ? `
-      <div style="margin-top: 16px; padding: 14px; background: #fef2f2; border-radius: 10px; border-left: 3px solid #ef4444;">
-          <strong style="color: #dc2626;">⚠️ Операция заблокирована</strong>
-          <p style="margin: 8px 0 0; font-size: 12px; color: #7f1d1d;">
-              Не выполнены предшествующие операции: ${missingDeps.join(', ')}
-          </p>
-      </div>
-      ` : ''}
-      
-      <div class="node-info-deps">
-          <h5>📋 Требует выполнения:</h5>
-          <div class="deps-list">
-              ${(op.prev_ops || []).length > 0 ? op.prev_ops.map(prevId => {
-                  const prevOp = AdminState.operations.find(o => o.op_number === prevId);
-                  const isCompleted = prevOp && prevOp.status === 'completed';
-                  return `<span class="dep-tag ${isCompleted ? '' : 'missing'}" onclick="highlightNode(${prevId})">#${prevId} ${isCompleted ? '✅' : '❌'}</span>`;
-              }).join('') : '<span style="color: #94a3b8;">Нет (стартовая операция)</span>'}
-          </div>
-      </div>
-      
-      <div class="node-info-deps">
-          <h5>➡️ Открывает доступ к:</h5>
-          <div class="deps-list">
-              ${(op.next_ops || []).length > 0 ? op.next_ops.map(nextId => {
-                  return `<span class="dep-tag" onclick="highlightNode(${nextId})">#${nextId}</span>`;
-              }).join('') : '<span style="color: #94a3b8;">Нет (конечная операция)</span>'}
-          </div>
-      </div>
-      
-      <div style="display: flex; gap: 10px; margin-top: 20px;">
-          <button class="btn btn-primary btn-sm" style="flex: 1;" onclick="editOperation(${op.id})">
-              ✏️ Редактировать
-          </button>
-          <button class="btn btn-outline btn-sm" style="flex: 1;" onclick="highlightNode(${op.op_number})">
-              🎯 Центрировать
-          </button>
-      </div>
-  `;
-  
+  const safe = (value) => escapeHtml(value == null || value === '' ? '—' : value);
+  const dependencyTag = (id, completed) =>
+    '<button type="button" class="dep-tag ' + (completed ? '' : 'missing') +
+    '" onclick="highlightNode(' + Number(id) + ')">#' + safe(id) +
+    (completed ? ' · выполнено' : ' · ожидает') + '</button>';
+
+  nameEl.textContent = 'Операция #' + op.op_number + (op.name ? ' · ' + op.name : '');
+  const rows = [
+    ['Статус', '<span class="node-info-status ' + safe(status) + '">' + safe(statusLabel) + '</span>'],
+    ['Пост', safe(op.post == null ? 'Не назначен' : 'Пост ' + op.post)],
+    ['Бригада', safe(brigade?.name || nodeData.brigade_name || 'Не назначена')],
+    ['Группа бригад', safe(groupName)],
+    ['Длительность', safe(op.duration == null ? '—' : Number(op.duration).toLocaleString('ru-RU') + ' ч')],
+    ['Трудоёмкость', safe(op.labor_hours == null ? '—' : Number(op.labor_hours).toLocaleString('ru-RU') + ' чел·ч')],
+    ['Исполнители', safe(op.people_count)],
+    ['Приоритет', safe(op.priority)],
+    ['Плановое начало', safe(op.start_date ? (typeof formatDate === 'function' ? formatDate(op.start_date) : op.start_date) : 'Не задано')],
+    ['Плановое окончание', safe(op.end_date ? (typeof formatDate === 'function' ? formatDate(op.end_date) : op.end_date) : 'Не задано')],
+    ['Фактическое начало', safe(op.actual_start)],
+    ['Фактическое окончание', safe(op.actual_end)],
+    ['Резерв времени', safe(op.time_reserve == null ? '—' : op.time_reserve + ' ч')],
+    ['Критический путь', nodeData.isCritical ? 'Да' : 'Нет']
+  ];
+  detailsEl.innerHTML =
+    '<div class="node-info-section"><h5>Параметры операции</h5>' +
+    rows.map(([label, value]) => '<div class="node-info-row"><span class="node-info-label">' +
+      label + '</span><span class="node-info-value">' + value + '</span></div>').join('') +
+    '</div>' +
+    (missingDeps.length ? '<div class="node-info-warning"><strong>Ожидание предшественников</strong><p>Не завершены операции: ' +
+      missingDeps.map(safe).join(', ') + '</p></div>' : '') +
+    '<div class="node-info-section"><h5>Предшествующие операции</h5><div class="deps-list">' +
+    (dependencies.length ? dependencies.map((id) => {
+      const previous = source.find((item) => String(item.op_number) === String(id));
+      return dependencyTag(id, previous?.status === 'completed');
+    }).join('') : '<span class="node-info-muted">Нет предшественников</span>') +
+    '</div></div>' +
+    '<div class="node-info-section"><h5>Следующие операции</h5><div class="deps-list">' +
+    (nextOperations.length ? nextOperations.map((id) =>
+      '<button type="button" class="dep-tag" onclick="highlightNode(' + Number(id) + ')">#' + safe(id) + '</button>'
+    ).join('') : '<span class="node-info-muted">Конечная операция</span>') +
+    '</div></div>' +
+    '<div class="node-info-actions">' +
+    (Number.isFinite(Number(op.id)) ? '<button class="btn btn-primary btn-sm" type="button" onclick="editOperation(' + Number(op.id) + ')">Редактировать</button>' : '') +
+    '<button class="btn btn-outline btn-sm" type="button" onclick="highlightNode(' + Number(op.op_number) + ')">Показать в графе</button>' +
+    '</div>';
   panel.classList.add('active');
 }
-
 
 function showBrigadeInfo(data) {
   const panel = document.getElementById('nodeInfoPanel');

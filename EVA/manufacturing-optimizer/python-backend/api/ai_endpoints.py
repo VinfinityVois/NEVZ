@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta, timezone as datetime_timezone
 from fastapi import APIRouter, HTTPException, Body, UploadFile, File, Depends
 from pydantic import BaseModel, Field, StrictBool, StrictInt
 import json
+import asyncio
 import logging
 import os
 import sqlite3
@@ -28,6 +29,8 @@ from production.plan_store import (
     load_latest_calendar_plan, list_calendar_plan_snapshots, get_calendar_plan_snapshot,
 )
 from production.resource_calendar import intersect_calendars, subtract_intervals
+from production.live_simulator import LiveProductionSimulator
+from ai.qwen_gateway import get_qwen_config, complete_chat
 
 # --- Real-data ML pipeline (no synthetic rows) ---
 try:
@@ -1702,3 +1705,158 @@ async def import_lifecycle_plan(file: UploadFile = File(...)):
         result["cpm_error"] = str(e)
     return result
 
+
+
+# ====================== Live production simulator + Qwen ======================
+_live_production_simulator = LiveProductionSimulator()
+_live_production_clock_task = None
+
+
+@router.get("/live-simulation/status")
+def live_production_simulation_status():
+    return _live_production_simulator.snapshot()
+
+
+@router.post("/live-simulation/start")
+async def live_production_simulation_start(payload: dict = Body(default={})):
+    global _live_production_clock_task
+    try:
+        plan = build_ai_plan_from_db()
+        state = _live_production_simulator.start(plan, speed=int(payload.get("speed", 60)))
+        if _live_production_clock_task and not _live_production_clock_task.done():
+            _live_production_clock_task.cancel()
+        _live_production_clock_task = asyncio.create_task(_live_production_simulator.run_clock())
+        return state
+    except Exception as exc:
+        logger.exception("live production simulation start failed")
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/live-simulation/pause")
+def live_production_simulation_pause():
+    return _live_production_simulator.pause()
+
+
+@router.post("/live-simulation/resume")
+async def live_production_simulation_resume():
+    global _live_production_clock_task
+    state = _live_production_simulator.resume()
+    if state.get("state") == "running" and (
+        _live_production_clock_task is None or _live_production_clock_task.done()
+    ):
+        _live_production_clock_task = asyncio.create_task(_live_production_simulator.run_clock())
+    return state
+
+
+@router.post("/live-simulation/stop")
+def live_production_simulation_stop():
+    return _live_production_simulator.stop()
+
+
+@router.post("/live-simulation/step")
+def live_production_simulation_step(payload: dict = Body(default={})):
+    try:
+        return _live_production_simulator.step(float(payload.get("minutes", 60)))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/live-simulation/speed")
+def live_production_simulation_speed(payload: dict = Body(default={})):
+    try:
+        return _live_production_simulator.set_speed(int(payload.get("speed", 60)))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/live-simulation/event")
+def live_production_simulation_event(payload: dict = Body(...)):
+    try:
+        return _live_production_simulator.inject_event(
+            event_type=str(payload.get("event_type") or ""),
+            target_id=str(payload.get("target_id") or ""),
+            duration_minutes=float(payload.get("duration_minutes", 120)),
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/qwen/status")
+def qwen_status():
+    config = get_qwen_config()
+    return {
+        "configured": config["configured"],
+        "provider": config["provider"],
+        "model": config["model"],
+        "base_url": config["base_url"] if config["provider"] == "ollama" else None,
+        "setup_hint": (
+            "Локально: установите Ollama, выполните ollama pull qwen3.5:4b и запустите Ollama."
+            if config["provider"] == "ollama"
+            else "Задайте NEVZ_QWEN_BASE_URL и NEVZ_QWEN_API_KEY для выбранного региона Alibaba Model Studio."
+        ),
+    }
+
+
+@router.post("/qwen/chat")
+async def qwen_chat(payload: dict = Body(...)):
+    message = str(payload.get("message") or "").strip()
+    if not message or len(message) > 4000:
+        raise HTTPException(status_code=400, detail="Сообщение должно содержать от 1 до 4000 символов")
+    try:
+        plan = build_ai_plan_from_db()
+        tasks = plan.get("tasks") or []
+        counts = {
+            "total": len(tasks),
+            "completed": sum(str(task.get("status")) == "completed" for task in tasks),
+            "in_progress": sum(str(task.get("status")) == "in_progress" for task in tasks),
+            "pending": sum(str(task.get("status")) == "pending" for task in tasks),
+        }
+        live_state = _live_production_simulator.snapshot()
+        context = {
+            "database_scope": "current NEVZ_DB_PATH database",
+            "synthetic_demo_warning": "If this is the demo database, all values are synthetic and not factory facts.",
+            "operation_counts": counts,
+            "brigades": [
+                {"id": item.get("id"), "name": item.get("name"), "capacity": item.get("capacity")}
+                for item in (plan.get("brigades") or [])
+            ],
+            "live_simulation": {
+                "state": live_state.get("state"),
+                "virtual_time": live_state.get("virtual_time"),
+                "counts": live_state.get("counts"),
+                "progress_percent": live_state.get("progress_percent"),
+            },
+        }
+        history = payload.get("history") or []
+        messages = [{
+            "role": "system",
+            "content": (
+                "Ты — аналитический помощник NEVZ для производственного планирования НЭВЗ. "
+                "Отвечай по-русски. Используй только переданный контекст и явно отмечай, "
+                "когда данных недостаточно. Не выдумывай производственные факты, сроки, "
+                "загрузку или результаты ML. Различай синтетическую демобазу и реальные "
+                "производственные данные. Ты не выполняешь команды и не меняешь БД, планы, "
+                "назначения или настройки; только анализируешь и предлагаешь действия. "
+                "Контекст текущего состояния: " + json.dumps(context, ensure_ascii=False)
+            ),
+        }]
+        for item in history[-10:]:
+            role = item.get("role") if isinstance(item, dict) else None
+            content = item.get("content") if isinstance(item, dict) else None
+            if role in ("user", "assistant") and isinstance(content, str):
+                messages.append({"role": role, "content": content[:4000]})
+        if not messages or messages[-1].get("content") != message:
+            messages.append({"role": "user", "content": message})
+        result = await complete_chat(messages)
+        return {
+            "success": True,
+            "answer": result["content"],
+            "model": result["model"],
+            "provider": result["provider"],
+            "usage": result.get("usage", {}),
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Qwen request failed")
+        raise HTTPException(status_code=503, detail="Qwen недоступен или не настроен: " + str(exc))
