@@ -73,6 +73,20 @@ async def check_connection() -> dict[str, Any]:
             response = await client.get(config["base_url"] + "/models", headers=headers)
         if response.status_code >= 400:
             return {"configured": True, "reachable": False, "error": f"Сервис вернул HTTP {response.status_code}"}
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = {}
+        listed = payload.get("data") or payload.get("models") or []
+        model_names = [
+            str(item.get("id") or item.get("name") or "")
+            for item in listed if isinstance(item, dict)
+        ]
+        if model_names and config["model"] not in model_names:
+            return {
+                "configured": True, "reachable": False,
+                "error": f"Модель {config['model']} не найдена в подключённом сервисе",
+            }
         return {"configured": True, "reachable": True, "error": None}
     except Exception as exc:
         return {"configured": True, "reachable": False, "error": str(exc)}

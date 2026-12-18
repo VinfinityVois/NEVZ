@@ -45,6 +45,29 @@ class LiveProductionSimulatorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.sim.start(self.plan, speed=7)
 
+    def test_post_failure_pauses_active_operation_until_recovery(self):
+        self.sim.start(self.plan, speed=60)
+        self.sim.pause()
+        self.sim.inject_event("post_failure", "1", 2)
+        before = next(task for task in self.sim.snapshot()["tasks"] if task["id"] == "T1")
+        self.sim.step(2)
+        after = next(task for task in self.sim.snapshot()["tasks"] if task["id"] == "T1")
+        self.assertEqual(before["remaining_minutes"], after["remaining_minutes"])
+        self.assertEqual(after["status"], "in_progress")
+        self.sim.step(3)
+        finished = next(task for task in self.sim.snapshot()["tasks"] if task["id"] == "T1")
+        self.assertEqual(finished["status"], "completed")
+
+    def test_material_delay_pauses_an_active_operation(self):
+        self.sim.start(self.plan, speed=60)
+        self.sim.pause()
+        self.sim.inject_event("material_delay", "T1", 2)
+        before = next(task for task in self.sim.snapshot()["tasks"] if task["id"] == "T1")
+        self.sim.step(2)
+        after = next(task for task in self.sim.snapshot()["tasks"] if task["id"] == "T1")
+        self.assertEqual(before["remaining_minutes"], after["remaining_minutes"])
+        self.assertEqual(after["status"], "in_progress")
+
 
 if __name__ == "__main__":
     unittest.main()
