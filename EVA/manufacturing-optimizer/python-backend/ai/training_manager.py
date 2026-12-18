@@ -11,6 +11,7 @@ import math
 import shutil
 import sqlite3
 import tempfile
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -22,6 +23,7 @@ from ai.predictor import HAS_SKLEARN, Predictor
 logger = logging.getLogger(__name__)
 MIN_SAMPLES = 40
 HOLDOUT_FRACTION = 0.2
+_TRAINING_LOCK = threading.Lock()
 MODEL_REGISTRY_SCHEMA = """
 CREATE TABLE IF NOT EXISTS ml_training_runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -122,6 +124,15 @@ class MLTrainingManager:
             )]
 
     def run(self, force: bool = False) -> Dict[str, Any]:
+        if not _TRAINING_LOCK.acquire(blocking=False):
+            return {"success": False, "status": "busy", "promoted": False,
+                    "message": "Обучение уже выполняется в другом запросе"}
+        try:
+            return self._run_once(force=force)
+        finally:
+            _TRAINING_LOCK.release()
+
+    def _run_once(self, force: bool = False) -> Dict[str, Any]:
         started = _utc_now()
         dataset_kind = self._dataset_kind()
         with self._connect() as conn:
@@ -166,7 +177,7 @@ class MLTrainingManager:
 
                 # If an active model exists, require a measurable non-regression.
                 promoted = dataset_kind != "synthetic_demo" and (active_mae is None or candidate_mae <= active_mae + 1e-9)
-                version = datetime.now(timezone.utc).strftime("v%Y%m%dT%H%M%SZ") + f"-r{run_id}"
+                version = datetime.now(timezone.utc).strftime("v%Y%m%dT%H%M%SZ") + ("-demo" if dataset_kind == "synthetic_demo" else "-prod") + f"-r{run_id}"
                 version_dir = self.versions_dir / version
                 shutil.copytree(tmp, version_dir)
 
