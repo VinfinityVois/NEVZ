@@ -74,6 +74,21 @@ class LiveProductionSimulatorTests(unittest.TestCase):
         fresh = self.sim.snapshot()
         self.assertGreater(fresh["tasks"][0]["remaining_minutes"], 0)
 
+    def test_snapshot_contains_six_shift_load_buckets(self):
+        plan = {
+            "tasks": [
+                {"id": f"T{i}", "op_number": i, "name": f"Операция {i}",
+                 "duration_hours": 2, "post": (i - 1) % 6 + 1,
+                 "brigade_id": str((i - 1) % 6 + 1), "shift_id": f"S{(i - 1) % 6 + 1}",
+                 "dependencies": []}
+                for i in range(1, 7)
+            ],
+            "brigades": [{"id": str(i), "name": f"Бригада {i}"} for i in range(1, 7)],
+        }
+        state = self.sim.start(plan)
+        self.assertEqual(len(state["shifts"]), 6)
+        self.assertTrue(all(item["operations_total"] == 1 for item in state["shifts"]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6123,6 +6123,8 @@ function getGraphStyle() {
       evt.stopPropagation();
       const node = evt.target;
       const data = node.data();
+      cy.nodes().removeClass('selected-node');
+      node.addClass('selected-node');
 
       if (node.hasClass('operation')) {
         highlightPathForNode(node);
@@ -6237,6 +6239,7 @@ function applyGraphFilters() {
   function clearPathHighlight() {
     if (!cy) return;
     cy.elements().removeClass('path-hl path-dim dimmed');
+    cy.nodes().removeClass('selected-node');
     cy.elements().removeClass('selected');
   }
   

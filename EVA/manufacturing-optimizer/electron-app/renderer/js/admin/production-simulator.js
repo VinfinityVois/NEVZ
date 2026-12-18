@@ -40,6 +40,15 @@ function renderResources(state) {
       '<div class="sim-resource-value">' + item.active_operations + ' активных</div>' +
       '<small>Назначено операций: ' + item.operations_total + '</small></article>';
   }).join('') || '<p class="sim-muted">Нет данных по постам.</p>';
+  const shifts = $('simulationShifts');
+  if (shifts) shifts.innerHTML = (state.shifts || []).map((item) => {
+    const active = Number(item.active_operations) || 0;
+    const total = Number(item.operations_total) || 0;
+    const completed = Number(item.completed_operations) || 0;
+    const load = Math.min(100, active * 100);
+    return '<article class="sim-shift-card"><div class="sim-resource-top"><strong>' + escapeText(item.name) + '</strong><span>' + active + ' активно</span></div>' +
+      '<div class="sim-shift-track"><i style="width:' + load + '%"></i></div><small>Операций: ' + total + ' · Завершено: ' + completed + '</small></article>';
+  }).join('') || '<p class="sim-muted">Нет данных по сменам.</p>';
   if (brigades) brigades.innerHTML = (state.brigades || []).map((item) => {
     const status = item.status === 'unavailable' ? 'Недоступна' : item.status === 'busy' ? 'Работает' : 'Свободна';
     return '<article class="sim-resource-card is-' + escapeText(item.status) + '">' +
@@ -131,7 +140,8 @@ function init() {
   if (!$('simulationStart')) return;
   $('simulationStart').addEventListener('click', async () => {
     const speed = Number($('simulationSpeed').value || 60);
-    await action('/start', { speed });
+    const horizon_days = Number($('simulationHorizon')?.value || 30);
+    await action('/start', { speed, horizon_days });
   });
   $('simulationPause').addEventListener('click', () => action('/pause', {}));
   $('simulationResume').addEventListener('click', () => action('/resume', {}));

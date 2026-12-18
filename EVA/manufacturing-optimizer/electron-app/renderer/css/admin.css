@@ -4436,3 +4436,44 @@ body.sidebar-collapsed .main-content {
 .gantt-legend { padding:11px 14px; margin-top:8px; border:1px solid #e2e8f0; border-radius:10px; background:#fff; }
 @media (max-width:1000px) { .simulation-two-column { grid-template-columns:1fr; } .simulation-resource-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:680px) { .simulation-kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .simulation-page-header,.qwen-assistant-header { flex-direction:column; } .simulation-control-main { align-items:flex-start; } .simulation-control-actions { align-items:stretch; } .simulation-event-form { grid-template-columns:1fr; } .qwen-composer { grid-template-columns:1fr; } .sim-task-row { grid-template-columns:1fr; } }
+
+
+/* Выбранный узел: самостоятельная контрастная обводка поверх подсветки пути */
+#cyGraph .selected-node {
+    border-width: 6px !important;
+    border-color: #111827 !important;
+    border-style: solid !important;
+    overlay-opacity: 0.16;
+    overlay-color: #38bdf8;
+    overlay-padding: 10px;
+    z-index: 9999;
+}
+.simulation-shift-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+.sim-shift-card {
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--border-light, #dbe3ee);
+    border-radius: 12px;
+    background: var(--bg-secondary, #fff);
+}
+.sim-shift-track {
+    height: 8px;
+    margin: 12px 0 8px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #e2e8f0;
+}
+.sim-shift-track i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #0ea5e9, #22c55e);
+    transition: width .35s ease;
+}
+.sim-shift-card small { color: var(--text-secondary, #64748b); }
+@media (max-width: 900px) { .simulation-shift-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .simulation-shift-grid { grid-template-columns: 1fr; } }
