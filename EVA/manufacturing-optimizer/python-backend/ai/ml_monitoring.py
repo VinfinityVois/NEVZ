@@ -208,3 +208,67 @@ class MLMonitoringStore:
             },
             "note": "Метрики считаются только по операциям, для которых сохранены и прогноз, и фактический результат.",
         }
+
+
+def compare_model_versions(db_path: str, model_dir: str, limit: int = 20) -> Dict[str, Any]:
+    """Evaluate every production artifact on one identical chronological holdout."""
+    import joblib
+    import numpy as np
+    from ai.predictor import Predictor
+    from ai.training_data_pipeline import load_operations_from_db, build_samples_from_rows
+
+    root = Path(model_dir).expanduser().resolve()
+    with sqlite3.connect(db_path, timeout=30) as conn:
+        conn.row_factory = sqlite3.Row
+        versions = [dict(r) for r in conn.execute(
+            """SELECT version,status,dataset_kind,artifact_dir,metrics_json
+               FROM ml_model_versions WHERE dataset_kind='production'
+               ORDER BY created_at DESC LIMIT ?""",
+            (max(1, min(int(limit), 50)),),
+        )]
+    samples, _ = build_samples_from_rows(load_operations_from_db(db_path))
+    samples.sort(key=lambda row: str(row.get("actual_end") or ""))
+    if len(samples) < 10:
+        return {"success": True, "samples": len(samples), "holdout_samples": 0,
+                "versions": [], "message": "Недостаточно завершённых операций для общего holdout"}
+    split_at = max(1, int(math.floor(len(samples) * 0.8)))
+    holdout = samples[split_at:]
+    actual = np.asarray([float(row["actual_delay_days"]) for row in holdout], dtype=float)
+    predictor = Predictor(config={"model_dir": str(root)})
+    X = np.vstack([
+        predictor._task_features(row, is_critical=bool(row.get("is_critical")))
+        for row in holdout
+    ])
+    evaluated = []
+    for version in versions:
+        artifact_dir = Path(version["artifact_dir"]).resolve()
+        if artifact_dir.parent != (root / "versions").resolve():
+            continue
+        model_path = artifact_dir / "delay_model.joblib"
+        if not model_path.is_file():
+            evaluated.append({"version": version["version"], "status": version["status"],
+                              "available": False, "reason": "Артефакт модели отсутствует"})
+            continue
+        try:
+            model = joblib.load(model_path)
+            predicted = np.maximum(0.0, model.predict(X))
+            errors = predicted - actual
+            evaluated.append({
+                "version": version["version"], "status": version["status"],
+                "available": True, "samples": int(len(actual)),
+                "mae": round(float(np.mean(np.abs(errors))), 6),
+                "rmse": round(float(np.sqrt(np.mean(np.square(errors)))), 6),
+                "bias": round(float(np.mean(errors)), 6),
+            })
+        except Exception as exc:
+            evaluated.append({"version": version["version"], "status": version["status"],
+                              "available": False, "reason": str(exc)})
+    evaluated.sort(key=lambda item: (not item.get("available", False), item.get("mae", float("inf"))))
+    return {
+        "success": True, "dataset_kind": "production",
+        "total_samples": len(samples), "holdout_samples": len(holdout),
+        "holdout_from": holdout[0].get("actual_end"),
+        "holdout_to": holdout[-1].get("actual_end"),
+        "versions": evaluated,
+        "note": "Все доступные версии оценены на одном и том же последнем хронологическом holdout; это обеспечивает прямую сопоставимость.",
+    }
