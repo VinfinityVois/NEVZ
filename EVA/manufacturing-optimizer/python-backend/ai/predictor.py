@@ -248,6 +248,35 @@ class Predictor:
     # Основные методы прогноза
     # ------------------------------------------------------------------
 
+    def _record_prediction_feedback(self, task: Dict, prediction: Dict[str, Any]) -> None:
+        """Best-effort prediction ledger write; inference must never depend on storage."""
+        db_path = self.config.get("db_path")
+        if not db_path:
+            return
+        try:
+            import sqlite3
+            from .ml_monitoring import MLMonitoringStore
+
+            model_version = "heuristic"
+            if prediction.get("method") == "ml":
+                with sqlite3.connect(str(db_path), timeout=5) as conn:
+                    row = conn.execute(
+                        "SELECT value FROM ml_training_state WHERE key='active_version'"
+                    ).fetchone()
+                model_version = row[0] if row else "unversioned"
+            MLMonitoringStore(str(db_path)).record_prediction({
+                **task,
+                "operation_id": task.get("id"),
+                "predicted_delay_days": prediction.get("expected_delay_days", 0),
+                "model_version": model_version,
+                "features": {
+                    "method": prediction.get("method"),
+                    "risk_level": prediction.get("risk_level"),
+                },
+            })
+        except Exception:
+            logger.debug("ML prediction feedback write skipped", exc_info=True)
+
     def predict_task_delay(
         self,
         task: Dict,
@@ -270,7 +299,7 @@ class Predictor:
                 predicted_duration = base_duration + predicted_delay
                 risk = "high" if predicted_delay > 3 else "medium" if predicted_delay > 1 else "low"
 
-                return {
+                result = {
                     "task_id": task["id"],
                     "base_duration": base_duration,
                     "predicted_duration": round(predicted_duration, 1),
@@ -279,6 +308,8 @@ class Predictor:
                     "method": "ml",
                     "explanation": self._explain_prediction(task, features[0])
                 }
+                self._record_prediction_feedback(task, result)
+                return result
             except Exception as e:
                 logger.debug(f"ML-прогноз не удался, fallback: {e}")
 
@@ -296,7 +327,7 @@ class Predictor:
         predicted_duration = base_duration * risk_multiplier
         expected_delay = predicted_duration - base_duration
 
-        return {
+        result = {
             "task_id": task["id"],
             "base_duration": base_duration,
             "predicted_duration": round(predicted_duration, 1),
@@ -304,6 +335,8 @@ class Predictor:
             "risk_level": "high" if expected_delay > 3 else "medium" if expected_delay > 1 else "low",
             "method": "heuristic"
         }
+        self._record_prediction_feedback(task, result)
+        return result
 
     def predict_project_risk(self, plan: Dict) -> Dict[str, Any]:
         """Общая оценка риска срыва срока проекта"""
