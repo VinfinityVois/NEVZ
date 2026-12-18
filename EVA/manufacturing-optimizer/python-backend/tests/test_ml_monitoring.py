@@ -134,3 +134,37 @@ def test_registered_versions_are_compared_on_identical_chronological_holdout(tmp
     assert all(item["available"] for item in result["versions"])
     assert result["versions"][0]["samples"] == result["versions"][1]["samples"] == 2
     assert result["versions"][0]["mae"] == result["versions"][1]["mae"]
+
+
+def test_predictor_logs_task_prediction_and_matches_t_prefixed_operation_id(tmp_path):
+    import sqlite3
+    import joblib
+    import numpy as np
+    from sklearn.dummy import DummyRegressor
+    from ai.predictor import Predictor
+
+    db = tmp_path / "manufacturing.db"
+    predictor = Predictor(config={
+        "model_dir": str(tmp_path / "models"),
+        "db_path": str(db),
+    })
+    model = DummyRegressor(strategy="constant", constant=1.5)
+    model.fit(np.zeros((2, 10)), np.ones(2))
+    predictor.delay_model = model
+    predictor._explain_prediction = lambda task, features: {}
+
+    result = predictor.predict_task_delay({
+        "id": "T123", "duration_days": 3, "labor_hours": 48,
+        "people_count": 2, "post": 1, "priority": 2,
+    })
+    assert result["expected_delay_days"] == 1.5
+    with sqlite3.connect(db) as conn:
+        row = conn.execute(
+            "SELECT operation_id,op_number,model_version FROM ml_prediction_feedback"
+        ).fetchone()
+    assert row == ("T123", "123", "unversioned")
+
+    store = MLMonitoringStore(str(db))
+    feedback = _completed(operation_id=123, op_number="123", delay=2.0)
+    matched = store.record_actual(feedback)
+    assert matched["matched_predictions"] == 1
