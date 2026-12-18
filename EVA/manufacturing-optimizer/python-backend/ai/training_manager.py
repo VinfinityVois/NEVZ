@@ -253,6 +253,52 @@ class MLTrainingManager:
             logger.exception("NEVZ ML training run failed")
             return self._finish(run_id, "failed", 0, 0, 0, None, None, False, None, str(exc))
 
+
+    def rollback(self, version: str) -> Dict[str, Any]:
+        """Restore a previously published production model version."""
+        if self._dataset_kind() != "production":
+            raise ValueError("Откат доступен только для производственной модели")
+        if not version or not all(ch.isalnum() or ch in "T:_-" for ch in version):
+            raise ValueError("Некорректный идентификатор версии")
+
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM ml_model_versions WHERE version=? AND dataset_kind='production'",
+                (version,),
+            ).fetchone()
+        if row is None or row["status"] not in ("active", "superseded"):
+            raise ValueError("Версия не найдена или не может быть восстановлена")
+
+        artifact_dir = Path(row["artifact_dir"]).resolve()
+        if artifact_dir.parent != self.versions_dir.resolve() or not artifact_dir.is_dir():
+            raise ValueError("Каталог артефактов версии недоступен или находится вне реестра")
+        required = artifact_dir / "delay_model.joblib"
+        if not required.is_file():
+            raise ValueError("В версии отсутствует файл модели задержек")
+
+        for name in ("delay_model.joblib", "delay_train_meta.json", "anomaly_model.joblib"):
+            source = artifact_dir / name
+            if source.exists():
+                target = self.model_dir / name
+                temporary = target.with_suffix(target.suffix + ".rollback")
+                shutil.copy2(source, temporary)
+                temporary.replace(target)
+
+        if self.predictor is not None:
+            self.predictor.model_dir = self.model_dir
+            self.predictor.delay_model = None
+            self.predictor.anomaly_model = None
+            self.predictor._load_models()
+
+        with self._connect() as conn:
+            conn.execute("UPDATE ml_model_versions SET status='superseded' WHERE status='active'")
+            conn.execute("UPDATE ml_model_versions SET status='active' WHERE version=?", (version,))
+            conn.execute(
+                "INSERT OR REPLACE INTO ml_training_state(key,value) VALUES('active_version',?)",
+                (version,),
+            )
+        return {"success": True, "version": version, "message": f"Версия {version} восстановлена"}
+
     def _finish(self, run_id, status, total, train_count, valid_count, candidate_mae, active_mae,
                 promoted, version, message):
         finished = _utc_now()
