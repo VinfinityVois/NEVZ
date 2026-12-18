@@ -45,7 +45,7 @@ function renderResources(state) {
     const active = Number(item.active_operations) || 0;
     const total = Number(item.operations_total) || 0;
     const completed = Number(item.completed_operations) || 0;
-    const load = Math.min(100, active * 100);
+    const load = Math.min(100, Number(item.load_percent) || 0);
     return '<article class="sim-shift-card"><div class="sim-resource-top"><strong>' + escapeText(item.name) + '</strong><span>' + active + ' активно</span></div>' +
       '<div class="sim-shift-track"><i style="width:' + load + '%"></i></div><small>Операций: ' + total + ' · Завершено: ' + completed + '</small></article>';
   }).join('') || '<p class="sim-muted">Нет данных по сменам.</p>';

@@ -229,11 +229,11 @@ def main() -> int:
             """SELECT op_number, start_date, end_date, actual_end
                FROM operations WHERE status = 'completed' AND actual_end IS NOT NULL"""
         ).fetchall():
-            planned_end = date.fromisoformat(row["end_date"])
-            actual_end = date.fromisoformat(row["actual_end"])
+            planned_end = datetime.fromisoformat(row["end_date"])
+            actual_end = datetime.fromisoformat(row["actual_end"])
             conn.execute(
                 "INSERT INTO demo_training_labels(op_number, actual_delay_days, source) VALUES (?, ?, 'synthetic_demo')",
-                (row["op_number"], (actual_end - planned_end).days),
+                (row["op_number"], (actual_end - planned_end).total_seconds() / 86400.0),
             )
 
         # Обновляем загрузку бригад по фактическому числу активных назначенных операций.

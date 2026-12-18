@@ -60,6 +60,8 @@ class LiveProductionSimulator:
                 "name": str(source.get("name") or f"Операция {task_id}"),
                 "post": self._optional_int(source.get("post")),
                 "shift_id": str(source.get("shift_id") or "S1"),
+                "scheduled_start": source.get("start_date"),
+                "scheduled_end": source.get("end_date"),
                 "brigade_id": str(source.get("brigade_id")) if source.get("brigade_id") is not None else None,
                 "dependencies": dependencies,
                 "priority": int(source.get("priority") or 3),
@@ -355,11 +357,17 @@ class LiveProductionSimulator:
             shift_id = f"S{shift_index}"
             assigned = [task for task in tasks if task.get("shift_id") == shift_id]
             active = [task for task in assigned if task["status"] == "in_progress"]
+            dates = {str(task.get("scheduled_start") or "")[:10] for task in assigned if task.get("scheduled_start")}
+            planned_hours = sum(float(task.get("duration_minutes") or 0) for task in assigned) / 60.0
+            available_hours = max(1.0, len(dates) * 4.0)
             shifts.append({
                 "id": shift_id, "name": f"Смена {shift_index}",
                 "operations_total": len(assigned), "active_operations": len(active),
                 "completed_operations": sum(task["status"] == "completed" for task in assigned),
-                "load_percent": round(100.0 * len(active), 1),
+                "planned_hours": round(planned_hours, 1),
+                "available_hours": round(available_hours, 1),
+                "load_percent": round(min(100.0, planned_hours / available_hours * 100.0), 1),
+                "active_load_percent": round(min(100.0, len(active) * 100.0), 1),
             })
         brigades = []
         for brigade in self._brigades:
