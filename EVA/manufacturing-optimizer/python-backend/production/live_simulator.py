@@ -386,7 +386,7 @@ class LiveProductionSimulator:
             active = [task for task in assigned if task["status"] == "in_progress"]
             dates = {str(task.get("scheduled_start") or "")[:10] for task in assigned if task.get("scheduled_start")}
             planned_hours = sum(float(task.get("duration_minutes") or 0) for task in assigned) / 60.0
-            available_hours = max(1.0, len(dates) * 4.0)
+            available_hours = max(1.0, len(dates) * 4.0 * 6.0)
             shifts.append({
                 "id": shift_id, "name": f"Смена {shift_index}",
                 "operations_total": len(assigned), "active_operations": len(active),
