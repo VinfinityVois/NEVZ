@@ -667,12 +667,67 @@ export class AIPanel {
         };
     }
 
+    async loadTrainingManager() {
+        const host = document.getElementById('mlTrainingManagerPanel');
+        if (!host) return null;
+        try {
+            const response = await authFetch(`${this.API_BASE}/ai/ml-training/status`);
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+            const latest = data.latest_run || {};
+            const versions = (data.versions || []).map(v =>
+                `<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #e5e7eb;"><span><b>${this.escapeHtml ? this.escapeHtml(v.version) : String(v.version)}</b> · ${this.escapeHtml ? this.escapeHtml(v.status) : String(v.status)}</span><span>${v.validation_mae == null ? '—' : Number(v.validation_mae).toFixed(3)} MAE</span></div>`
+            ).join('');
+            host.innerHTML = `
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px;">
+                <div class="card" style="padding:12px;"><small>Активная версия</small><div style="font-size:18px;font-weight:700;">${data.active_version || 'Не опубликована'}</div></div>
+                <div class="card" style="padding:12px;"><small>Тип данных</small><div style="font-size:16px;font-weight:700;">${data.dataset_kind === 'synthetic_demo' ? 'Демо / синтетика' : 'Производственные'}</div></div>
+                <div class="card" style="padding:12px;"><small>Последний запуск</small><div style="font-size:13px;font-weight:700;">${data.last_run_at || 'Ещё не запускалось'}</div></div>
+              </div>
+              <div style="font-size:13px;color:#475569;margin-bottom:10px;">Расписание: ежедневно в 02:00 UTC. Минимум ${data.min_samples || 40} подтверждённых фактов. Новая версия публикуется только после независимой проверки.</div>
+              <div style="font-size:13px;margin-bottom:8px;"><b>Последний результат:</b> ${latest.message || 'Нет запусков'}</div>
+              <div style="font-size:13px;"><b>Версии моделей</b></div>
+              ${versions || '<div style="color:#64748b;font-size:13px;padding:8px 0;">История пока пуста</div>'}
+            `;
+            return data;
+        } catch (error) {
+            host.innerHTML = `<div style="color:#b45309;font-size:13px;padding:10px;">Менеджер обучения недоступен: ${String(error.message || error)}</div>`;
+            return null;
+        }
+    }
+
+    async runManagedTraining() {
+        const button = document.getElementById('mlTrainingRunBtn');
+        if (button) { button.disabled = true; button.textContent = 'Проверка и обучение…'; }
+        try {
+            const response = await authFetch(`${this.API_BASE}/ai/ml-training/run`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ force: true })
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+            if (typeof showNotification === 'function') {
+                showNotification('ML Training Manager', data.message || data.status, data.promoted ? 'success' : 'warning');
+            }
+            await this.loadTrainingManager();
+            await this.checkDataQuality();
+            return data;
+        } catch (error) {
+            if (typeof showNotification === 'function') showNotification('ML Training Manager', error.message || String(error), 'error');
+            return { success: false, error: String(error) };
+        } finally {
+            if (button) { button.disabled = false; button.textContent = 'Запустить проверку и обучение'; }
+        }
+    }
+
     async checkDataQuality() {
         try {
             const res = await authFetch(`${this.API_BASE}/ai/data/quality`);
             const data = await res.json();
             this.lastDataQuality = data;
             this.renderDataQuality('aiDataQualityPanel', data);
+            this.loadTrainingManager();
             return data;
         } catch (e) {
             console.error('data quality', e);
