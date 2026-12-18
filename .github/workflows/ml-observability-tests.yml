@@ -8,6 +8,7 @@ on:
       - "EVA/manufacturing-optimizer/python-backend/tests/test_ml_*.py"
       - "EVA/manufacturing-optimizer/python-backend/tests/test_predictor_anomaly_features.py"
       - "EVA/manufacturing-optimizer/electron-app/renderer/js/admin/ai-panel.js"
+      - "EVA/manufacturing-optimizer/electron-app/renderer/js/admin/admin-main.js"
       - ".github/workflows/ml-observability-tests.yml"
   push:
     branches:
@@ -38,8 +39,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Check admin AI panel JavaScript syntax
-        run: node --check EVA/manufacturing-optimizer/electron-app/renderer/js/admin/ai-panel.js
+      - name: Check admin JavaScript syntax
+        run: |
+          node --check EVA/manufacturing-optimizer/electron-app/renderer/js/admin/ai-panel.js
+          node --check EVA/manufacturing-optimizer/electron-app/renderer/js/admin/admin-main.js
       - name: Run ML manager, monitoring and anomaly tests
         working-directory: EVA/manufacturing-optimizer/python-backend
         run: |
