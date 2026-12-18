@@ -222,6 +222,8 @@ class MLTrainingManager:
             raise ValueError("Версия модели не найдена")
         if row["dataset_kind"] == "synthetic_demo":
             raise ValueError("Демо-модель нельзя назначить производственной")
+        if row["status"] not in ("active", "superseded"):
+            raise ValueError("Можно восстановить только ранее опубликованную версию модели")
         artifact_dir = Path(row["artifact_dir"]).resolve()
         if self.versions_dir not in artifact_dir.parents or not artifact_dir.is_dir():
             raise ValueError("Артефакты версии недоступны или находятся вне каталога моделей")
