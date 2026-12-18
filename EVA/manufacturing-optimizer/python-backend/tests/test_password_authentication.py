@@ -208,5 +208,11 @@ class PasswordAuthenticationTests(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 400)
 
 
+    def test_auth_database_path_honors_nevz_db_path(self):
+        configured = str(self.db_path.resolve())
+        with patch.dict(os.environ, {"NEVZ_DB_PATH": configured}):
+            self.assertEqual(configured, str(Path(auth_api.get_db_path()).resolve()))
+
+
 if __name__ == "__main__":
     unittest.main()
