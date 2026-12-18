@@ -1,0 +1,52 @@
+name: NEVZ ML observability tests
+
+on:
+  pull_request:
+    paths:
+      - "EVA/manufacturing-optimizer/python-backend/ai/**"
+      - "EVA/manufacturing-optimizer/python-backend/api/**"
+      - "EVA/manufacturing-optimizer/python-backend/tests/test_ml_*.py"
+      - "EVA/manufacturing-optimizer/python-backend/tests/test_predictor_anomaly_features.py"
+      - "EVA/manufacturing-optimizer/electron-app/renderer/js/admin/ai-panel.js"
+      - "EVA/manufacturing-optimizer/electron-app/renderer/js/admin/admin-main.js"
+      - ".github/workflows/ml-observability-tests.yml"
+  push:
+    branches:
+      - "feature/ml-observability-feedback-loop"
+
+jobs:
+  focused-ml-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install focused ML test dependencies
+        run: python -m pip install --upgrade pip pytest numpy scikit-learn joblib
+      - name: Compile changed Python modules
+        working-directory: EVA/manufacturing-optimizer/python-backend
+        run: |
+          python -m py_compile \
+            ai/ml_monitoring.py \
+            ai/training_data_pipeline.py \
+            ai/training_manager.py \
+            api.py \
+            api/ai_endpoints.py \
+            api/ml_training_api.py \
+            db_unified.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check admin JavaScript syntax
+        run: |
+          node --check EVA/manufacturing-optimizer/electron-app/renderer/js/admin/ai-panel.js
+          node --check EVA/manufacturing-optimizer/electron-app/renderer/js/admin/admin-main.js
+      - name: Run ML manager, monitoring and anomaly tests
+        working-directory: EVA/manufacturing-optimizer/python-backend
+        run: |
+          python -m pytest -q \
+            tests/test_ml_training_manager.py \
+            tests/test_ml_monitoring.py \
+            tests/test_predictor_anomaly_features.py
