@@ -131,7 +131,7 @@ def main() -> int:
                 ("reference_day", REFERENCE_DAY.isoformat()),
                 ("planning_horizon_days", "365"),
                 ("shift_count", "6"),
-                ("description", "Синтетический сценарий NEVZ: 6 постов, 6 смен, годовой горизонт; не является фактической производственной статистикой."),
+                ("description", "Синтетический сценарий NEVZ: все 6 постов заняты на каждой из 6 смен; годовой горизонт; не является фактической производственной статистикой."),
             ],
         )
 
@@ -180,43 +180,43 @@ def main() -> int:
         horizon_days = 365
         for day_index in range(-historical_days, horizon_days):
             work_date = REFERENCE_DAY + timedelta(days=day_index)
-            for post in range(1, 7):
-                shift_index = (day_index + post - 1) % 6
+            for shift_index in range(6):
                 shift_start = datetime.combine(work_date, datetime.min.time()) + timedelta(hours=shift_index * 4)
-                number = operation_number
-                operation_number += 1
-                previous_number = previous_by_post[post]
-                is_completed = day_index < 0
-                actual_start = shift_start + timedelta(minutes=rng.choice([0, 5, 10])) if is_completed else None
-                actual_end = actual_start + timedelta(hours=3, minutes=30) if is_completed else None
-                status = "completed" if is_completed else "pending"
-                title = [
-                    "Подготовка узла", "Механическая сборка", "Монтаж электрических систем",
-                    "Монтаж пневматики", "Контроль качества", "Финишная сборка и приемка"
-                ][post - 1]
-                priority = "critical" if post in (3, 5) else "high" if post in (1, 2, 4) else "medium"
-                note = "СИНТЕТИЧЕСКИЕ ДЕМО-ДАННЫЕ. Не является фактической статистикой НЭВЗ."
-                conn.execute(
-                    """INSERT INTO operations(
-                        post, op_number, prev_ops, next_ops, name, drawing, labor_hours,
-                        people_count, duration, brigade_id, location, time_reserve, status,
-                        priority, start_date, end_date, actual_start, actual_end,
-                        assigned_workers, notes, demo_shift_id
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (
-                        post, number,
-                        json.dumps([previous_number] if previous_number is not None else []),
-                        "[]", f"{title} · {work_date.isoformat()} · смена {shift_index + 1}",
-                        f"NEVZ-DEMO-POST-{post}", 7.0, 2, 3.5, post,
-                        f"Производственный сектор {post}", round(rng.uniform(0.5, 2.0), 1),
-                        status, priority, shift_start.isoformat(timespec="minutes"),
-                        (shift_start + timedelta(hours=3, minutes=30)).isoformat(timespec="minutes"),
-                        actual_start.isoformat(timespec="minutes") if actual_start else None,
-                        actual_end.isoformat(timespec="minutes") if actual_end else None,
-                        "[]", note, f"S{shift_index + 1}",
-                    ),
-                )
-                previous_by_post[post] = number
+                for post in range(1, 7):
+                    number = operation_number
+                    operation_number += 1
+                    previous_number = previous_by_post[post]
+                    is_completed = day_index < 0
+                    actual_start = shift_start + timedelta(minutes=rng.choice([0, 5, 10])) if is_completed else None
+                    actual_end = actual_start + timedelta(hours=3, minutes=30) if is_completed else None
+                    status = "completed" if is_completed else "pending"
+                    title = [
+                        "Подготовка узла", "Механическая сборка", "Монтаж электрических систем",
+                        "Монтаж пневматики", "Контроль качества", "Финишная сборка и приемка"
+                    ][post - 1]
+                    priority = "critical" if post in (3, 5) else "high" if post in (1, 2, 4) else "medium"
+                    note = "СИНТЕТИЧЕСКИЕ ДЕМО-ДАННЫЕ. Не является фактической статистикой НЭВЗ."
+                    conn.execute(
+                        """INSERT INTO operations(
+                            post, op_number, prev_ops, next_ops, name, drawing, labor_hours,
+                            people_count, duration, brigade_id, location, time_reserve, status,
+                            priority, start_date, end_date, actual_start, actual_end,
+                            assigned_workers, notes, demo_shift_id
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            post, number,
+                            json.dumps([previous_number] if previous_number is not None else []),
+                            "[]", f"{title} · {work_date.isoformat()} · смена {shift_index + 1}",
+                            f"NEVZ-DEMO-POST-{post}", 7.0, 2, 3.5, post,
+                            f"Производственный сектор {post}", round(rng.uniform(0.5, 2.0), 1),
+                            status, priority, shift_start.isoformat(timespec="minutes"),
+                            (shift_start + timedelta(hours=3, minutes=30)).isoformat(timespec="minutes"),
+                            actual_start.isoformat(timespec="minutes") if actual_start else None,
+                            actual_end.isoformat(timespec="minutes") if actual_end else None,
+                            "[]", note, f"S{shift_index + 1}",
+                        ),
+                    )
+                    previous_by_post[post] = number
         # Создаем связанный набор фактов для анализа, но помечаем его как синтетический.
         conn.execute(
             """CREATE TABLE IF NOT EXISTS demo_training_labels (
@@ -271,7 +271,7 @@ def main() -> int:
         for key, value in counts.items():
             print(f"     {key}: {value}")
         print(f"     calendar_config: {DEMO_CALENDAR}")
-        print("     Горизонт: 7 дней истории + 365 дней плана; 6 постов × 6 смен")
+        print("     Горизонт: 7 дней истории + 365 дней плана; 6 постов × 6 смен × 372 дня")
         print("     Тип данных: synthetic_demo (синтетические, не производственные факты)")
         print("     Рабочая manufacturing.db не затрагивалась.")
         return 0
