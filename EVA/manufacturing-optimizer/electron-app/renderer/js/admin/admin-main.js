@@ -6872,7 +6872,7 @@ function showBrigadeInfo(data) {
     ).join('') : '<span class="node-info-muted">Операции не назначены</span>') +
     (brigadeOps.length > 20 ? '<span class="dep-tag">+' + (brigadeOps.length - 20) + '</span>' : '') +
     '</div></div>' +
-    '<button class="btn btn-primary btn-sm" style="margin-top:16px;width:100%;" onclick="switchTab(\\'brigades\\');hideNodeInfo();">Открыть бригады</button>';
+    '<button class="btn btn-primary btn-sm" style="margin-top:16px;width:100%;" onclick="switchTab(\'brigades\');hideNodeInfo();">Открыть бригады</button>';
   panel.classList.add('active');
 }
 
@@ -6909,7 +6909,7 @@ function showGroupInfo(data) {
       ' · ' + safe(brigade.workers_count ?? '—') + ' чел.</span>'
     ).join('') : '<span class="node-info-muted">Список бригад группы не загружен</span>') +
     '</div></div>' +
-    '<button class="btn btn-primary btn-sm" style="margin-top:16px;width:100%;" onclick="switchTab(\\'brigade-groups\\');hideNodeInfo();">Открыть группы бригад</button>';
+    '<button class="btn btn-primary btn-sm" style="margin-top:16px;width:100%;" onclick="switchTab(\'brigade-groups\');hideNodeInfo();">Открыть группы бригад</button>';
   panel.classList.add('active');
 }
 
