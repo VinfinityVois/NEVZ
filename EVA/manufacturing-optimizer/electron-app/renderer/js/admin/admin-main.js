@@ -7724,6 +7724,7 @@ function switchTab(tabId) {
         'brigade-groups': 'Группы бригад',
         workers: 'Рабочие',
         ai: 'AI Оптимизация',
+        simulation: 'Производственный симулятор',
         reports: 'Отчёты',
         messages: 'Сообщения',
         settings: 'Настройки'
@@ -8319,7 +8320,7 @@ function renderGantt() {
       if (groupMode === 'brigade') {
         const brigadeId = operation.brigade_id ?? source.brigade_id;
         return brigadeId != null
-          ? (typeof getBrigadeName === 'function' ? getBrigadeName(brigadeId) : 'Бригада ' + brigadeId)
+          ? ((typeof getBrigadeName === 'function' ? getBrigadeName(brigadeId) : null) || ('Бригада ' + brigadeId))
           : 'Бригада не назначена';
       }
       if (groupMode === 'status') {
