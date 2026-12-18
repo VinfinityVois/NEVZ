@@ -1129,6 +1129,21 @@
                             Обновить
                         </button>
                     </div>
+                    <section class="card" style="margin-top:14px;padding:14px;border:1px solid #cbd5e1;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                            <div>
+                                <h3 class="card-title" style="margin:0;">ML Training Manager</h3>
+                                <p style="font-size:12px;color:#64748b;margin:5px 0 0;">Ежедневный цикл обучения, независимая проверка качества и версии модели</p>
+                            </div>
+                            <button type="button" class="btn btn-primary btn-sm" id="mlTrainingRunBtn"
+                                onclick="window.aiPanel&&window.aiPanel.runManagedTraining()">Запустить проверку и обучение</button>
+                        </div>
+                        <div id="mlTrainingManagerPanel" style="margin-top:12px;">
+                            <div style="font-size:13px;color:#64748b;">Загрузка состояния менеджера обучения…</div>
+                        </div>
+                        <button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px;"
+                            onclick="window.aiPanel&&window.aiPanel.loadTrainingManager()">Обновить состояние</button>
+                    </section>
                     <div id="aiDataQualityPanel" class="card" style="margin-top:12px;min-height:48px;">
                         <div style="padding:12px;color:#64748b;font-size:13px;">
                             Нажмите «Качество данных» для анализа operations
