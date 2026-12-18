@@ -669,6 +669,77 @@ export class AIPanel {
         };
     }
 
+    async loadMLObservability(period = 'month') {
+        const host = document.getElementById('mlObservabilityPanel');
+        if (!host) return null;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, ch => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[ch]));
+        host.innerHTML = '<div style="padding:10px;color:#64748b;font-size:12px;">Загрузка исторической аналитики ML…</div>';
+        try {
+            const [analyticsResponse, compareResponse] = await Promise.all([
+                authFetch(`${this.API_BASE}/ai/ml-training/analytics?period=${encodeURIComponent(period)}&limit=24`),
+                authFetch(`${this.API_BASE}/ai/ml-training/compare-versions?limit=20`)
+            ]);
+            const analytics = analyticsResponse.ok ? await analyticsResponse.json() : null;
+            const comparison = compareResponse.ok ? await compareResponse.json() : null;
+            if (!analyticsResponse.ok) throw new Error('Историческая аналитика API недоступна');
+            const trend = analytics.trend || [];
+            const maxMae = Math.max(0.001, ...trend.map(item => Number(item.mae) || 0));
+            const trendHtml = trend.length ? trend.map(item => `
+                <div style="display:grid;grid-template-columns:76px minmax(70px,1fr) 65px 65px;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid #e2e8f0;font-size:11px;">
+                    <span>${escapeHtml(item.period)}</span>
+                    <div style="height:7px;background:#e2e8f0;border-radius:8px;overflow:hidden;">
+                        <div style="height:100%;width:${Math.max(1, Math.min(100, Number(item.mae) / maxMae * 100))}%;background:#0ea5e9;border-radius:8px;"></div>
+                    </div>
+                    <b>MAE ${Number(item.mae).toFixed(2)}</b>
+                    <span>RMSE ${Number(item.rmse).toFixed(2)}</span>
+                </div>`).join('') : '<div style="padding:10px 0;color:#64748b;font-size:12px;">Пока нет пар «сохранённый прогноз + фактическое завершение». История начнёт накапливаться автоматически.</div>';
+            const dims = analytics.dimensions || {};
+            const dimLabels = { post: 'Посты', shift: 'Смены', brigade_id: 'Бригады', operation_type: 'Типы операций' };
+            const dimensionsHtml = Object.keys(dimLabels).map(key => {
+                const values = dims[key] || [];
+                return `
+                    <div style="min-width:190px;flex:1;padding:9px;border:1px solid #e2e8f0;border-radius:8px;">
+                        <div style="font-weight:700;font-size:12px;margin-bottom:6px;">${dimLabels[key]}</div>
+                        ${values.length ? values.slice(0, 8).map(item => `
+                            <div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;padding:4px 0;">
+                                <span>${escapeHtml(item.key)}</span><b>MAE ${Number(item.mae).toFixed(2)} · n=${item.samples}</b>
+                            </div>`).join('') : '<div style="font-size:11px;color:#94a3b8;">Нет сохранённых значений измерения</div>'}
+                    </div>`;
+            }).join('');
+            const versions = comparison?.versions || [];
+            const versionsHtml = versions.length ? versions.map(item => `
+                <div style="display:grid;grid-template-columns:minmax(120px,1fr) 70px 70px 70px;gap:8px;padding:7px 0;border-bottom:1px solid #e2e8f0;font-size:11px;">
+                    <span><b>${escapeHtml(item.version)}</b> · ${escapeHtml(item.status)}</span>
+                    <b>${item.available ? Number(item.mae).toFixed(3) : '—'} MAE</b>
+                    <span>${item.available ? Number(item.rmse).toFixed(3) : '—'} RMSE</span>
+                    <span>n=${item.samples || '—'}</span>
+                </div>`).join('') : '<div style="font-size:12px;color:#64748b;padding:8px 0;">Нет доступных production-артефактов для сравнения.</div>';
+            host.innerHTML = `
+                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px;">
+                    <div style="font-size:12px;color:#475569;">Фактические пары прогноз/результат: <b>${analytics.matched_prediction_samples || 0}</b> · Факты без прогноза: <b>${analytics.unmatched_feedback_records || 0}</b></div>
+                    <div style="display:flex;gap:5px;">
+                        ${[['day','Дни'],['week','Недели'],['month','Месяцы']].map(([value,label]) => `<button class="btn btn-ghost btn-sm" type="button" onclick="window.aiPanel&&window.aiPanel.loadMLObservability('${value}')" style="${period===value?'background:#e0f2fe;color:#075985;':''}">${label}</button>`).join('')}
+                    </div>
+                </div>
+                <div style="font-size:12px;font-weight:700;margin:8px 0;">Динамика ошибок прогноза</div>
+                ${trendHtml}
+                <div style="font-size:11px;color:#64748b;margin-top:6px;">MAE — средняя абсолютная ошибка; RMSE сильнее учитывает крупные промахи. Знак bias показывает систематическое завышение или занижение прогноза.</div>
+                <div style="font-size:12px;font-weight:700;margin:14px 0 7px;">Ошибки по производственным разрезам</div>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;">${dimensionsHtml}</div>
+                <div style="font-size:12px;font-weight:700;margin:14px 0 7px;">Сравнение версий на одном holdout</div>
+                <div style="font-size:11px;color:#64748b;margin-bottom:6px;">${comparison?.holdout_samples || 0} одинаковых последних хронологических примеров · ${escapeHtml(comparison?.holdout_from || '—')} — ${escapeHtml(comparison?.holdout_to || '—')}</div>
+                ${versionsHtml}
+                <div style="font-size:11px;color:#64748b;margin-top:8px;">${escapeHtml(analytics.note || '')}</div>
+            `;
+            return { analytics, comparison };
+        } catch (error) {
+            host.innerHTML = `<div style="color:#b45309;font-size:12px;padding:8px 0;">Не удалось загрузить ML-аналитику: ${escapeHtml(error.message || error)}</div>`;
+            return null;
+        }
+    }
+
     async loadTrainingManager() {
         const host = document.getElementById('mlTrainingManagerPanel');
         if (!host) return null;
@@ -722,6 +793,7 @@ export class AIPanel {
               <div style="font-size:13px;margin-top:12px;"><b>Версии моделей</b></div>
               ${versions || '<div style="color:#64748b;font-size:13px;padding:8px 0;">История пока пуста</div>'}
             `;
+            this.loadMLObservability('month');
             return data;
         } catch (error) {
             host.innerHTML = `<div style="color:#b45309;font-size:13px;padding:10px;">Менеджер обучения недоступен: ${String(error.message || error)}</div>`;
