@@ -686,9 +686,29 @@ export class AIPanel {
                     <b>${String(run.status || '—')}</b>
                  </div>`
             ).join('');
-            const versions = (data.versions || []).map(v =>
-                `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid #e5e7eb;flex-wrap:wrap;"><span><b>${String(v.version)}</b> · ${String(v.status)}</span><span>${v.validation_mae == null ? '—' : Number(v.validation_mae).toFixed(3)} MAE ${v.dataset_kind === 'production' && v.status !== 'active' ? `<button type="button" class="btn btn-ghost btn-sm" onclick="window.aiPanel&&window.aiPanel.rollbackModelVersion('${String(v.version)}')">Восстановить</button>` : ''}</span></div>`
-            ).join('');
+            const versions = (data.versions || []).map(v => {
+                let metrics = {};
+                try { metrics = JSON.parse(v.metrics_json || '{}'); } catch (_) {}
+                const anomaly = metrics.anomaly_detection || {};
+                const anomalySummary = anomaly.available
+                    ? `Аномалии на holdout: ${anomaly.anomaly_count}/${anomaly.validation_samples} (${(Number(anomaly.anomaly_rate || 0) * 100).toFixed(1)}%). Это диагностика без размеченных меток, не accuracy.`
+                    : 'Диагностика аномалий недоступна';
+                return `
+                  <div style="padding:9px 0;border-bottom:1px solid #e5e7eb;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                      <span><b>${String(v.version)}</b> · ${String(v.status)}</span>
+                      <span>${v.validation_mae == null ? '—' : Number(v.validation_mae).toFixed(3)} MAE
+                        ${v.dataset_kind === 'production' && v.status !== 'active' ? `<button type="button" class="btn btn-ghost btn-sm" onclick="window.aiPanel&&window.aiPanel.rollbackModelVersion('${String(v.version)}')">Восстановить</button>` : ''}
+                      </span>
+                    </div>
+                    <div style="font-size:11px;color:#64748b;margin-top:5px;line-height:1.5;">
+                      Baseline MAE: ${metrics.baseline_mae == null ? '—' : Number(metrics.baseline_mae).toFixed(3)}
+                      · RMSE: ${metrics.candidate_rmse == null ? '—' : Number(metrics.candidate_rmse).toFixed(3)}
+                      · Выборка: ${metrics.train_samples || '—'} / ${metrics.validation_samples || '—'}
+                      <br>${anomalySummary}
+                    </div>
+                  </div>`;
+            }).join('');
             host.innerHTML = `
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px;">
                 <div class="card" style="padding:12px;"><small>Активная версия</small><div style="font-size:18px;font-weight:700;">${data.active_version || 'Не опубликована'}</div></div>

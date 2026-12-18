@@ -1,6 +1,6 @@
 import sqlite3
 
-from ai.training_manager import MLTrainingManager
+from ai.training_manager import MLTrainingManager, _passes_delay_quality_gate
 
 
 def test_manager_creates_registry_and_reports_empty_state(tmp_path):
@@ -69,3 +69,16 @@ def test_demo_model_cannot_be_rolled_back_into_production(tmp_path):
         assert "только для производственной" in str(exc)
     else:
         raise AssertionError("demo model rollback must be rejected")
+
+
+
+def test_candidate_must_beat_naive_baseline_and_active_model():
+    assert _passes_delay_quality_gate(1.0, 1.4, 1.2)
+    assert not _passes_delay_quality_gate(1.4, 1.4, 1.8)
+    assert not _passes_delay_quality_gate(1.3, 1.5, 1.2)
+    assert _passes_delay_quality_gate(1.0, 1.4, None)
+
+
+def test_candidate_quality_gate_rejects_non_finite_metrics():
+    assert not _passes_delay_quality_gate(float("nan"), 1.4, None)
+    assert not _passes_delay_quality_gate(1.0, float("inf"), None)

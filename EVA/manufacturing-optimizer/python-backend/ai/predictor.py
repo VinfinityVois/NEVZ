@@ -392,6 +392,27 @@ class Predictor:
             })
         return results
 
+    @staticmethod
+    def _anomaly_feature_vector(task: Dict) -> Tuple[List[float], Dict[str, float]]:
+        """Build the same measurable feature vector for training and inference."""
+        duration = max(float(task.get("duration_days", task.get("duration", 0)) or 0), 0.1)
+        labor_hours = max(float(task.get("labor_hours", 0) or 0), 0.0)
+        people_count = max(float(task.get("people_count", 1) or 1), 1.0)
+        elapsed_days = max(float(
+            task.get("elapsed_days", task.get("actual_duration_days", 0)) or 0
+        ), 0.0)
+        schedule_ratio = elapsed_days / duration
+        expected_labor = duration * people_count * 8.0
+        labor_intensity = labor_hours / expected_labor if expected_labor > 0 else 0.0
+        people_density = people_count / duration
+        vector = [schedule_ratio, labor_intensity, people_density]
+        details = {
+            "schedule_ratio": round(schedule_ratio, 4),
+            "labor_intensity": round(labor_intensity, 4),
+            "people_density": round(people_density, 4),
+        }
+        return vector, details
+
     # ------------------------------------------------------------------
     # Anomaly detection (IsolationForest)
     # ------------------------------------------------------------------
@@ -436,38 +457,24 @@ class Predictor:
             features = []
             ids = []
             meta = []
-            for t in tasks_actual:
-                duration = max(float(t.get("duration_days", t.get("duration", 0)) or 0), 0.1)
-                labor_hours = float(t.get("labor_hours", 0) or 0)
-                people_count = max(float(t.get("people_count", 1) or 1), 1.0)
-                elapsed_days = float(t.get("elapsed_days", 0) or 0)
+            for index, task in enumerate(tasks_actual):
+                vector, details = self._anomaly_feature_vector(task)
+                features.append(vector)
+                ids.append(task.get("id", task.get("operation_id", index)))
+                meta.append(details)
 
-                schedule_ratio = elapsed_days / duration
-                expected_labor = duration * people_count * 8.0
-                labor_intensity = labor_hours / expected_labor if expected_labor > 0 else 0.0
-                people_density = people_count / duration
-
-                features.append([schedule_ratio, labor_intensity, people_density])
-                ids.append(t["id"])
-                meta.append({
-                    "schedule_ratio": round(schedule_ratio, 2),
-                    "labor_intensity": round(labor_intensity, 2)
-                })
-
-            X = np.array(features)
-
-            # Каждый вызов обучается заново на текущем срезе активных
-            # операций — это не "накопленное обучение", а поиск выбросов
-            # относительно текущей картины (это и есть корректное
-            # применение IsolationForest для разовой диагностики, в
-            # отличие от переиспользования модели, обученной на другом
-            # распределении признаков).
-            model = IsolationForest(
-                contamination=contamination,
-                random_state=42,
-                n_estimators=150
-            )
-            preds = model.fit_predict(X)
+            X = np.asarray(features, dtype=float)
+            # Prefer the versioned model trained on completed operation history.
+            # Fall back to a local fit only when no compatible saved model exists.
+            model = self.anomaly_model
+            if model is None or getattr(model, "n_features_in_", X.shape[1]) != X.shape[1]:
+                model = IsolationForest(
+                    contamination=contamination,
+                    random_state=42,
+                    n_estimators=150
+                )
+                model.fit(X)
+            preds = model.predict(X)
             scores = model.decision_function(X)
 
             anomalies = []
@@ -519,29 +526,16 @@ class Predictor:
         }
         """
 
-        # Обучение детектора аномалий (IsolationForest)
+        # Train anomaly detection on the same measurable features used at inference.
         try:
-            import numpy as np
-            from sklearn.ensemble import IsolationForest
-
-            X_anom = []
-            for row in historical:
-                delay = float(row.get("actual_delay_days", 0) or 0)
-                dur = float(row.get("duration_days", 1) or 1)
-                progress = float(row.get("progress", 1.0) or 1.0)
-                X_anom.append([
-                    progress,
-                    1.0 - progress,
-                    delay,
-                    delay / max(dur, 0.01),
-                ])
-            X_anom = np.array(X_anom, dtype=float)
-
-            if len(X_anom) >= 20:
+            if HAS_SKLEARN and len(historical) >= 20:
+                X_anom = np.asarray([
+                    self._anomaly_feature_vector(row)[0] for row in historical
+                ], dtype=float)
                 self.anomaly_model = IsolationForest(
                     contamination=0.1,
                     random_state=42,
-                    n_estimators=100,
+                    n_estimators=150,
                 )
                 self.anomaly_model.fit(X_anom)
                 logger.info(

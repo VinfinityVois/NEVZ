@@ -67,6 +67,23 @@ def _mae(actual: np.ndarray, predicted: np.ndarray) -> float:
     return float(np.mean(np.abs(actual - predicted)))
 
 
+def _rmse(actual: np.ndarray, predicted: np.ndarray) -> float:
+    return float(np.sqrt(np.mean(np.square(actual - predicted))))
+
+
+def _passes_delay_quality_gate(candidate_mae: float, baseline_mae: float,
+                               active_mae: Optional[float]) -> bool:
+    """Candidate must beat the naive baseline and not regress the active model."""
+    values = [candidate_mae, baseline_mae]
+    if active_mae is not None:
+        values.append(active_mae)
+    if not all(math.isfinite(float(value)) for value in values):
+        return False
+    beats_baseline = candidate_mae < baseline_mae - 1e-9
+    does_not_regress_active = active_mae is None or candidate_mae <= active_mae + 1e-9
+    return beats_baseline and does_not_regress_active
+
+
 class MLTrainingManager:
     """Coordinates candidate training, holdout evaluation and safe promotion."""
 
@@ -104,7 +121,7 @@ class MLTrainingManager:
             state = {r["key"]: r["value"] for r in conn.execute("SELECT key,value FROM ml_training_state")}
             latest = conn.execute("SELECT * FROM ml_training_runs ORDER BY id DESC LIMIT 1").fetchone()
             versions = conn.execute(
-                "SELECT version,created_at,status,dataset_kind,samples_total,validation_mae FROM ml_model_versions ORDER BY created_at DESC LIMIT 10"
+                "SELECT version,created_at,status,dataset_kind,samples_total,validation_mae,validation_baseline_mae,metrics_json FROM ml_model_versions ORDER BY created_at DESC LIMIT 10"
             ).fetchall()
         now = datetime.now(timezone.utc)
         next_run = now.replace(hour=2, minute=0, second=0, microsecond=0)
@@ -171,10 +188,23 @@ class MLTrainingManager:
                 raise RuntimeError("scikit-learn не установлен")
             samples = self._load_samples()
             total = len(samples)
+            # Include every model input as well as the target and event date.
+            # A correction to labour, crew size, priority or post must trigger retraining.
             fingerprint_payload = [
-                (str(row.get("op_number") or row.get("operation_id") or ""),
-                 str(row.get("actual_end") or ""),
-                 round(float(row.get("actual_delay_days") or 0.0), 8))
+                {
+                    "operation": str(row.get("op_number") or row.get("operation_id") or ""),
+                    "actual_end": str(row.get("actual_end") or ""),
+                    "delay": round(float(row.get("actual_delay_days") or 0.0), 8),
+                    "duration": round(float(row.get("duration_days") or row.get("duration") or 0.0), 8),
+                    "labor_hours": round(float(row.get("labor_hours") or 0.0), 8),
+                    "people_count": round(float(row.get("people_count") or 0.0), 8),
+                    "priority": round(float(row.get("priority") or 0.0), 8),
+                    "deps_count": round(float(row.get("deps_count") or 0.0), 8),
+                    "next_count": round(float(row.get("next_count") or 0.0), 8),
+                    "time_reserve": round(float(row.get("time_reserve") or row.get("total_float") or 0.0), 8),
+                    "post": round(float(row.get("post") or 0.0), 8),
+                    "is_critical": bool(row.get("is_critical")),
+                }
                 for row in samples
             ]
             dataset_fingerprint = hashlib.sha256(
@@ -211,30 +241,71 @@ class MLTrainingManager:
                 ])
                 candidate_predictions = np.maximum(0.0, candidate.delay_model.predict(X_valid))
                 candidate_mae = _mae(y_valid, candidate_predictions)
+                candidate_rmse = _rmse(y_valid, candidate_predictions)
+
+                # A simple median predictor is the minimum baseline every candidate
+                # must beat; training R² alone is never a promotion criterion.
+                baseline_value = max(0.0, float(np.median([
+                    float(row["actual_delay_days"]) for row in train_rows
+                ])))
+                baseline_predictions = np.full(y_valid.shape, baseline_value, dtype=float)
+                baseline_mae = _mae(y_valid, baseline_predictions)
 
                 active_mae = None
                 if self.predictor is not None and self.predictor.delay_model is not None:
                     active_predictions = np.maximum(0.0, self.predictor.delay_model.predict(X_valid))
                     active_mae = _mae(y_valid, active_predictions)
 
-                # If an active model exists, require a measurable non-regression.
-                promoted = dataset_kind != "synthetic_demo" and (active_mae is None or candidate_mae <= active_mae + 1e-9)
+                anomaly_metrics = {"available": False, "evaluation": "unsupervised_holdout_diagnostics"}
+                if candidate.anomaly_model is not None:
+                    X_anomaly_valid = np.asarray([
+                        candidate._anomaly_feature_vector(row)[0] for row in validation_rows
+                    ], dtype=float)
+                    anomaly_scores = candidate.anomaly_model.decision_function(X_anomaly_valid)
+                    anomaly_predictions = candidate.anomaly_model.predict(X_anomaly_valid)
+                    anomaly_metrics = {
+                        "available": True,
+                        "evaluation": "unsupervised_holdout_diagnostics",
+                        "validation_samples": int(len(X_anomaly_valid)),
+                        "anomaly_count": int(np.sum(anomaly_predictions == -1)),
+                        "anomaly_rate": round(float(np.mean(anomaly_predictions == -1)), 6),
+                        "score_p05": round(float(np.percentile(anomaly_scores, 5)), 6),
+                        "score_median": round(float(np.median(anomaly_scores)), 6),
+                        "score_p95": round(float(np.percentile(anomaly_scores, 95)), 6),
+                        "accuracy": None,
+                        "note": "Без размеченных аномалий accuracy не рассчитывается",
+                    }
+
+                # Promotion requires beating the naive baseline and not regressing
+                # against the currently active production model.
+                beats_baseline = candidate_mae < baseline_mae - 1e-9
+                does_not_regress_active = active_mae is None or candidate_mae <= active_mae + 1e-9
+                quality_gate_passed = _passes_delay_quality_gate(
+                    candidate_mae, baseline_mae, active_mae
+                )
+                promoted = dataset_kind != "synthetic_demo" and quality_gate_passed
                 version = datetime.now(timezone.utc).strftime("v%Y%m%dT%H%M%SZ") + ("-demo" if dataset_kind == "synthetic_demo" else "-prod") + f"-r{run_id}"
                 version_dir = self.versions_dir / version
                 shutil.copytree(tmp, version_dir)
 
                 metrics = {
                     "candidate_mae": round(candidate_mae, 6),
+                    "candidate_rmse": round(candidate_rmse, 6),
+                    "baseline_mae": round(baseline_mae, 6),
                     "active_mae": round(active_mae, 6) if active_mae is not None else None,
+                    "beats_baseline": beats_baseline,
+                    "does_not_regress_active": does_not_regress_active,
+                    "quality_gate_passed": quality_gate_passed,
                     "validation_samples": len(validation_rows),
                     "train_samples": len(train_rows),
                     "r2_train": trained.get("r2_train"),
                     "holdout_fraction": HOLDOUT_FRACTION,
+                    "anomaly_detection": anomaly_metrics,
                 }
                 with self._connect() as conn:
                     conn.execute(
                         "INSERT INTO ml_model_versions(version,created_at,status,dataset_kind,samples_total,validation_mae,validation_baseline_mae,artifact_dir,metrics_json) VALUES(?,?,?,?,?,?,?,?,?)",
-                        (version, _utc_now(), "candidate", dataset_kind, total, candidate_mae, active_mae, str(version_dir), json.dumps(metrics)),
+                        (version, _utc_now(), "candidate", dataset_kind, total, candidate_mae, baseline_mae, str(version_dir), json.dumps(metrics)),
                     )
 
                 if promoted:
@@ -264,7 +335,11 @@ class MLTrainingManager:
                 return self._finish(
                     run_id, "promoted" if promoted else ("candidate_only" if dataset_kind == "synthetic_demo" else "rejected"), total, len(train_rows), len(validation_rows),
                     candidate_mae, active_mae, promoted, version,
-                    ("Кандидат опубликован" if promoted else ("Демо-кандидат сохранён отдельно и не заменяет производственную модель" if dataset_kind == "synthetic_demo" else "Кандидат хуже действующей модели; активная версия сохранена")),
+                    ("Кандидат опубликован: MAE лучше базового прогноза" if promoted else (
+                        "Демо-кандидат сохранён отдельно и не заменяет производственную модель" if dataset_kind == "synthetic_demo"
+                        else ("Кандидат не превзошёл медианный baseline; активная версия сохранена" if not beats_baseline
+                              else "Кандидат хуже действующей модели; активная версия сохранена")
+                    )),
                 )
         except Exception as exc:
             logger.exception("NEVZ ML training run failed")
