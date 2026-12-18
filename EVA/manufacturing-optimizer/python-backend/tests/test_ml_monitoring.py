@@ -78,3 +78,59 @@ def test_invalid_prediction_values_are_rejected(tmp_path):
             pass
         else:
             raise AssertionError("invalid predicted delay must be rejected")
+
+
+def test_registered_versions_are_compared_on_identical_chronological_holdout(tmp_path):
+    import sqlite3
+    import joblib
+    import numpy as np
+    from sklearn.dummy import DummyRegressor
+    from ai.ml_monitoring import compare_model_versions
+    from ai.training_manager import MLTrainingManager
+
+    db = tmp_path / "manufacturing.db"
+    model_root = tmp_path / "models"
+    manager = MLTrainingManager(str(db), str(model_root))
+    with sqlite3.connect(db) as conn:
+        conn.execute("""
+            CREATE TABLE operations (
+                id INTEGER PRIMARY KEY, op_number TEXT, status TEXT,
+                actual_start TEXT, actual_end TEXT, end_date TEXT,
+                duration REAL, labor_hours REAL, people_count INTEGER,
+                post INTEGER, priority TEXT, prev_ops TEXT, next_ops TEXT,
+                time_reserve REAL, brigade_id INTEGER
+            )
+        """)
+        for index in range(10):
+            actual_end = datetime(2026, 1, index + 10, tzinfo=timezone.utc)
+            plan_end = actual_end - timedelta(days=1)
+            actual_start = actual_end - timedelta(days=3)
+            conn.execute(
+                """INSERT INTO operations
+                (id,op_number,status,actual_start,actual_end,end_date,duration,
+                 labor_hours,people_count,post,priority,prev_ops,next_ops,time_reserve,brigade_id)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (index + 1, str(index + 1), "completed", actual_start.isoformat(),
+                 actual_end.isoformat(), plan_end.isoformat(), 3, 48, 2, 1,
+                 "medium", "[]", "[]", 0, 5),
+            )
+        for version in ("v1", "v2"):
+            artifact = model_root / "versions" / version
+            artifact.mkdir(parents=True)
+            model = DummyRegressor(strategy="constant", constant=1.0)
+            model.fit(np.zeros((2, 10)), np.ones(2))
+            joblib.dump(model, artifact / "delay_model.joblib")
+            conn.execute(
+                """INSERT INTO ml_model_versions
+                (version,created_at,status,dataset_kind,samples_total,artifact_dir,metrics_json)
+                VALUES(?,?,?,?,?,?,?)""",
+                (version, "2026-02-01T00:00:00+00:00", "superseded",
+                 "production", 10, str(artifact), "{}"),
+            )
+
+    result = compare_model_versions(str(db), str(model_root))
+    assert result["holdout_samples"] == 2
+    assert len(result["versions"]) == 2
+    assert all(item["available"] for item in result["versions"])
+    assert result["versions"][0]["samples"] == result["versions"][1]["samples"] == 2
+    assert result["versions"][0]["mae"] == result["versions"][1]["mae"]
