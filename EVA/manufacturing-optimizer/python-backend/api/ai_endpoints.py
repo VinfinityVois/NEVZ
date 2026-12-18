@@ -188,6 +188,7 @@ def get_engine() -> AIEngine:
         if AIEngine is None:
             raise HTTPException(status_code=503, detail="AI Engine недоступен")
         _engine = AIEngine(config={
+            "db_path": get_db_path(),
             "max_extension_days": 7.0,
             "delay_threshold_days": 2.0,
             "critical_delay_days": 5.0,
@@ -1125,32 +1126,10 @@ def predict_task_delay(
         raise HTTPException(status_code=503, detail="Predictor недоступен")
 
     try:
-        task_payload = task.dict()
         result = engine.predictor.predict_task_delay(
-            task=task_payload,
+            task=task.dict(),
             is_critical=is_critical
         )
-        # Persist only the task-level prediction; later completion feedback is
-        # matched by operation ID/number. Monitoring failure must not block planning.
-        try:
-            from ai.ml_monitoring import MLMonitoringStore
-            db_path = get_db_path()
-            model_version = "heuristic"
-            if result.get("method") == "ml":
-                with sqlite3.connect(db_path, timeout=5) as conn:
-                    row = conn.execute(
-                        "SELECT value FROM ml_training_state WHERE key='active_version'"
-                    ).fetchone()
-                model_version = row[0] if row else "unversioned"
-            MLMonitoringStore(db_path).record_prediction({
-                **task_payload,
-                "operation_id": task_payload.get("id"),
-                "predicted_delay_days": result.get("expected_delay_days", 0),
-                "model_version": model_version,
-                "features": {"method": result.get("method"), "is_critical": is_critical},
-            })
-        except Exception:
-            logger.exception("Could not persist task prediction for ML monitoring")
         return {"success": True, **result}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
