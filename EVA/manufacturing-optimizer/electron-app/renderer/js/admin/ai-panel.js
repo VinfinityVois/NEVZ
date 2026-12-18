@@ -336,6 +336,7 @@ export class AIPanel {
                         ?? 0
                       ) || 0,
                       criticalPathBasis: plan?.critical_path_basis || null,
+                    optimizationComparison: plan?.optimization_comparison || null,
                     criticalPath: (() => {
                         const raw =
                           plan?.critical_path_ids ||
@@ -1069,8 +1070,78 @@ export class AIPanel {
         const postLeveling = summary.postLeveling || {};
         const postShifted = Number(postLeveling.shifted_tasks_count || 0);
         const postExtension = Number(postLeveling.extension_days || 0);
+        const comparison = summary.optimizationComparison;
+        const hasComparison = comparison?.available === true
+          && Number.isFinite(Number(comparison.baseline_duration_hours))
+          && Number.isFinite(Number(comparison.optimized_duration_hours));
+        const formatHours = (value) => {
+          const hours = Number(value);
+          if (!Number.isFinite(hours)) return '—';
+          return `${hours.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ч`;
+        };
+        const formatDateTime = (value) => {
+          if (!value) return '—';
+          const date = new Date(value);
+          return Number.isNaN(date.getTime())
+            ? '—'
+            : date.toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
+        };
+        const savedHours = hasComparison ? Number(comparison.saved_duration_hours) : NaN;
+        const savedPercent = hasComparison ? Number(comparison.saved_percent) : NaN;
+        const comparisonHtml = hasComparison ? `
+          <section class="optimization-result-overview" aria-label="Сравнение длительности производственного графа">
+            <div class="optimization-result-heading">
+              <div>
+                <div class="optimization-result-eyebrow">Исток → сток</div>
+                <h3>Срок завершения всего производственного графа</h3>
+                <p>Одна и та же выборка из ${Number(comparison.tasks_compared || inPlan)} операций.</p>
+              </div>
+              <div class="optimization-result-saving ${savedHours >= 0 ? 'is-saving' : 'is-extension'}">
+                <strong>${Number.isFinite(savedHours) ? (savedHours > 0 ? '−' : savedHours < 0 ? '+' : '') + formatHours(Math.abs(savedHours)) : '—'}</strong>
+                <span>${Number.isFinite(savedPercent) ? (savedPercent > 0 ? 'сокращение' : savedPercent < 0 ? 'увеличение' : 'без изменения') + ' · ' + Math.abs(savedPercent).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%' : 'сравнение'}</span>
+              </div>
+            </div>
+            <div class="optimization-result-flow">
+              <div class="optimization-flow-node">
+                <span>ИСТОК</span>
+                <strong>${formatDateTime(comparison.source_at)}</strong>
+              </div>
+              <div class="optimization-flow-track"><i></i><i></i><i></i></div>
+              <div class="optimization-flow-node">
+                <span>СТОК ДО</span>
+                <strong>${formatDateTime(comparison.sink_before_at)}</strong>
+                <small>${formatHours(comparison.baseline_duration_hours)}</small>
+              </div>
+              <div class="optimization-flow-track"><i></i><i></i><i></i></div>
+              <div class="optimization-flow-node is-optimized">
+                <span>СТОК ПОСЛЕ</span>
+                <strong>${formatDateTime(comparison.sink_after_at)}</strong>
+                <small>${formatHours(comparison.optimized_duration_hours)}</small>
+              </div>
+            </div>
+            <div class="optimization-result-bars">
+              <div class="optimization-result-bar-row">
+                <span>${comparison.baseline_label || 'До выравнивания ресурсов'}</span>
+                <strong>${formatHours(comparison.baseline_duration_hours)}</strong>
+                <div class="optimization-result-bar"><i class="is-before" style="width:100%"></i></div>
+              </div>
+              <div class="optimization-result-bar-row">
+                <span>${comparison.optimized_label || 'После выравнивания ресурсов'}</span>
+                <strong>${formatHours(comparison.optimized_duration_hours)}</strong>
+                <div class="optimization-result-bar"><i class="is-after" style="width:${Math.max(0, Math.min(100, Number(comparison.optimized_duration_hours) / Math.max(1, Number(comparison.baseline_duration_hours)) * 100))}%"></i></div>
+              </div>
+            </div>
+            <p class="optimization-result-note">Сравнение: CPM до выравнивания ресурсов и расписание после учёта ресурсов. Это расчётная база, а не исторический план до запуска оптимизатора.</p>
+          </section>
+        ` : `
+          <section class="optimization-result-overview is-unavailable">
+            <strong>Сравнение «до / после» пока недоступно</strong>
+            <p>${summary.optimizationComparison ? 'Для этого результата недостаточно данных CPM.' : 'Сервер не вернул исходную длительность CPM. Срок стока не подменяется оценочным значением.'}</p>
+          </section>
+        `;
         
         container.innerHTML = `
+          ${comparisonHtml}
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
             <div style="flex:1;min-width:80px;background:#f0f9ff;border-radius:8px;padding:10px;text-align:center;">
               <div style="font-size:18px;font-weight:700;color:#0961f6;">${inPlan}</div>
