@@ -175,10 +175,23 @@ class MLTrainingManager:
                 raise RuntimeError("scikit-learn не установлен")
             samples = self._load_samples()
             total = len(samples)
+            # Include every model input as well as the target and event date.
+            # A correction to labour, crew size, priority or post must trigger retraining.
             fingerprint_payload = [
-                (str(row.get("op_number") or row.get("operation_id") or ""),
-                 str(row.get("actual_end") or ""),
-                 round(float(row.get("actual_delay_days") or 0.0), 8))
+                {
+                    "operation": str(row.get("op_number") or row.get("operation_id") or ""),
+                    "actual_end": str(row.get("actual_end") or ""),
+                    "delay": round(float(row.get("actual_delay_days") or 0.0), 8),
+                    "duration": round(float(row.get("duration_days") or row.get("duration") or 0.0), 8),
+                    "labor_hours": round(float(row.get("labor_hours") or 0.0), 8),
+                    "people_count": round(float(row.get("people_count") or 0.0), 8),
+                    "priority": round(float(row.get("priority") or 0.0), 8),
+                    "deps_count": round(float(row.get("deps_count") or 0.0), 8),
+                    "next_count": round(float(row.get("next_count") or 0.0), 8),
+                    "time_reserve": round(float(row.get("time_reserve") or row.get("total_float") or 0.0), 8),
+                    "post": round(float(row.get("post") or 0.0), 8),
+                    "is_critical": bool(row.get("is_critical")),
+                }
                 for row in samples
             ]
             dataset_fingerprint = hashlib.sha256(
