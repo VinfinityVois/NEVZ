@@ -7271,6 +7271,19 @@ async function runOptimization() {
             horizonDays: aiHorizonDays
           }
         );
+        if (!result || result.success === false) {
+          const message = result?.error || 'Оптимизатор не вернул готовый план.';
+          if (aiStatus) aiStatus.textContent = message;
+          showNotification('Оптимизация не завершена', message, 'warning');
+          return;
+        }
+        if (result.summary?.optimizationWindowLimited) {
+          showNotification(
+            'Ограниченное окно оптимизации',
+            'Рассчитано ' + result.summary.optimizedOperations + ' из ' + result.summary.horizonOperations + ' операций. Для полного года потребуется пакетное планирование.',
+            'warning'
+          );
+        }
 
         if (aiStatus && result?.success === false) aiStatus.textContent = result.error || 'Оптимизация не завершена.';
         if (aiStatus && result?.success !== false) aiStatus.textContent = result?.summary?.optimizationWindowLimited

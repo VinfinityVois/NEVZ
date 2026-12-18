@@ -401,6 +401,14 @@ export class AIPanel {
                     summary: { totalOperations: (operations || []).length, projectDuration: 0, criticalPath: [], degraded: true }
                 };
             }
+            if (String(error?.message || '').startsWith('AI Engine error ')) {
+                return {
+                    success: false,
+                    mode: 'server-error',
+                    error: error.message,
+                    summary: { totalOperations: (operations || []).length, projectDuration: 0, criticalPath: [], degraded: true }
+                };
+            }
             console.error('AI Engine недоступен, пробуем fallback:', error);
             
             try {
