@@ -106,10 +106,7 @@ class MLTrainingManager:
             versions = conn.execute(
                 "SELECT version,created_at,status,dataset_kind,samples_total,validation_mae FROM ml_model_versions ORDER BY created_at DESC LIMIT 10"
             ).fetchall()
-        return {
-            "enabled": HAS_SKLEARN,
-            "dataset_kind": self._dataset_kind(),
-            now = datetime.now(timezone.utc)
+        now = datetime.now(timezone.utc)
         next_run = now.replace(hour=2, minute=0, second=0, microsecond=0)
         if next_run <= now:
             from datetime import timedelta
