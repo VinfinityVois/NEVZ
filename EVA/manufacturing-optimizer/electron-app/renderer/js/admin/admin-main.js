@@ -6114,27 +6114,53 @@ function getGraphStyle() {
   }
 
   function setupGraphEvents(cy) {
-    cy.off('tap'); // сброс старых, чтобы не дублировать
-  
-    // клик по операции — путь + панель
-    cy.on('tap', 'node.operation', function (evt) {
+    // Граф создаётся заново при каждом renderGraph, поэтому глобальный off('tap')
+    // здесь не нужен: он удалял обработчики мостов и других типов рёбер.
+    cy.on('tap', 'node', function (evt) {
       evt.stopPropagation();
       const node = evt.target;
-      highlightPathForNode(node);
-      showNodeInfo(node.data());
+      const data = node.data();
+
+      if (node.hasClass('operation')) {
+        highlightPathForNode(node);
+        showNodeInfo(data);
+      } else if (node.hasClass('brigade')) {
+        clearPathHighlight();
+        showBrigadeInfo(data);
+      } else if (node.hasClass('group')) {
+        clearPathHighlight();
+        showGroupInfo(data);
+      } else {
+        const panel = document.getElementById('nodeInfoPanel');
+        const name = document.getElementById('nodeName');
+        const details = document.getElementById('nodeDetails');
+        if (panel && name && details) {
+          name.textContent = data.name || data.label || 'Элемент графа';
+          details.innerHTML = '<p class="node-info-empty">Для этого типа узла пока нет подробной карточки.</p>';
+          panel.classList.add('active');
+        }
+      }
     });
-  
-    // клик по пустому месту — всё как было
+
+    cy.on('tap', 'edge', function (evt) {
+      const edge = evt.target;
+      if (edge.hasClass('bridge-proposal')) return;
+      evt.stopPropagation();
+      showEdgeInfo(edge.data());
+    });
+
     cy.on('tap', function (evt) {
       if (evt.target === cy) {
         clearPathHighlight();
         if (typeof hideNodeInfo === 'function') hideNodeInfo();
       }
     });
-  
-    cy.on('dblclick', 'node.operation', function (evt) {
+
+    cy.on('dblclick', 'node', function (evt) {
       cy.animate({ center: { eles: evt.target }, zoom: 1.5, duration: 350 });
     });
+    cy.on('mouseover', 'node', function () { cy.container().style.cursor = 'pointer'; });
+    cy.on('mouseout', 'node', function () { cy.container().style.cursor = 'default'; });
   }
 
 
@@ -6798,73 +6824,55 @@ function showBrigadeInfo(data) {
   const panel = document.getElementById('nodeInfoPanel');
   const nameEl = document.getElementById('nodeName');
   const detailsEl = document.getElementById('nodeDetails');
-  
-  if (!panel) return;
-  
-  const brigade = AdminState.brigades.find(b => b.id === data.brigade_id);
-  if (!brigade) return;
-  
-  const workers = AdminState.workers.filter(w => w.brigade_id === brigade.id);
-  const brigadeOps = AdminState.operations.filter(op => op.brigade_id === brigade.id);
-  
+  if (!panel || !nameEl || !detailsEl || !data) return;
+
+  const brigade = (AdminState.brigades || []).find((item) => String(item.id) === String(data.brigade_id));
+  if (!brigade) {
+    nameEl.textContent = 'Бригада не найдена';
+    detailsEl.innerHTML = '<p class="node-info-empty">Обновите справочник бригад и повторите выбор узла.</p>';
+    panel.classList.add('active');
+    return;
+  }
+
+  const workers = (AdminState.workers || []).filter((worker) => String(worker.brigade_id) === String(brigade.id));
+  const operations = (window.allOperationsCache && window.allOperationsCache.length)
+    ? window.allOperationsCache : (AdminState.operations || []);
+  const brigadeOps = operations.filter((operation) => String(operation.brigade_id) === String(brigade.id));
   const importanceText = {
-      critical: '🔥 Критическая',
-      high: '⭐ Высокая',
-      medium: '📌 Средняя',
-      low: '🔹 Низкая'
+    critical: 'Критическая', high: 'Высокая', medium: 'Средняя', low: 'Низкая'
   };
-  
-  nameEl.textContent = `👥 ${brigade.name}`;
-  detailsEl.innerHTML = `
-      <div class="node-info-row">
-          <span class="node-info-label">Важность:</span>
-          <span class="node-info-value">${importanceText[brigade.importance] || 'Средняя'}</span>
-      </div>
-      <div class="node-info-row">
-          <span class="node-info-label">Состав:</span>
-          <span class="node-info-value">${workers.length} / ${brigade.max_capacity} чел.</span>
-      </div>
-      <div class="node-info-row">
-          <span class="node-info-label">Загрузка:</span>
-          <span class="node-info-value">${Math.round(brigade.current_load || 0)}%</span>
-      </div>
-      <div class="node-info-row">
-          <span class="node-info-label">Эффективность:</span>
-          <span class="node-info-value">${Math.round((brigade.efficiency_rating || 1) * 100)}%</span>
-      </div>
-      <div class="node-info-row">
-          <span class="node-info-label">Операций:</span>
-          <span class="node-info-value">${brigadeOps.length}</span>
-      </div>
-      
-      <div class="node-info-deps">
-          <h5>👤 Рабочие (${workers.length}):</h5>
-          <div class="deps-list">
-              ${workers.map(w => `
-                  <span class="dep-tag">
-                      ${w.name} ${w.is_brigadier ? '👑' : ''}
-                  </span>
-              `).join('')}
-          </div>
-      </div>
-      
-      <div class="node-info-deps">
-          <h5>📋 Операции бригады (${brigadeOps.length}):</h5>
-          <div class="deps-list">
-              ${brigadeOps.slice(0, 5).map(op => `
-                  <span class="dep-tag" onclick="highlightNode(${op.op_number})">
-                      #${op.op_number}
-                  </span>
-              `).join('')}
-              ${brigadeOps.length > 5 ? `<span class="dep-tag">+${brigadeOps.length - 5}</span>` : ''}
-          </div>
-      </div>
-      
-      <button class="btn btn-primary btn-sm" style="margin-top: 16px; width: 100%;" onclick="switchTab('brigades'); closeAllModals();">
-          📋 Перейти к бригаде
-      </button>
-  `;
-  
+  const safe = (value) => escapeHtml(value == null || value === '' ? '—' : value);
+  const load = Number.isFinite(Number(brigade.current_load))
+    ? Math.round(Number(brigade.current_load)) + '%' : 'Не рассчитана';
+  const efficiencyValue = brigade.efficiency_rating;
+  const efficiency = efficiencyValue != null && Number.isFinite(Number(efficiencyValue))
+    ? Math.round(Number(efficiencyValue) * 100) + '%' : 'Не задана';
+
+  nameEl.textContent = 'Бригада · ' + (brigade.name || ('#' + brigade.id));
+  detailsEl.innerHTML =
+    '<div class="node-info-section"><h5>Параметры бригады</h5>' +
+    [
+      ['Важность', safe(importanceText[brigade.importance] || 'Не задана')],
+      ['Состав', safe(workers.length + ' / ' + (brigade.max_capacity ?? '—') + ' чел.')],
+      ['Текущая загрузка', safe(load)],
+      ['Эффективность', safe(efficiency)],
+      ['Назначенные операции', safe(brigadeOps.length)]
+    ].map(([label, value]) => '<div class="node-info-row"><span class="node-info-label">' +
+      label + '</span><span class="node-info-value">' + value + '</span></div>').join('') +
+    '</div>' +
+    '<div class="node-info-section"><h5>Состав бригады · ' + workers.length + '</h5><div class="deps-list">' +
+    (workers.length ? workers.map((worker) =>
+      '<span class="dep-tag">' + safe(worker.name) + (worker.is_brigadier ? ' · бригадир' : '') + '</span>'
+    ).join('') : '<span class="node-info-muted">Состав не указан</span>') +
+    '</div></div>' +
+    '<div class="node-info-section"><h5>Операции · ' + brigadeOps.length + '</h5><div class="deps-list">' +
+    (brigadeOps.length ? brigadeOps.slice(0, 20).map((operation) =>
+      '<button type="button" class="dep-tag" onclick="highlightNode(' + Number(operation.op_number) + ')">#' +
+      safe(operation.op_number) + ' · ' + safe(operation.name) + '</button>'
+    ).join('') : '<span class="node-info-muted">Операции не назначены</span>') +
+    (brigadeOps.length > 20 ? '<span class="dep-tag">+' + (brigadeOps.length - 20) + '</span>' : '') +
+    '</div></div>' +
+    '<button class="btn btn-primary btn-sm" style="margin-top:16px;width:100%;" onclick="switchTab(\\'brigades\\');hideNodeInfo();">Открыть бригады</button>';
   panel.classList.add('active');
 }
 
@@ -6885,24 +6893,23 @@ function showGroupInfo(data) {
   const panel = document.getElementById('nodeInfoPanel');
   const nameEl = document.getElementById('nodeName');
   const detailsEl = document.getElementById('nodeDetails');
-  
-  if (!panel) return;
-  
-  nameEl.textContent = `📦 ${data.name}`;
-  detailsEl.innerHTML = `
-      <div class="node-info-row">
-          <span class="node-info-label">Бригад в группе:</span>
-          <span class="node-info-value">${data.brigades_count}</span>
-      </div>
-      <div class="node-info-row">
-          <span class="node-info-label">Всего рабочих:</span>
-          <span class="node-info-value">${data.workers_count}</span>
-      </div>
-      <button class="btn btn-primary btn-sm" style="margin-top: 16px; width: 100%;" onclick="switchTab('brigade-groups'); closeAllModals();">
-          📋 Перейти к группам
-      </button>
-  `;
-  
+  if (!panel || !nameEl || !detailsEl || !data) return;
+
+  const safe = (value) => escapeHtml(value == null || value === '' ? '—' : value);
+  const source = (window.brigadeGroupsData || []).find((item) => String(item.id) === String(data.group_id));
+  const brigades = source?.brigades || [];
+  nameEl.textContent = 'Группа · ' + (data.name || ('#' + data.group_id));
+  detailsEl.innerHTML =
+    '<div class="node-info-section"><h5>Состав группы</h5>' +
+    '<div class="node-info-row"><span class="node-info-label">Бригад</span><span class="node-info-value">' + safe(data.brigades_count) + '</span></div>' +
+    '<div class="node-info-row"><span class="node-info-label">Работников</span><span class="node-info-value">' + safe(data.workers_count) + '</span></div>' +
+    '</div><div class="node-info-section"><h5>Бригады</h5><div class="deps-list">' +
+    (brigades.length ? brigades.map((brigade) =>
+      '<span class="dep-tag">' + safe(brigade.name || ('Бригада ' + brigade.id)) +
+      ' · ' + safe(brigade.workers_count ?? '—') + ' чел.</span>'
+    ).join('') : '<span class="node-info-muted">Список бригад группы не загружен</span>') +
+    '</div></div>' +
+    '<button class="btn btn-primary btn-sm" style="margin-top:16px;width:100%;" onclick="switchTab(\\'brigade-groups\\');hideNodeInfo();">Открыть группы бригад</button>';
   panel.classList.add('active');
 }
 
@@ -6910,73 +6917,49 @@ function showEdgeInfo(data) {
   const panel = document.getElementById('nodeInfoPanel');
   const nameEl = document.getElementById('nodeName');
   const detailsEl = document.getElementById('nodeDetails');
-  
-  if (!panel) return;
-  
+  if (!panel || !nameEl || !detailsEl || !data) return;
+
+  const operations = (window.allOperationsCache && window.allOperationsCache.length)
+    ? window.allOperationsCache : (AdminState.operations || []);
+  const safe = (value) => escapeHtml(value == null || value === '' ? '—' : value);
+
   if (data.type === 'dependency') {
-      const sourceOp = AdminState.operations.find(o => o.op_number === data.sourceOp);
-      const targetOp = AdminState.operations.find(o => o.op_number === data.targetOp);
-      
-      nameEl.textContent = '🔗 Связь операций';
-      detailsEl.innerHTML = `
-          <div class="node-info-row">
-              <span class="node-info-label">Тип:</span>
-              <span class="node-info-value">Технологическая зависимость</span>
-          </div>
-          <div class="node-info-row">
-              <span class="node-info-label">От:</span>
-              <span class="node-info-value">#${data.sourceOp} ${sourceOp?.name || ''}</span>
-          </div>
-          <div class="node-info-row">
-              <span class="node-info-label">К:</span>
-              <span class="node-info-value">#${data.targetOp} ${targetOp?.name || ''}</span>
-          </div>
-          <div class="node-info-row">
-              <span class="node-info-label">Критический путь:</span>
-              <span class="node-info-value">${data.isCritical ? '✅ Да' : '❌ Нет'}</span>
-          </div>
-          <div class="node-info-row">
-              <span class="node-info-label">Статус:</span>
-              <span class="node-info-value">${data.sourceCompleted ? '✅ Путь открыт' : '🔒 Заблокирован'}</span>
-          </div>
-          
-          ${!data.sourceCompleted ? `
-          <div style="margin-top: 16px; padding: 14px; background: #fef2f2; border-radius: 10px;">
-              <strong style="color: #dc2626;">⚠️ Путь заблокирован</strong>
-              <p style="margin: 8px 0 0; font-size: 12px;">Операция #${data.sourceOp} ещё не завершена</p>
-          </div>
-          ` : ''}
-          
-          <div style="display: flex; gap: 10px; margin-top: 20px;">
-              <button class="btn btn-outline btn-sm" style="flex: 1;" onclick="highlightNode(${data.sourceOp})">
-                  🎯 К источнику
-              </button>
-              <button class="btn btn-outline btn-sm" style="flex: 1;" onclick="highlightNode(${data.targetOp})">
-                  🎯 К цели
-              </button>
-          </div>
-      `;
+    const sourceOp = operations.find((item) => String(item.op_number) === String(data.sourceOp));
+    const targetOp = operations.find((item) => String(item.op_number) === String(data.targetOp));
+    nameEl.textContent = 'Технологическая зависимость';
+    detailsEl.innerHTML =
+      '<div class="node-info-section"><h5>Связь операций</h5>' +
+      '<div class="node-info-row"><span class="node-info-label">Предшественник</span><span class="node-info-value">#' +
+      safe(data.sourceOp) + ' · ' + safe(sourceOp?.name) + '</span></div>' +
+      '<div class="node-info-row"><span class="node-info-label">Следующая</span><span class="node-info-value">#' +
+      safe(data.targetOp) + ' · ' + safe(targetOp?.name) + '</span></div>' +
+      '<div class="node-info-row"><span class="node-info-label">Критический путь</span><span class="node-info-value">' +
+      (data.isCritical ? 'Да' : 'Нет') + '</span></div>' +
+      '<div class="node-info-row"><span class="node-info-label">Состояние</span><span class="node-info-value">' +
+      (data.sourceCompleted ? 'Путь открыт' : 'Ожидает завершения предшественника') + '</span></div></div>' +
+      '<div class="node-info-actions"><button class="btn btn-outline btn-sm" onclick="highlightNode(' + Number(data.sourceOp) + ')">К предшественнику</button>' +
+      '<button class="btn btn-outline btn-sm" onclick="highlightNode(' + Number(data.targetOp) + ')">К операции</button></div>';
   } else if (data.type === 'assignment') {
-      nameEl.textContent = '🔗 Назначение';
-      detailsEl.innerHTML = `
-          <div class="node-info-row">
-              <span class="node-info-label">Тип:</span>
-              <span class="node-info-value">Бригада → Операция</span>
-          </div>
-          <div class="node-info-row">
-              <span class="node-info-label">Бригада ID:</span>
-              <span class="node-info-value">${data.brigade_id}</span>
-          </div>
-          <div class="node-info-row">
-              <span class="node-info-label">Операция:</span>
-              <span class="node-info-value">#${data.op_number}</span>
-          </div>
-      `;
+    const brigade = (AdminState.brigades || []).find((item) => String(item.id) === String(data.brigade_id));
+    const operation = operations.find((item) => String(item.op_number) === String(data.op_number));
+    nameEl.textContent = 'Назначение ресурса';
+    detailsEl.innerHTML =
+      '<div class="node-info-row"><span class="node-info-label">Бригада</span><span class="node-info-value">' +
+      safe(brigade?.name || data.brigade_id) + '</span></div>' +
+      '<div class="node-info-row"><span class="node-info-label">Операция</span><span class="node-info-value">#' +
+      safe(data.op_number) + ' · ' + safe(operation?.name) + '</span></div>' +
+      '<button class="btn btn-outline btn-sm" style="margin-top:12px;width:100%;" onclick="highlightNode(' +
+      Number(data.op_number) + ')">Показать операцию</button>';
+  } else if (data.type === 'membership') {
+    nameEl.textContent = 'Связь группы и бригады';
+    detailsEl.innerHTML =
+      '<div class="node-info-row"><span class="node-info-label">Группа</span><span class="node-info-value">' +
+      safe(data.source) + '</span></div><div class="node-info-row"><span class="node-info-label">Бригада</span><span class="node-info-value">' +
+      safe(data.target) + '</span></div>';
   } else {
-      nameEl.textContent = '🔗 Связь';
-      detailsEl.innerHTML = `<p>Тип: ${data.type || 'неизвестно'}</p>`;
+    nameEl.textContent = 'Связь графа';
+    detailsEl.innerHTML = '<p class="node-info-empty">Тип связи: ' + safe(data.type || 'неизвестно') + '</p>';
   }
-  
   panel.classList.add('active');
 }
 
