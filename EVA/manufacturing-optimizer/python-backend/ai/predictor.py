@@ -264,9 +264,14 @@ class Predictor:
                         "SELECT value FROM ml_training_state WHERE key='active_version'"
                     ).fetchone()
                 model_version = row[0] if row else "unversioned"
+            task_id = str(task.get("id") or "").strip()
+            op_number = task.get("op_number")
+            if not op_number and task_id.upper().startswith("T") and task_id[1:].isdigit():
+                op_number = task_id[1:]
             MLMonitoringStore(str(db_path)).record_prediction({
                 **task,
                 "operation_id": task.get("id"),
+                "op_number": op_number,
                 "predicted_delay_days": prediction.get("expected_delay_days", 0),
                 "model_version": model_version,
                 "features": {
