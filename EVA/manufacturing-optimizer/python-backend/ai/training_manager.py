@@ -165,7 +165,7 @@ class MLTrainingManager:
                     active_mae = _mae(y_valid, active_predictions)
 
                 # If an active model exists, require a measurable non-regression.
-                promoted = active_mae is None or candidate_mae <= active_mae + 1e-9
+                promoted = dataset_kind != "synthetic_demo" and (active_mae is None or candidate_mae <= active_mae + 1e-9)
                 version = datetime.now(timezone.utc).strftime("v%Y%m%dT%H%M%SZ") + f"-r{run_id}"
                 version_dir = self.versions_dir / version
                 shutil.copytree(tmp, version_dir)
@@ -201,12 +201,12 @@ class MLTrainingManager:
                         conn.execute("INSERT OR REPLACE INTO ml_training_state(key,value) VALUES('active_version',?)", (version,))
                 else:
                     with self._connect() as conn:
-                        conn.execute("UPDATE ml_model_versions SET status='rejected' WHERE version=?", (version,))
+                        conn.execute("UPDATE ml_model_versions SET status=? WHERE version=?", ("candidate_only" if dataset_kind == "synthetic_demo" else "rejected", version))
 
                 return self._finish(
-                    run_id, "promoted" if promoted else "rejected", total, len(train_rows), len(validation_rows),
+                    run_id, "promoted" if promoted else ("candidate_only" if dataset_kind == "synthetic_demo" else "rejected"), total, len(train_rows), len(validation_rows),
                     candidate_mae, active_mae, promoted, version,
-                    "Кандидат опубликован" if promoted else "Кандидат хуже действующей модели; активная версия сохранена",
+                    ("Кандидат опубликован" if promoted else ("Демо-кандидат сохранён отдельно и не заменяет производственную модель" if dataset_kind == "synthetic_demo" else "Кандидат хуже действующей модели; активная версия сохранена")),
                 )
         except Exception as exc:
             logger.exception("NEVZ ML training run failed")
