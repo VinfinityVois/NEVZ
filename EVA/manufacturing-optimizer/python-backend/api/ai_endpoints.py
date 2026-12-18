@@ -1071,7 +1071,18 @@ def training_feedback(payload: dict = Body(...)):
         merged = [s for s in existing if str(s.get("op_number") or "") != opn]
         merged.append(sample)
         n = sync_samples_to_training_table(path, merged)
-        return {"success": True, "accepted": True, "samples_total": n, "op_number": opn}
+        monitoring = {"recorded": False}
+        try:
+            from ai.ml_monitoring import MLMonitoringStore
+            monitoring = MLMonitoringStore(path).record_actual(payload)
+        except Exception:
+            # Training-data ingestion must not fail because optional observability
+            # storage is unavailable; the operation remains in the source DB.
+            logger.exception("Could not append operation outcome to ML monitoring ledger")
+        return {
+            "success": True, "accepted": True, "samples_total": n,
+            "op_number": opn, "monitoring": monitoring,
+        }
     except Exception as e:
         logger.exception("training_feedback")
         return {"success": False, "detail": str(e)}
