@@ -3,6 +3,7 @@ const $ = (id) => document.getElementById(id);
 let pollTimer = null;
 let lastState = null;
 let busy = false;
+let actionBusy = false;
 
 function escapeText(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -30,6 +31,36 @@ function setStatus(text, type = 'info') {
   el.textContent = text;
   el.dataset.state = type;
 }
+
+function formatCount(value) {
+  const number = Number(value);
+  return Number.isFinite(number)
+    ? Math.max(0, number).toLocaleString('ru-RU', { maximumFractionDigits: 0 })
+    : '—';
+}
+
+function clampPercent(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.min(100, Math.max(0, number)) : 0;
+}
+
+function syncControls(state = lastState) {
+  const currentState = state?.state || 'stopped';
+  const running = currentState === 'running';
+  const paused = currentState === 'paused';
+  const controls = {
+    simulationStart: !actionBusy && !running && !paused,
+    simulationPause: !actionBusy && running,
+    simulationResume: !actionBusy && paused,
+    simulationStep: !actionBusy && paused,
+    simulationStop: !actionBusy && !['stopped', 'completed'].includes(currentState),
+    simulationInjectEvent: !actionBusy
+  };
+  Object.entries(controls).forEach(([id, enabled]) => {
+    const element = $(id);
+    if (element) element.disabled = !enabled;
+  });
+}
 function renderResources(state) {
   const posts = $('simulationPosts');
   const brigades = $('simulationBrigades');
@@ -37,24 +68,24 @@ function renderResources(state) {
     const status = item.status === 'maintenance' ? 'Простой' : item.status === 'busy' ? 'Занят' : 'Свободен';
     return '<article class="sim-resource-card is-' + escapeText(item.status) + '">' +
       '<div class="sim-resource-top"><strong>' + escapeText(item.name) + '</strong><span>' + status + '</span></div>' +
-      '<div class="sim-resource-value">' + item.active_operations + ' активных</div>' +
-      '<small>Назначено операций: ' + item.operations_total + '</small></article>';
+      '<div class="sim-resource-value">' + formatCount(item.active_operations) + ' активных</div>' +
+      '<small>Назначено операций: ' + formatCount(item.operations_total) + '</small></article>';
   }).join('') || '<p class="sim-muted">Нет данных по постам.</p>';
   const shifts = $('simulationShifts');
   if (shifts) shifts.innerHTML = (state.shifts || []).map((item) => {
     const active = Number(item.active_operations) || 0;
     const total = Number(item.operations_total) || 0;
     const completed = Number(item.completed_operations) || 0;
-    const load = Math.min(100, Number(item.load_percent) || 0);
-    return '<article class="sim-shift-card"><div class="sim-resource-top"><strong>' + escapeText(item.name) + '</strong><span>' + active + ' активно</span></div>' +
-      '<div class="sim-shift-track"><i style="width:' + load + '%"></i></div><small>Операций: ' + total + ' · Завершено: ' + completed + '</small></article>';
+    const load = clampPercent(item.load_percent);
+    return '<article class="sim-shift-card"><div class="sim-resource-top"><strong>' + escapeText(item.name) + '</strong><span>' + formatCount(active) + ' активно</span></div>' +
+      '<div class="sim-shift-track" role="progressbar" aria-label="Загрузка ' + escapeText(item.name) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + load.toFixed(1) + '" aria-valuetext="' + load.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' процентов"><i style="width:' + load.toFixed(1) + '%"></i></div><small>Операций: ' + formatCount(total) + ' · Завершено: ' + formatCount(completed) + '</small></article>';
   }).join('') || '<p class="sim-muted">Нет данных по сменам.</p>';
   if (brigades) brigades.innerHTML = (state.brigades || []).map((item) => {
     const status = item.status === 'unavailable' ? 'Недоступна' : item.status === 'busy' ? 'Работает' : 'Свободна';
     return '<article class="sim-resource-card is-' + escapeText(item.status) + '">' +
       '<div class="sim-resource-top"><strong>' + escapeText(item.name) + '</strong><span>' + status + '</span></div>' +
-      '<div class="sim-resource-value">' + item.active_operations + ' активных</div>' +
-      '<small>Назначено операций: ' + item.operations_total + '</small></article>';
+      '<div class="sim-resource-value">' + formatCount(item.active_operations) + ' активных</div>' +
+      '<small>Назначено операций: ' + formatCount(item.operations_total) + '</small></article>';
   }).join('') || '<p class="sim-muted">Нет данных по бригадам.</p>';
 }
 function renderTasks(state) {
@@ -70,7 +101,7 @@ function renderTasks(state) {
       '<div class="sim-task-progress"><div><i style="width:' + width + '%"></i></div><b>' + width.toFixed(0) + '%</b></div></div>';
   }).join('') || '<p class="sim-muted">Запустите симуляцию, чтобы увидеть операции.</p>';
   if (Number(state.tasks_total) > Number(state.tasks_visible)) {
-    box.insertAdjacentHTML('beforeend', '<p class="sim-muted">Показаны ' + state.tasks_visible + ' из ' + state.tasks_total + ' операций. Счётчики и загрузка ресурсов учитывают весь выбранный горизонт.</p>');
+    box.insertAdjacentHTML('beforeend', '<p class="sim-muted">Показаны ' + formatCount(state.tasks_visible) + ' из ' + formatCount(state.tasks_total) + ' операций. Счётчики и загрузка ресурсов учитывают весь выбранный горизонт.</p>');
   }
 }
 function renderEvents(state) {
@@ -96,48 +127,73 @@ function render(state) {
   if (!state) return;
   lastState = state;
   const counts = state.counts || {};
+  const progress = clampPercent(state.progress_percent);
+  const virtualTime = state.virtual_time ? new Date(state.virtual_time) : null;
+  const clockLabel = virtualTime && !Number.isNaN(virtualTime.getTime())
+    ? virtualTime.toLocaleString('ru-RU') : '—';
   const mapping = [
-    ['simulationClock', state.virtual_time ? new Date(state.virtual_time).toLocaleString('ru-RU') : '—'],
-    ['simulationCompleted', counts.completed || 0],
-    ['simulationActive', counts.in_progress || 0],
-    ['simulationWaiting', counts.pending || 0],
-    ['simulationTotal', counts.total || 0],
-    ['simulationProgressText', (state.progress_percent || 0).toFixed(1) + '%']
+    ['simulationClock', clockLabel],
+    ['simulationCompleted', formatCount(counts.completed)],
+    ['simulationActive', formatCount(counts.in_progress)],
+    ['simulationWaiting', formatCount(counts.pending)],
+    ['simulationTotal', formatCount(counts.total)],
+    ['simulationProgressText', progress.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%']
   ];
   mapping.forEach(([id, value]) => { if ($(id)) $(id).textContent = value; });
-  if ($('simulationProgress')) $('simulationProgress').style.width = (state.progress_percent || 0) + '%';
-  const running = state.state === 'running';
-  const paused = state.state === 'paused';
-  if ($('simulationStart')) $('simulationStart').disabled = running || paused;
-  if ($('simulationPause')) $('simulationPause').disabled = !running;
-  if ($('simulationResume')) $('simulationResume').disabled = !paused;
-  if ($('simulationStep')) $('simulationStep').disabled = !paused;
-  if ($('simulationStop')) $('simulationStop').disabled = state.state === 'stopped';
-  if ($('simulationState')) $('simulationState').textContent =
-    state.state === 'running' ? 'Производство выполняется' :
-    state.state === 'paused' ? 'На паузе' :
-    state.state === 'completed' ? 'Все операции завершены' : 'Остановлено';
+  const progressBar = $('simulationProgressBar');
+  const progressFill = $('simulationProgress');
+  if (progressFill) progressFill.style.width = progress.toFixed(1) + '%';
+  if (progressBar) {
+    progressBar.setAttribute('aria-valuenow', progress.toFixed(1));
+    progressBar.setAttribute('aria-valuetext', progress.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' процентов');
+  }
+
+  const stateLabels = {
+    running: 'Производство выполняется',
+    paused: 'На паузе',
+    completed: 'Все операции завершены',
+    stopped: 'Остановлено'
+  };
+  const safeState = Object.prototype.hasOwnProperty.call(stateLabels, state.state)
+    ? state.state : 'stopped';
+  const stateElement = $('simulationState');
+  if (stateElement) {
+    stateElement.textContent = stateLabels[safeState];
+    stateElement.dataset.state = safeState;
+  }
   if ($('simulationCalendarNote')) $('simulationCalendarNote').textContent = state.calendar_note || '';
   if (state.last_error) setStatus('Ошибка симуляции: ' + state.last_error, 'error');
-  else setStatus('Обновлено · скорость ' + state.speed + '× · состояние изолировано от основной БД', 'success');
+  else setStatus('Обновлено · скорость ' + formatCount(state.speed) + '× · состояние изолировано от основной БД', 'success');
+
+  syncControls(state);
   renderResources(state);
   renderTasks(state);
   renderEvents(state);
   updateEventTargets(state);
 }
 async function refresh() {
-  if (busy) return;
+  if (busy || actionBusy) return;
   busy = true;
   try { const state = await request('/status'); render(state); }
   catch (error) { setStatus(error.message, 'error'); }
   finally { busy = false; }
 }
 async function action(path, body) {
+  if (actionBusy) return null;
+  actionBusy = true;
+  syncControls(lastState);
+  setStatus('Выполняется команда симулятору…', 'info');
   try {
     const state = await request(path, 'POST', body);
     render(state);
     return state;
-  } catch (error) { setStatus(error.message, 'error'); return null; }
+  } catch (error) {
+    setStatus(error.message, 'error');
+    return null;
+  } finally {
+    actionBusy = false;
+    syncControls(lastState);
+  }
 }
 function init() {
   if (!$('simulationStart')) return;

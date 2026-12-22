@@ -449,10 +449,10 @@
                 <div class="tab-pane" id="graph-tab">
                     <div class="graph-rpg-container">
                         <!-- Холст для графа -->
-                        <div id="cyGraph"></div>
+                        <div id="cyGraph" role="region" aria-label="Граф зависимостей производственных операций" tabindex="0"></div>
                         
                         <!-- Загрузка -->
-                        <div class="graph-loading" id="graphLoading">
+                        <div class="graph-loading" id="graphLoading" role="status" aria-live="polite" aria-atomic="true">
                             <div class="spinner"></div>
                             <p>Построение графа процессов...</p>
                         </div>
@@ -460,13 +460,13 @@
                         <!-- Верхняя панель инструментов -->
                         <div class="graph-toolbar-top">
                             <div class="graph-toolbar-group">
-                                <button class="graph-toolbar-btn" onclick="window.cy?.fit(50)" title="Вписать всё">
+                                <button type="button" class="graph-toolbar-btn" aria-controls="cyGraph" onclick="window.cy?.fit(50)" title="Вписать всё">
                                     <svg viewBox="0 0 20 20" fill="currentColor" width="18" height="18">
                                         <rect x="2" y="2" width="16" height="16" rx="2" stroke="currentColor" stroke-width="1.5" fill="none"/>
                                     </svg>
                                     Вписать
                                 </button>
-                                <button class="graph-toolbar-btn" onclick="window.cy?.center(); window.cy?.zoom(1)" title="Сбросить вид">
+                                <button type="button" class="graph-toolbar-btn" aria-controls="cyGraph" onclick="window.cy?.center(); window.cy?.zoom(1)" title="Сбросить вид">
                                     <svg viewBox="0 0 20 20" fill="currentColor" width="18" height="18">
                                         <circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.5" fill="none"/>
                                         <circle cx="10" cy="10" r="2" fill="currentColor"/>
@@ -476,7 +476,7 @@
                             </div>
                             
                             <div class="graph-toolbar-group">
-                                <select id="graphLayoutSelect" class="graph-select" onchange="changeGraphLayout(this.value)">
+                                <select id="graphLayoutSelect" class="graph-select" aria-label="Алгоритм расположения графа" onchange="changeGraphLayout(this.value)">
                                     <option value="dagre:LR">➡️ Dagre слева→направо</option>
                                     <option value="dagre:TB">⬇️ Dagre сверху→вниз</option>
                                     <option value="elk">🌳 ELK иерархия</option>
@@ -489,10 +489,10 @@
                             </div>
                             
                             <div class="graph-toolbar-group">
-                                <label class="graph-filter"><input type="checkbox" id="toggleCriticalPath" checked> Критический путь</label>
-                                <label class="graph-filter"><input type="checkbox" id="toggleAdvantagePath"> Выгодный (кратчайший) путь</label>
+                                <label class="graph-filter"><input type="checkbox" id="toggleCriticalPath" checked aria-controls="cyGraph"> Критический путь</label>
+                                <label class="graph-filter"><input type="checkbox" id="toggleAdvantagePath" aria-controls="cyGraph"> Выгодный (кратчайший) путь</label>
                                 <label class="graph-checkbox">
-                                    <input type="checkbox" id="showCompleted" checked onchange="toggleCompleted(this.checked)"> Показывать завершённые
+                                    <input type="checkbox" id="showCompleted" checked aria-controls="cyGraph" onchange="toggleCompleted(this.checked)"> Показывать завершённые
                                 </label>
                                 <!-- <span class="dep-tag" onclick="focusOperationByNumber(436)">#436</span> -->
                             </div>
@@ -566,14 +566,14 @@
                         
                         <!-- Контролы зума -->
                         <div class="graph-controls">
-                            <button class="graph-control-btn" onclick="window.cy?.zoom(window.cy.zoom() * 1.3)" title="Приблизить">
+                            <button type="button" class="graph-control-btn" aria-label="Приблизить граф" aria-controls="cyGraph" onclick="window.cy?.zoom(window.cy.zoom() * 1.3)" title="Приблизить">
                                 <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16">
                                     <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.5" fill="none"/>
                                     <path d="M13 13L18 18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
                                     <path d="M6 9h6M9 6v6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
                                 </svg>
                             </button>
-                            <button class="graph-control-btn" onclick="window.cy?.zoom(window.cy.zoom() * 0.7)" title="Отдалить">
+                            <button type="button" class="graph-control-btn" aria-label="Отдалить граф" aria-controls="cyGraph" onclick="window.cy?.zoom(window.cy.zoom() * 0.7)" title="Отдалить">
                                 <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16">
                                     <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.5" fill="none"/>
                                     <path d="M13 13L18 18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
@@ -586,7 +586,7 @@
                         <div class="graph-node-info" id="nodeInfoPanel">
                             <div class="node-info-header">
                                 <h4 id="nodeName">Операция</h4>
-                                <button class="node-info-close" onclick="hideNodeInfo()">&times;</button>
+                                <button type="button" class="node-info-close" aria-label="Закрыть сведения об операции" onclick="hideNodeInfo()">&times;</button>
                             </div>
                             <div class="node-info-body" id="nodeDetails">
                                 <!-- Динамическое содержимое -->
@@ -1048,14 +1048,14 @@
                                 <h2>Производственный симулятор</h2>
                                 <p>Изолированное виртуальное выполнение операций на копии текущего плана. Основная база не изменяется.</p>
                             </div>
-                            <div class="simulation-state-pill" id="simulationState">Остановлено</div>
+                            <div class="simulation-state-pill" id="simulationState" role="status" aria-live="polite" aria-atomic="true" data-state="stopped">Остановлено</div>
                         </header>
                         <section class="simulation-control-section">
                             <div class="simulation-control-main">
                                 <div class="simulation-clock-block">
                                     <span>Виртуальное время</span>
                                     <strong id="simulationClock">—</strong>
-                                    <small id="simulationStatus" data-state="info">Ожидание запуска</small>
+                                    <small id="simulationStatus" data-state="info" role="status" aria-live="polite" aria-atomic="true">Ожидание запуска</small>
                                 </div>
                                 <div class="simulation-control-actions">
                                     <label class="simulation-speed-control">Горизонт<select id="simulationHorizon" class="input"><option value="1">Сутки</option><option value="30" selected>Месяц</option><option value="90">3 месяца</option><option value="180">Полгода</option><option value="365">Год</option></select></label>
@@ -1078,7 +1078,7 @@
                                     </label>
                                 </div>
                             </div>
-                            <div class="simulation-progress-line"><div id="simulationProgress"></div></div>
+                            <div class="simulation-progress-line" id="simulationProgressBar" role="progressbar" aria-label="Выполнение плана симуляции" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0 процентов"><div id="simulationProgress"></div></div>
                             <div class="simulation-progress-meta"><span>Выполнение плана</span><strong id="simulationProgressText">0%</strong></div>
                             <p class="simulation-calendar-note" id="simulationCalendarNote">Симуляция изолирована от рабочей БД.</p>
                         </section>

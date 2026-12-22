@@ -150,6 +150,7 @@ jobs:
           const tokens = fs.readFileSync(`${renderer}/css/nevz-admin-design-system.css`, 'utf8');
           const responsive = fs.readFileSync(`${renderer}/js/admin/nevz-responsive-ui.js`, 'utf8');
           const adminMain = fs.readFileSync(`${renderer}/js/admin/admin-main.js`, 'utf8');
+          const simulator = fs.readFileSync(`${renderer}/js/admin/production-simulator.js`, 'utf8');
           const aiPanel = fs.readFileSync(`${renderer}/js/admin/ai-panel.js`, 'utf8');
           const aiApi = fs.readFileSync('python-backend/api/ai_endpoints.py', 'utf8');
           const adapter = fs.readFileSync('python-backend/db_adapter.py', 'utf8');
@@ -269,6 +270,15 @@ jobs:
           assert.match(polish, /\.nevz-peer-picker-modal/);
           assert.match(polish, /#settings-tab \.settings-ui-grid/);
           assert.match(polish, /#simulation-tab \.simulation-control-actions/);
+          assert.match(html, /id="cyGraph" role="region" aria-label="Граф зависимостей производственных операций"/);
+          assert.match(html, /aria-label="Приблизить граф"/);
+          assert.match(html, /aria-label="Отдалить граф"/);
+          assert.match(html, /id="simulationProgressBar" role="progressbar"/);
+          assert.match(html, /aria-valuetext="0 процентов"/);
+          assert.match(simulator, /function clampPercent\(value\)/);
+          assert.match(simulator, /progressBar\.setAttribute\('aria-valuenow'/);
+          assert.match(simulator, /if \(actionBusy\) return null/);
+          assert.match(simulator, /formatCount\(item\.active_operations\)/);
           assert.match(adminMain, /async function persistGanttDates\(opNumber, startStr, endStr, durationHours = null\)/);
           assert.match(adminMain, /persistGanttDates\(op\.op_number, startInput\.value, endInput\.value, durationHours\)/);
           assert.equal((adminMain.match(/const isDate = \(value\) => \{/g) || []).length, 2);
