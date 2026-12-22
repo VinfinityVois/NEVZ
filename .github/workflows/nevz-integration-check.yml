@@ -186,7 +186,9 @@ jobs:
           assert.match(polish, /#simulation-tab \.simulation-control-actions/);
           assert.match(responsive, /applyChartPalette/);
           assert.match(responsive, /aria-expanded/);
+          assert.match(responsive, /controlledIds\.join\(' '\)/);
           assert.match(responsive, /focusable/);
+          assert.match(polish, /sidebar\.mobile-open\.collapsed \.nav-item span/);
           assert.match(motion, /prefers-reduced-motion/);
           assert.match(motion, /motionPreference\.addEventListener/);
 
