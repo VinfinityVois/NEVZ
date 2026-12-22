@@ -644,6 +644,19 @@ html[data-theme="light"] .loading-overlay {
   background: rgba(243,246,251,.9) !important;
 }
 
+/* Worker density preference applies to the task dashboard only. */
+.hub-layout[data-density="compact"] #page-tasks .card-header {
+  padding: 10px 14px;
+}
+.hub-layout[data-density="compact"] #page-tasks .card-body {
+  padding: 12px 14px;
+}
+.hub-layout[data-density="compact"] #page-tasks .bento { gap: 12px; }
+.hub-layout[data-density="compact"] #page-tasks .bento-main { min-height: 280px; }
+.hub-layout[data-density="compact"] #page-tasks .bento-side { gap: 8px; }
+.hub-layout[data-density="compact"] #page-tasks .kpi-card { padding: 12px; }
+.hub-layout[data-density="compact"] #page-tasks .task-info-grid { gap: 8px; }
+
 @media (max-width: 1100px) {
   .hub-page { padding: 16px; }
   .hub-page .bento,
