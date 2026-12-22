@@ -280,6 +280,8 @@ jobs:
           assert.match(electronMain, /devTools: UI_QA_MODE/);
           assert.match(electronMain, /UI_QA_WINDOW_OPTIONS/);
           assert.match(uiQaScript, /create_demo_database\.py/);
+          assert.match(uiQaScript, /will be copied without modification/);
+          assert.doesNotMatch(uiQaScript, /create_demo_database\.py'\) --reset/);
           assert.match(uiQaScript, /NEVZ_UI_QA_DB_PATH/);
           assert.match(uiQaScript, /NEVZ_ADMIN_PASSWORD_HASH/);
           assert.match(uiQaScript, /qa-worker/);
