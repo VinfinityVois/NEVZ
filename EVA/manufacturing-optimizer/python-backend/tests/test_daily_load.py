@@ -84,6 +84,33 @@ def ensure_api_server():
 
 
 @pytest.fixture(scope="module")
+def admin_headers():
+    """
+    Авторизует интеграционные HTTP-тесты отдельной тестовой учётной записью.
+    Пароль передаётся только через окружение и не хранится в репозитории.
+    """
+    password = os.getenv("NEVZ_TEST_ADMIN_PASSWORD")
+    if not password:
+        pytest.fail(
+            "Для HTTP-интеграционных тестов задайте NEVZ_TEST_ADMIN_PASSWORD "
+            "в окружении процесса pytest."
+        )
+
+    response = requests.post(
+        f"{BASE}/auth/login",
+        json={"login": "admin", "password": password},
+        timeout=30,
+    )
+    assert response.status_code == 200, (
+        "Не удалось авторизовать тестового администратора: "
+        f"{response.status_code}: {response.text[:500]}"
+    )
+    token = response.json().get("token")
+    assert token, "API не вернул Bearer-токен после успешной авторизации."
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture(scope="module")
 def day_ops():
     profile = build_day_profile(date.today())
     return generate_operations_for_day(profile), profile
@@ -103,22 +130,24 @@ def test_no_orphan_dependencies(day_ops):
     assert orphans == [], f"битые связи: {orphans[:10]}"
 
 
-def test_api_operations_count():
-    r = requests.get(f"{BASE}/operations", timeout=30)
+def test_api_operations_count(admin_headers):
+    r = requests.get(f"{BASE}/operations", headers=admin_headers, timeout=30)
     assert r.status_code == 200
     ops = r.json()
     assert len(ops) >= 20
 
 
-def test_cpm_returns_path():
-    r = requests.post(f"{BASE}/calculate-cpm", json={}, timeout=60)
+def test_cpm_returns_path(admin_headers):
+    r = requests.post(
+        f"{BASE}/calculate-cpm", json={}, headers=admin_headers, timeout=60
+    )
     assert r.status_code == 200
     data = r.json()
     path = data.get("critical_path") or data.get("criticalPath") or []
     assert len(path) >= 1
 
 
-def test_ai_optimize_smoke():
+def test_ai_optimize_smoke(admin_headers):
     """
     Контракт /ai/build-plan (см. api/ai_endpoints.py::BuildPlanRequest):
     ожидает {"tasks": [...], "brigades": [...]}, а не "operations" —
@@ -131,7 +160,17 @@ def test_ai_optimize_smoke():
     на 8 при конвертации — если оставить как есть, задачи с duration=8
     превратятся в "8 дней" вместо "1 дня" и план разъедет по срокам.
     """
-    ops = requests.get(f"{BASE}/operations", timeout=30).json()
+    operations_response = requests.get(
+        f"{BASE}/operations", headers=admin_headers, timeout=30
+    )
+    assert operations_response.status_code == 200, (
+        f"Не удалось получить операции: "
+        f"{operations_response.status_code}: {operations_response.text[:500]}"
+    )
+    ops = operations_response.json()
+    assert isinstance(ops, list), (
+        f"/operations должен вернуть список, получено: {type(ops).__name__}"
+    )
     assert ops, "нет операций — сначала примени сценарий дня (apply_daily_scenario.py)"
 
     def to_duration_days(op):
@@ -162,6 +201,7 @@ def test_ai_optimize_smoke():
     r = requests.post(
         f"{BASE}/ai/build-plan",
         json={"tasks": tasks, "brigades": brigades, "horizon": "month"},
+        headers=admin_headers,
         timeout=120,
     )
     assert r.status_code == 200, f"{r.status_code}: {r.text[:500]}"
