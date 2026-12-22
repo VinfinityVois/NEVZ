@@ -145,14 +145,14 @@
 .admin-layout [style*="color: #334155"],
 .admin-layout [style*="color:#334155"] { color: var(--nv-muted) !important; }
 
-html[data-theme="dark"] .admin-layout .nevz-legacy-bright-surface {
+html[data-theme="dark"] .nevz-legacy-bright-surface {
   color: var(--nv-text-soft) !important;
   background: var(--nv-surface-2) !important;
   background-image: none !important;
   border-color: var(--nv-border) !important;
   box-shadow: var(--nv-shadow-sm);
 }
-html[data-theme="dark"] .admin-layout .nevz-legacy-dark-text {
+html[data-theme="dark"] .nevz-legacy-dark-text {
   color: var(--nv-text-soft) !important;
 }
 
