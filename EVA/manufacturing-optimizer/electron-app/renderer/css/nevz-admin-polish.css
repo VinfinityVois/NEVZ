@@ -2314,3 +2314,72 @@ html[data-theme="light"] .modal-overlay { background: rgba(29, 48, 70, .28) !imp
   #ai-tab .nevz-ai-anomaly-item { flex-direction: column; }
   #ai-tab .nevz-ai-quality-heading { align-items: flex-start; flex-direction: column; }
 }
+
+
+/* Six-post configuration and calendar preview editors. */
+#ai-tab .nevz-ai-config-card {
+  min-width: 0; overflow: hidden; color: var(--nv-text-soft);
+  background: var(--nv-surface) !important; border: 1px solid var(--nv-border) !important;
+  border-radius: var(--nv-radius-md); box-shadow: var(--nv-shadow-sm);
+}
+#ai-tab .nevz-ai-config-card > .card-header {
+  padding: 14px 17px; color: var(--nv-text) !important;
+  background: var(--nv-surface-2) !important; border-bottom: 1px solid var(--nv-border);
+}
+#ai-tab .nevz-ai-config-card > .card-header .card-title { margin: 0; }
+#ai-tab .nevz-ai-config-card > div[style*="padding:16px"] { padding: clamp(12px, 2vw, 18px) !important; }
+#ai-tab .nevz-ai-config-intro { display: grid; gap: 8px; margin-bottom: 13px; }
+#ai-tab .nevz-ai-config-intro p { margin: 0; color: var(--nv-text-soft); font-size: 12px; line-height: 1.55; }
+#ai-tab .nevz-ai-config-safety {
+  justify-self: start; padding: 5px 9px; color: var(--nv-warning);
+  background: color-mix(in srgb, var(--nv-warning) 9%, var(--nv-surface));
+  border: 1px solid color-mix(in srgb, var(--nv-warning) 26%, var(--nv-border));
+  border-radius: 8px; font-size: 10px; font-weight: 750;
+}
+#ai-tab .nevz-ai-config-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+#ai-tab .nevz-ai-config-actions > button { min-height: 38px; }
+#ai-tab .nevz-ai-config-label { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; margin: 12px 0 7px; color: var(--nv-text-soft); font-size: 12px; font-weight: 750; }
+#ai-tab .nevz-ai-config-label span { color: var(--nv-muted); font-size: 10px; font-weight: 550; }
+#ai-tab .nevz-ai-json-editor {
+  display: block; width: 100%; min-width: 0; min-height: 250px; box-sizing: border-box;
+  padding: 13px 14px; color: var(--nv-text) !important; background: var(--nv-bg-elevated) !important;
+  border: 1px solid var(--nv-border-strong) !important; border-radius: 10px;
+  font: 12px/1.6 "JetBrains Mono", Consolas, monospace; tab-size: 2; white-space: pre; overflow: auto; resize: vertical;
+}
+#ai-tab .nevz-ai-json-editor-compact { min-height: 112px; }
+#ai-tab .nevz-ai-json-editor:focus-visible { outline: 2px solid var(--nv-brand); outline-offset: 2px; border-color: var(--nv-brand) !important; box-shadow: var(--nv-focus); }
+#ai-tab .nevz-ai-config-hint { margin: 7px 0 0; color: var(--nv-muted); font-size: 10px; line-height: 1.55; }
+#ai-tab .nevz-ai-config-hint code { padding: 2px 4px; color: var(--nv-cyan); background: var(--nv-surface-2); border: 1px solid var(--nv-border); border-radius: 4px; font-size: 10px; }
+#ai-tab .nevz-ai-config-status {
+  display: inline-flex; align-items: center; min-height: 30px; max-width: 100%; margin-top: 11px; padding: 6px 9px;
+  color: var(--nv-muted); background: var(--nv-surface-2); border: 1px solid var(--nv-border);
+  border-radius: 8px; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere;
+}
+#ai-tab .nevz-ai-config-status[data-state="loading"] { color: var(--nv-brand); border-color: color-mix(in srgb, var(--nv-brand) 28%, var(--nv-border)); }
+#ai-tab .nevz-ai-config-status[data-state="success"] { color: var(--nv-success); background: color-mix(in srgb, var(--nv-success) 8%, var(--nv-surface)); border-color: color-mix(in srgb, var(--nv-success) 28%, var(--nv-border)); }
+#ai-tab .nevz-ai-config-status[data-state="warning"] { color: var(--nv-warning); background: color-mix(in srgb, var(--nv-warning) 8%, var(--nv-surface)); border-color: color-mix(in srgb, var(--nv-warning) 28%, var(--nv-border)); }
+#ai-tab .nevz-ai-config-status[data-state="error"] { color: var(--nv-danger); background: color-mix(in srgb, var(--nv-danger) 8%, var(--nv-surface)); border-color: color-mix(in srgb, var(--nv-danger) 28%, var(--nv-border)); }
+#ai-tab .nevz-ai-config-result {
+  max-width: 100%; margin: 9px 0 0; padding: 11px 13px; color: var(--nv-text-soft); background: var(--nv-bg-elevated);
+  border: 1px solid var(--nv-border); border-radius: 9px; font: 11px/1.55 "JetBrains Mono", Consolas, monospace;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+#ai-tab .nevz-ai-config-result[hidden] { display: none !important; }
+#ai-tab .nevz-ai-calendar-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 13px; }
+#ai-tab .nevz-ai-config-input {
+  width: 100%; min-width: 0; min-height: 40px; box-sizing: border-box; padding: 9px 10px;
+  color: var(--nv-text) !important; background: var(--nv-bg-elevated) !important;
+  border: 1px solid var(--nv-border-strong) !important; border-radius: 9px; font: 13px Inter, sans-serif;
+}
+#ai-tab .nevz-ai-config-input:focus-visible { outline: 2px solid var(--nv-brand); outline-offset: 2px; box-shadow: var(--nv-focus); }
+#ai-tab .nevz-ai-calendar-result {
+  display: none; margin-top: 11px; padding: 11px 13px; color: var(--nv-text-soft); background: var(--nv-surface-2);
+  border: 1px solid var(--nv-border); border-radius: 9px; font-size: 11px; line-height: 1.55; overflow-wrap: anywhere;
+}
+#ai-tab .nevz-ai-calendar-result.is-visible { display: block; }
+#ai-tab .nevz-ai-calendar-result.is-error { color: var(--nv-danger); background: color-mix(in srgb, var(--nv-danger) 8%, var(--nv-surface)); border-color: color-mix(in srgb, var(--nv-danger) 28%, var(--nv-border)); }
+@media (max-width: 760px) {
+  #ai-tab .nevz-ai-config-actions { align-items: stretch; flex-direction: column; }
+  #ai-tab .nevz-ai-config-actions > button { width: 100%; }
+  #ai-tab .nevz-ai-calendar-fields { grid-template-columns: minmax(0, 1fr); }
+}

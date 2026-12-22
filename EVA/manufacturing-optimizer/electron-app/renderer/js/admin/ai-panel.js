@@ -1870,23 +1870,32 @@ export class AIPanel {
             '<div class="nevz-ml-grid">' + cards + '</div>';
     }
 
+    setAiConfigStatus(element, message, state = 'idle') {
+        if (!element) return;
+        element.textContent = String(message ?? '');
+        element.dataset.state = ['idle', 'loading', 'success', 'warning', 'error'].includes(state) ? state : 'idle';
+    }
+
     async loadProductionPostsDraft() {
         const statusEl = document.getElementById('productionPostsStatus');
         const editor = document.getElementById('productionPostsDraft');
         const resultEl = document.getElementById('productionPostsValidationResult');
         if (!statusEl || !editor || !resultEl) return;
 
-        statusEl.textContent = 'Загрузка конфигурации…';
+        this.setAiConfigStatus(statusEl, 'Загрузка конфигурации…', 'loading');
         resultEl.textContent = '';
+        resultEl.hidden = true;
         try {
             const response = await authFetch(`${this.API_BASE}/ai/posts`);
             const payload = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
-            editor.value = JSON.stringify(payload.posts || [], null, 2);
-            statusEl.textContent = `Загружено постов: ${(payload.posts || []).length}. Это локальный черновик.`;
+            const posts = Array.isArray(payload.posts) ? payload.posts : [];
+            editor.value = JSON.stringify(posts, null, 2);
+            this.setAiConfigStatus(statusEl, `Загружено постов: ${posts.length}. Это локальный черновик.`, 'success');
         } catch (error) {
-            statusEl.textContent = 'Не удалось загрузить конфигурацию';
+            this.setAiConfigStatus(statusEl, 'Не удалось загрузить конфигурацию', 'error');
             resultEl.textContent = error.message || String(error);
+            resultEl.hidden = false;
         }
     }
 
@@ -1897,20 +1906,22 @@ export class AIPanel {
         if (!statusEl || !editor || !resultEl) return;
 
         resultEl.textContent = '';
+        resultEl.hidden = true;
         let posts;
         try {
             posts = JSON.parse(editor.value);
         } catch (error) {
-            statusEl.textContent = 'Некорректный JSON';
-            resultEl.textContent = error.message;
+            this.setAiConfigStatus(statusEl, 'Некорректный JSON', 'error');
+            resultEl.textContent = error.message || String(error);
+            resultEl.hidden = false;
             return;
         }
         if (!Array.isArray(posts) || posts.length !== 6) {
-            statusEl.textContent = 'Нужно передать ровно шесть постов';
+            this.setAiConfigStatus(statusEl, 'Нужно передать ровно шесть постов', 'warning');
             return;
         }
 
-        statusEl.textContent = 'Проверка конфигурации…';
+        this.setAiConfigStatus(statusEl, 'Проверка конфигурации…', 'loading');
         try {
             const response = await authFetch(`${this.API_BASE}/ai/posts/validate`, {
                 method: 'POST',
@@ -1920,15 +1931,14 @@ export class AIPanel {
             const payload = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
 
-            editor.value = JSON.stringify(payload.posts, null, 2);
-            statusEl.textContent = 'Конфигурация корректна. Изменения не сохранены.';
-            resultEl.textContent = JSON.stringify({
-                count: payload.count,
-                persisted: payload.persisted
-            }, null, 2);
+            if (Array.isArray(payload.posts)) editor.value = JSON.stringify(payload.posts, null, 2);
+            this.setAiConfigStatus(statusEl, 'Конфигурация корректна. Изменения не сохранены.', 'success');
+            resultEl.textContent = JSON.stringify({ count: payload.count, persisted: payload.persisted }, null, 2);
+            resultEl.hidden = false;
         } catch (error) {
-            statusEl.textContent = 'Конфигурация не прошла проверку';
+            this.setAiConfigStatus(statusEl, 'Конфигурация не прошла проверку', 'error');
             resultEl.textContent = error.message || String(error);
+            resultEl.hidden = false;
         }
     }
 
@@ -1938,60 +1948,56 @@ export class AIPanel {
         const intervalsEl = document.getElementById('productionCalendarIntervals');
         const startEl = document.getElementById('productionCalendarStart');
         const durationEl = document.getElementById('productionCalendarDuration');
-
         if (!statusEl || !resultEl || !intervalsEl || !startEl || !durationEl) {
             console.warn('[AI Calendar] Элементы предварительного расчёта не найдены');
             return;
         }
 
         resultEl.textContent = '';
+        resultEl.classList.remove('is-visible', 'is-error');
         let intervals;
         try {
             intervals = JSON.parse(intervalsEl.value);
         } catch (error) {
-            statusEl.textContent = 'Ошибка: проверьте JSON интервалов';
-            resultEl.textContent = error.message;
+            this.setAiConfigStatus(statusEl, 'Ошибка: проверьте JSON интервалов', 'error');
+            resultEl.textContent = error.message || String(error);
+            resultEl.classList.add('is-visible', 'is-error');
             return;
         }
-
         if (!Array.isArray(intervals) || intervals.length === 0) {
-            statusEl.textContent = 'Укажите хотя бы один рабочий интервал';
+            this.setAiConfigStatus(statusEl, 'Укажите хотя бы один рабочий интервал', 'warning');
             return;
         }
 
         const start = startEl.value;
         const durationHours = Number(durationEl.value);
         if (!start || !Number.isFinite(durationHours) || durationHours <= 0) {
-            statusEl.textContent = 'Укажите начало и положительную длительность';
+            this.setAiConfigStatus(statusEl, 'Укажите начало и положительную длительность', 'warning');
             return;
         }
 
-        statusEl.textContent = 'Проверка календаря…';
+        this.setAiConfigStatus(statusEl, 'Проверка календаря…', 'loading');
         try {
             const response = await authFetch(`${this.API_BASE}/ai/calendar/preview`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    intervals,
-                    start,
-                    duration_hours: durationHours
-                })
+                body: JSON.stringify({ intervals, start, duration_hours: durationHours })
             });
             const payload = await response.json().catch(() => ({}));
-            if (!response.ok) {
-                throw new Error(payload.detail || `HTTP ${response.status}`);
-            }
+            if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
 
-            statusEl.textContent = 'Календарь корректен';
+            this.setAiConfigStatus(statusEl, 'Календарь корректен', 'success');
             resultEl.textContent = [
-                `Начало: ${payload.start}`,
-                `Завершение: ${payload.finish}`,
-                `Рабочая длительность: ${payload.working_hours_in_calendar} ч`,
+                `Начало: ${payload.start ?? '—'}`,
+                `Завершение: ${payload.finish ?? '—'}`,
+                `Рабочая длительность: ${payload.working_hours_in_calendar ?? '—'} ч`,
                 'Результат предварительный: календарь не сохранён и не подключён к планировщику.'
             ].join(' · ');
+            resultEl.classList.add('is-visible');
         } catch (error) {
-            statusEl.textContent = 'Проверка не выполнена';
+            this.setAiConfigStatus(statusEl, 'Проверка не выполнена', 'error');
             resultEl.textContent = error.message || 'Не удалось проверить календарь';
+            resultEl.classList.add('is-visible', 'is-error');
         }
     }
 

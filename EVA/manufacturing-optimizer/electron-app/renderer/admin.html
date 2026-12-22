@@ -1230,53 +1230,58 @@
         </div>
     </div>
     
-    <div class="card" style="margin-bottom:16px;">
+    <div class="card nevz-ai-config-card nevz-ai-posts-config" style="margin-bottom:16px;">
         <div class="card-header">
             <h3 class="card-title">🏭 Конфигурация шести производственных постов</h3>
         </div>
         <div style="padding:16px;">
-            <p style="font-size:13px;color:#64748b;margin:0 0 12px;">
-                Черновик справочника: названия, активность, описание, мощность за смену и допустимые типы операций.
-                Проверка не сохраняет конфигурацию и не влияет на производственный план.
-            </p>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <div class="nevz-ai-config-intro">
+                <p>Черновик справочника: названия, активность, описание, мощность за смену и допустимые типы операций.</p>
+                <span class="nevz-ai-config-safety">Проверка без сохранения · не изменяет производственный план</span>
+            </div>
+            <div class="nevz-ai-config-actions">
                 <button type="button" class="btn btn-secondary" onclick="window.aiPanel&&window.aiPanel.loadProductionPostsDraft()">Загрузить текущие значения</button>
                 <button type="button" class="btn btn-primary" onclick="window.aiPanel&&window.aiPanel.validateProductionPostsDraft()">Проверить конфигурацию</button>
             </div>
-            <label for="productionPostsDraft" style="display:block;font-size:13px;margin-bottom:6px;">Шесть постов (JSON)</label>
-            <textarea id="productionPostsDraft" rows="12" spellcheck="false"
-                placeholder='[{"id":1,"name":"Пост 1","is_active":true,"description":"","capacity_hours_per_shift":null,"allowed_operation_types":[]}]'
-                style="width:100%;box-sizing:border-box;font-family:monospace;font-size:12px;padding:10px;border:1px solid #cbd5e1;border-radius:6px;"></textarea>
-            <div id="productionPostsStatus" role="status" aria-live="polite" style="font-size:13px;color:#64748b;margin-top:10px;">Черновик не загружен</div>
-            <pre id="productionPostsValidationResult" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;font-size:12px;color:#334155;"></pre>
+            <label class="nevz-ai-config-label" for="productionPostsDraft">Шесть постов <span>JSON · массив из 6 объектов</span></label>
+            <textarea id="productionPostsDraft" class="nevz-ai-json-editor" rows="12" spellcheck="false" autocapitalize="off" autocomplete="off"
+                aria-describedby="productionPostsEditorHint"
+                placeholder='[{"id":1,"name":"Пост 1","is_active":true,"description":"","capacity_hours_per_shift":null,"allowed_operation_types":[]}]'></textarea>
+            <p id="productionPostsEditorHint" class="nevz-ai-config-hint">Поля: <code>id</code>, <code>name</code>, <code>is_active</code>, <code>description</code>, <code>capacity_hours_per_shift</code>, <code>allowed_operation_types</code>.</p>
+            <div id="productionPostsStatus" class="nevz-ai-config-status" data-state="idle" role="status" aria-live="polite">Черновик не загружен</div>
+            <pre id="productionPostsValidationResult" class="nevz-ai-config-result" aria-live="polite" hidden></pre>
         </div>
     </div>
 
-    <div class="card" style="margin-bottom:16px;">
+    <div class="card nevz-ai-config-card nevz-ai-calendar-config" style="margin-bottom:16px;">
         <div class="card-header">
             <h3 class="card-title">🗓️ Производственный календарь — проверка интервалов</h3>
         </div>
         <div style="padding:16px;">
-            <p style="font-size:13px;color:#64748b;margin:0 0 12px;">
-                Предварительный расчёт по явно заданным рабочим интервалам. Значения не сохраняются и пока не влияют на AI-план.
-            </p>
-            <label for="productionCalendarIntervals" style="display:block;font-size:13px;margin-bottom:6px;">Рабочие интервалы (JSON-массив)</label>
-            <textarea id="productionCalendarIntervals" rows="4" placeholder='[{"start":"2026-12-14T08:00:00","end":"2026-12-14T12:00:00"},{"start":"2026-12-14T13:00:00","end":"2026-12-14T17:00:00"}]' style="width:100%;box-sizing:border-box;font-family:monospace;font-size:12px;padding:10px;border:1px solid #cbd5e1;border-radius:6px;"></textarea>
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:12px;">
+            <div class="nevz-ai-config-intro">
+                <p>Предварительный расчёт по явно заданным рабочим интервалам. Значения не сохраняются и пока не влияют на AI-план.</p>
+                <span class="nevz-ai-config-safety">Preview only · не записывает календарь</span>
+            </div>
+            <label class="nevz-ai-config-label" for="productionCalendarIntervals">Рабочие интервалы <span>JSON · массив start/end</span></label>
+            <textarea id="productionCalendarIntervals" class="nevz-ai-json-editor nevz-ai-json-editor-compact" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off"
+                aria-describedby="productionCalendarEditorHint"
+                placeholder='[{"start":"2026-12-14T08:00:00","end":"2026-12-14T12:00:00"},{"start":"2026-12-14T13:00:00","end":"2026-12-14T17:00:00"}]'></textarea>
+            <p id="productionCalendarEditorHint" class="nevz-ai-config-hint">Каждый интервал задаётся парой ISO-дат: <code>start</code> и <code>end</code>. Промежутки между интервалами не считаются рабочим временем.</p>
+            <div class="nevz-ai-calendar-fields">
                 <div>
-                    <label for="productionCalendarStart" style="display:block;font-size:13px;margin-bottom:6px;">Начало операции</label>
-                    <input id="productionCalendarStart" type="datetime-local" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #cbd5e1;border-radius:6px;">
+                    <label class="nevz-ai-config-label" for="productionCalendarStart">Начало операции</label>
+                    <input id="productionCalendarStart" class="nevz-ai-config-input" type="datetime-local">
                 </div>
                 <div>
-                    <label for="productionCalendarDuration" style="display:block;font-size:13px;margin-bottom:6px;">Длительность, рабочие часы</label>
-                    <input id="productionCalendarDuration" type="number" min="0.01" step="0.25" placeholder="Например, 3" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #cbd5e1;border-radius:6px;">
+                    <label class="nevz-ai-config-label" for="productionCalendarDuration">Длительность <span>рабочие часы</span></label>
+                    <input id="productionCalendarDuration" class="nevz-ai-config-input" type="number" min="0.01" step="0.25" placeholder="Например, 3">
                 </div>
             </div>
-            <div style="display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap;">
+            <div class="nevz-ai-config-actions nevz-ai-calendar-actions">
                 <button type="button" class="btn btn-primary" onclick="window.aiPanel&&window.aiPanel.previewProductionCalendar()">Проверить календарь</button>
-                <span id="productionCalendarStatus" role="status" aria-live="polite" style="font-size:13px;color:#64748b;">Ожидает ввод данных</span>
+                <span id="productionCalendarStatus" class="nevz-ai-config-status" data-state="idle" role="status" aria-live="polite">Ожидает ввод данных</span>
             </div>
-            <div id="productionCalendarResult" style="margin-top:12px;font-size:13px;color:#334155;"></div>
+            <div id="productionCalendarResult" class="nevz-ai-calendar-result" aria-live="polite"></div>
         </div>
     </div>
 
