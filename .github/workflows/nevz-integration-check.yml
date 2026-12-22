@@ -169,12 +169,12 @@ jobs:
           assert.match(polish, /font-size: 12px !important/);
 
           const iconKeys = new Set(
-            [...responsive.matchAll(/^\\s*['"](.+?)['"]:\\s*\\{\\s*name:/gm)].map((match) => match[1])
+            [...responsive.matchAll(/^\s*['"](.+?)['"]:\s*\{\s*name:/gm)].map((match) => match[1])
           );
-          const emojiPattern = /(?:\\p{Extended_Pictographic}(?:\\uFE0F|\\uFE0E)?(?:\\u200D\\p{Extended_Pictographic}(?:\\uFE0F|\\uFE0E)?)*\\p{Emoji_Modifier}?|\\p{Regional_Indicator}{2})/gu;
+          const emojiPattern = /(?:\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?)*\p{Emoji_Modifier}?|\p{Regional_Indicator}{2})/gu;
           const uiEmoji = new Set((html + adminMain + aiPanel).match(emojiPattern) || []);
           const missingIcons = [...uiEmoji]
-            .map((symbol) => symbol.replace(/[\\uFE0E\\uFE0F]/g, ''))
+            .map((symbol) => symbol.replace(/[\uFE0E\uFE0F]/g, ''))
             .filter((symbol) => !iconKeys.has(symbol));
           assert.deepEqual(missingIcons, [], 'Every admin emoji must map to a semantic SVG icon');
 
