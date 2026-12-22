@@ -155,11 +155,15 @@ jobs:
           assert.match(html, /css\/nevz-admin-design-system\.css/);
           assert.match(html, /css\/nevz-admin-polish\.css/);
           assert.match(html, /js\/admin\/nevz-responsive-ui\.js/);
+          assert.match(html, /\.\.\/node_modules\/animejs\/lib\/anime\.min\.js/);
           assert.match(html, /<caption class="sr-only">/);
           assert.match(html, /<option value="light">Светлая<\/option>/);
           assert.match(tokens, /html\[data-theme="light"\]/);
           assert.match(polish, /#dashboard-tab \.stats-grid/);
           assert.match(polish, /#operations-tab table\.table/);
+          assert.match(polish, /priority-badge\.high/);
+          assert.match(polish, /alert-danger/);
+          assert.match(polish, /font-size: 12px !important/);
           assert.match(polish, /prefers-reduced-motion/);
           assert.match(responsive, /normalizeEmojiIcons/);
           assert.match(responsive, /applyLegacyThemeCompatibility/);
