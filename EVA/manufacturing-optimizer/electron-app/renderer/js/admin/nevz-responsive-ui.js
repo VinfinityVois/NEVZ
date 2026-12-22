@@ -236,12 +236,12 @@
   function applyLegacyThemeCompatibility(root) {
     if (!root || !root.querySelectorAll) return;
     var isDark = document.documentElement.getAttribute('data-theme') !== 'light';
-    var scope = '.admin-layout, .modal, .modal-overlay, .chat-new-overlay, .notifications-container';
+    var scope = '.admin-layout, .hub-layout, .modal, .modal-overlay, .chat-new-overlay, .notifications-container';
     var elements;
 
     if (root === document.body || root === document.documentElement) {
       elements = Array.prototype.slice.call(document.querySelectorAll(
-        '.admin-layout, .admin-layout *, .modal, .modal *, .modal-overlay, .modal-overlay *, ' +
+        '.admin-layout, .admin-layout *, .hub-layout, .hub-layout *, .modal, .modal *, .modal-overlay, .modal-overlay *, ' +
         '.chat-new-overlay, .chat-new-overlay *, .notifications-container, .notifications-container *'
       ));
     } else if (root.nodeType === 1 && (root.matches(scope) || root.closest(scope))) {
@@ -396,6 +396,7 @@
     if (!sidebar || !topLeft) return;
 
     var toggle = document.getElementById('sidebarToggleMobile');
+    var ownsToggle = false;
     if (!toggle) {
       toggle = document.createElement('button');
       toggle.type = 'button';
@@ -405,10 +406,7 @@
       toggle.setAttribute('aria-label', 'Открыть меню');
       toggle.innerHTML = MENU_ICON;
       topLeft.insertBefore(toggle, topLeft.firstChild);
-      toggle.addEventListener('click', function () {
-        sidebar.classList.toggle('mobile-hidden');
-        sync();
-      });
+      ownsToggle = true;
     }
     toggle.setAttribute('aria-controls', 'hubSidebar');
 
@@ -420,38 +418,98 @@
       document.body.appendChild(backdrop);
     }
 
+    var wasOpen = false;
+    function isOpen() {
+      return isMobile() && !sidebar.classList.contains('mobile-hidden');
+    }
+
     function sync() {
-      var open = isMobile() && !sidebar.classList.contains('mobile-hidden');
+      var open = isOpen();
+      sidebar.classList.toggle('nevz-mobile-open', open);
       backdrop.classList.toggle('is-visible', open);
       document.body.classList.toggle('nevz-hub-menu-open', open);
       toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
       toggle.setAttribute('aria-label', open ? 'Закрыть меню' : 'Открыть меню');
+      toggle.title = open ? 'Закрыть меню' : 'Открыть меню';
       toggle.innerHTML = open ? CLOSE_ICON : MENU_ICON;
+      sidebar.setAttribute('aria-hidden', open || !isMobile() ? 'false' : 'true');
+      sidebar.inert = isMobile() && !open;
+      if (open && !wasOpen) {
+        var firstItem = sidebar.querySelector('.hub-nav-item');
+        if (firstItem) window.setTimeout(function () { firstItem.focus(); }, 40);
+      }
+      wasOpen = open;
     }
 
-    if (isMobile()) sidebar.classList.add('mobile-hidden');
-    else sidebar.classList.remove('mobile-hidden');
-
-    /* worker-main.js also toggles this control; this listener only synchronizes the overlay. */
-    toggle.addEventListener('click', function () { window.setTimeout(sync, 0); });
-    backdrop.addEventListener('click', function () {
+    function closeMenu(restoreFocus) {
       sidebar.classList.add('mobile-hidden');
       sync();
-    });
+      if (restoreFocus && isMobile()) toggle.focus();
+    }
+
+    function openMenu() {
+      sidebar.classList.remove('mobile-hidden');
+      sync();
+    }
+
+    if (ownsToggle) {
+      toggle.addEventListener('click', function () {
+        if (isOpen()) closeMenu(true);
+        else openMenu();
+      });
+    } else {
+      /* The role controller owns the existing button's class toggle; sync after it runs. */
+      toggle.addEventListener('click', function () { window.setTimeout(sync, 0); });
+    }
+
+    backdrop.addEventListener('click', function () { closeMenu(true); });
     sidebar.querySelectorAll('.hub-nav-item').forEach(function (item) {
       item.addEventListener('click', function () {
-        if (isMobile()) {
-          sidebar.classList.add('mobile-hidden');
-          sync();
-        }
+        if (isMobile()) closeMenu(false);
       });
     });
-    window.addEventListener('resize', function () {
-      if (!isMobile()) sidebar.classList.remove('mobile-hidden');
-      else if (!document.body.classList.contains('nevz-hub-menu-open')) sidebar.classList.add('mobile-hidden');
-      sync();
+
+    document.addEventListener('keydown', function (event) {
+      if (!isMobile() || !isOpen()) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeMenu(true);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      var focusable = Array.prototype.slice.call(sidebar.querySelectorAll(
+        'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
+      )).filter(function (element) {
+        return !element.closest('[inert]') && element.offsetParent !== null;
+      });
+      if (!focusable.length) return;
+      var first = focusable[0];
+      var last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     });
+
+    if (isMobile()) {
+      sidebar.classList.add('mobile-hidden');
+    } else {
+      sidebar.classList.remove('mobile-hidden');
+    }
     sync();
+
+    window.addEventListener('resize', function () {
+      if (isMobile()) {
+        if (!isOpen()) sidebar.classList.add('mobile-hidden');
+      } else {
+        sidebar.classList.remove('mobile-hidden');
+      }
+      sync();
+    }, { passive: true });
   }
 
   function setupCollapsiblePanels() {
