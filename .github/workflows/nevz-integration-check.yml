@@ -149,6 +149,8 @@ jobs:
           const polish = fs.readFileSync(`${renderer}/css/nevz-admin-polish.css`, 'utf8');
           const tokens = fs.readFileSync(`${renderer}/css/nevz-admin-design-system.css`, 'utf8');
           const responsive = fs.readFileSync(`${renderer}/js/admin/nevz-responsive-ui.js`, 'utf8');
+          const adminMain = fs.readFileSync(`${renderer}/js/admin/admin-main.js`, 'utf8');
+          const aiPanel = fs.readFileSync(`${renderer}/js/admin/ai-panel.js`, 'utf8');
 
           assert.match(html, /css\/nevz-admin-design-system\.css/);
           assert.match(html, /css\/nevz-admin-polish\.css/);
@@ -163,6 +165,21 @@ jobs:
           assert.match(responsive, /applyLegacyThemeCompatibility/);
           assert.match(responsive, /applyChartPalette/);
           assert.match(responsive, /aria-expanded/);
+          assert.match(responsive, /focusable/);
+          assert.match(polish, /font-size: 12px !important/);
+
+          const iconKeys = new Set(
+            [...responsive.matchAll(/^\\s*['"](.+?)['"]:\\s*\\{\\s*name:/gm)].map((match) => match[1])
+          );
+          const emojiPattern = /(?:\\p{Extended_Pictographic}(?:\\uFE0F|\\uFE0E)?(?:\\u200D\\p{Extended_Pictographic}(?:\\uFE0F|\\uFE0E)?)*\\p{Emoji_Modifier}?|\\p{Regional_Indicator}{2})/gu;
+          const uiEmoji = new Set((html + adminMain + aiPanel).match(emojiPattern) || []);
+          const missingIcons = [...uiEmoji]
+            .map((symbol) => symbol.replace(/[\\uFE0E\\uFE0F]/g, ''))
+            .filter((symbol) => !iconKeys.has(symbol));
+          assert.deepEqual(missingIcons, [], 'Every admin emoji must map to a semantic SVG icon');
+
+          const tableHeaders = (html.match(/<th scope="col"/g) || []).length;
+          assert.equal(tableHeaders, 17, 'All operations table headers must be semantically scoped');
 
           const braces = (polish.match(/{/g) || []).length;
           const closing = (polish.match(/}/g) || []).length;
