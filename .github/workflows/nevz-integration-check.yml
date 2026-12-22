@@ -159,6 +159,7 @@ jobs:
           const brigadierMain = fs.readFileSync(`${renderer}/js/brigadier/brigadier-main.js`, 'utf8');
           const workerCss = fs.readFileSync(`${renderer}/css/worker.css`, 'utf8');
           const brigadierCss = fs.readFileSync(`${renderer}/css/brigadier.css`, 'utf8');
+          const backendApi = fs.readFileSync('python-backend/api.py', 'utf8');
 
           assert.match(html, /css\/nevz-admin-design-system\.css/);
           assert.match(html, /css\/nevz-admin-polish\.css/);
@@ -166,6 +167,30 @@ jobs:
           assert.match(html, /\.\.\/node_modules\/animejs\/lib\/anime\.min\.js/);
           assert.match(html, /<caption class="sr-only">/);
           assert.match(html, /<option value="light">Светлая<\/option>/);
+          assert.match(html, /id="adminRequestsPanel"/);
+          assert.match(html, /id="adminRequestsList"/);
+          assert.match(html, /id="adminRequestsStatus"/);
+          assert.match(adminMain, /async function loadAdminRequestsAdmin\(\)/);
+          assert.match(adminMain, /API_BASE \+ '\/admin-requests\?status='/);
+          assert.match(adminMain, /headers: adminSessionHeaders\(\)/);
+          assert.match(adminMain, /escapeHtml\(item\.body \|\| ''\)/);
+          assert.match(adminMain, /escapeHtml\(item\.admin_reply\)/);
+          assert.match(adminMain, /refreshAdminRequestsBtn/);
+          assert.match(adminMain, /loadAdminRequestsAdmin\?\.\(\)/);
+          assert.match(polish, /\.admin-requests-panel/);
+          assert.match(polish, /\.admin-request-item/);
+          assert.match(polish, /\.admin-request-status\.is-open/);
+          assert.match(polish, /html\[data-theme="light"\] \.admin-request-item/);
+          assert.match(backendApi, /class AdminRequestBody\(BaseModel\)/);
+          assert.match(backendApi, /@app\.post\("\/admin-requests"\)/);
+          assert.match(backendApi, /@app\.get\("\/admin-requests", dependencies=\[Depends\(require_admin\)\]\)/);
+          assert.match(workerMain, /API \+ '\/admin-requests'/);
+          assert.match(workerMain, /worker_id: workerId/);
+          assert.match(workerMain, /template_key: template === 'other' \? null : template/);
+          assert.match(workerMain, /Authorization: 'Bearer ' \+ auth\.token/);
+          assert.match(brigadierMain, /API \+ '\/admin-requests'/);
+          assert.match(brigadierMain, /template_key: templateKey/);
+          assert.match(brigadierMain, /Authorization: 'Bearer ' \+ auth\.token/);
           assert.match(tokens, /html\[data-theme="light"\]/);
           assert.match(tokens, /Inter/);
           assert.match(tokens, /Manrope/);
