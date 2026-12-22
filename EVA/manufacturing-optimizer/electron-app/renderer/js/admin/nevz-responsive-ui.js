@@ -43,7 +43,21 @@
     '🔒': { name: 'lock', tone: 'muted', paths: ['M5 11h14v10H5Z', 'M8 11V7a4 4 0 0 1 8 0v4', 'M12 15v2'] },
     '📦': { name: 'package', tone: 'info', paths: ['m12 3 9 5-9 5-9-5Z', 'M3 8v9l9 5 9-5V8', 'M12 13v9', 'm7 5 9 5'] },
     '🚀': { name: 'rocket', tone: 'info', paths: ['M5 15c-2 1-2 4-2 4s3 0 4-2', 'M9 13l-2 2', 'M11 5c4-4 9-3 9-3s1 5-3 9l-5 5-6-6Z', 'M14 10h.01'] },
-    '🔍': { name: 'search', tone: 'muted', paths: ['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z', 'm21 21-4.3-4.3'] }
+    '🔍': { name: 'search', tone: 'muted', paths: ['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z', 'm21 21-4.3-4.3'] },
+    '🔎': { name: 'search', tone: 'muted', paths: ['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z', 'm21 21-4.3-4.3'] },
+    '🤖': { name: 'bot', tone: 'info', paths: ['M12 3v3', 'M9 3h6', 'M5 8h14a2 2 0 0 1 2 2v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-8a2 2 0 0 1 2-2Z', 'M8 13h.01', 'M16 13h.01', 'M9 17h6'] },
+    '🧠': { name: 'brain', tone: 'info', paths: ['M12 5a4 4 0 0 0-7.5 2A4 4 0 0 0 4 14a4 4 0 0 0 4 6h4Z', 'M12 5a4 4 0 0 1 7.5 2A4 4 0 0 1 20 14a4 4 0 0 1-4 6h-4Z', 'M8 9v2', 'M16 9v2', 'M8 15h.01', 'M16 15h.01', 'M12 5v15'] },
+    '➡': { name: 'arrow-right', tone: 'info', paths: ['M4 12h16', 'm13 5 7 7-7 7'] },
+    '⬇': { name: 'arrow-down', tone: 'info', paths: ['M12 3v18', 'm5 14 7 7 7-7'] },
+    '🌳': { name: 'network', tone: 'success', paths: ['M12 3v5', 'M12 8H6v5', 'M12 8h6v5', 'M6 13H4v5h4v-5H6Z', 'M18 13h-2v5h4v-5h-2Z', 'M12 8v5', 'M10 13h4v5h-4Z'] },
+    '🔷': { name: 'diamond', tone: 'info', paths: ['m12 3 9 9-9 9-9-9Z'] },
+    '🌀': { name: 'orbit', tone: 'info', paths: ['M12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z', 'M12 12c-5 0-8-2-8-5 0-2 2-3 4-2', 'M12 12c0 5 2 8 5 8 2 0 3-2 2-4', 'M12 12c5 0 8-2 8-5 0-2-2-3-4-2'] },
+    '💡': { name: 'lightbulb', tone: 'warning', paths: ['M9 18h6', 'M10 22h4', 'M8.2 14.5A7 7 0 1 1 15.8 14.5c-.9.7-1.3 1.5-1.3 2.5h-5c0-1-.4-1.8-1.3-2.5Z', 'M12 2v2'] },
+    '🎯': { name: 'target', tone: 'success', paths: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z', 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z', 'M12 12h.01'] },
+    '🔗': { name: 'link', tone: 'info', paths: ['M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7', 'M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7'] },
+    '📈': { name: 'chart-up', tone: 'success', paths: ['M3 3v18h18', 'm7 14 4-4 3 3 6-7', 'M15 6h5v5'] },
+    '🏭': { name: 'factory', tone: 'info', paths: ['M3 21V9l6 3V9l6 3V5h6v16Z', 'M7 16h.01', 'M11 16h.01', 'M16 9h2', 'M16 13h2'] },
+    '📥': { name: 'download', tone: 'info', paths: ['M12 3v12', 'm7 10 5 5 5-5', 'M4 20h16'] }
   };
 
   function isMobile() {
