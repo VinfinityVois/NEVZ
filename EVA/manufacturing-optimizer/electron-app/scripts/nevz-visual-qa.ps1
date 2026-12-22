@@ -91,23 +91,34 @@ if (-not (Test-Path $ElectronExe)) {
     throw "Electron executable was not found: $ElectronExe"
 }
 
-Write-Section 'Create isolated synthetic data'
-Push-Location $BackendRoot
-try {
-    & $PythonExe (Join-Path $BackendRoot 'scripts\create_demo_database.py') --reset
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Could not create the synthetic demo database.'
-    }
-}
-finally {
-    Pop-Location
-}
-
+Write-Section 'Prepare isolated synthetic data'
 $DemoRoot = Join-Path $BackendRoot 'data\demo'
 $DemoDb = Join-Path $DemoRoot 'manufacturing_demo.db'
 $DemoCalendar = Join-Path $DemoRoot 'production_calendar.json'
-if (-not (Test-Path $DemoDb)) {
-    throw "Demo database was not created: $DemoDb"
+$DemoDbExists = Test-Path $DemoDb
+$DemoCalendarExists = Test-Path $DemoCalendar
+
+if (-not $DemoDbExists -and -not $DemoCalendarExists) {
+    Push-Location $BackendRoot
+    try {
+        & $PythonExe (Join-Path $BackendRoot 'scripts\create_demo_database.py')
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Could not create the synthetic demo database.'
+        }
+    }
+    finally {
+        Pop-Location
+    }
+}
+elseif ($DemoDbExists -and $DemoCalendarExists) {
+    Write-Host 'An existing demo database/calendar pair was found. It will be copied without modification.'
+}
+else {
+    throw 'The demo database and calendar are incomplete. Restore the matching pair manually; the QA script will not overwrite either file.'
+}
+
+if (-not (Test-Path $DemoDb) -or -not (Test-Path $DemoCalendar)) {
+    throw "A complete demo database/calendar pair was not found in $DemoRoot"
 }
 
 $QaRoot = Join-Path $env:TEMP ('NEVZ-Visual-QA-' + [Guid]::NewGuid().ToString('N'))
