@@ -31,7 +31,7 @@ class AdminUiSettingsSafetyTests(unittest.TestCase):
 
     def test_avatar_upload_has_type_and_size_limits_and_handles_storage_errors(self):
         start = self.source.index("document.getElementById('avatarFileInput')")
-        end = self.source.index("document.getElementById('admChangePassBtn')", start)
+        end = self.source.index("// Admin password is configured through NEVZ_ADMIN_PASSWORD_HASH", start)
         init = self.source[start:end]
         self.assertIn("image/png", init)
         self.assertIn("image/jpeg", init)
@@ -41,6 +41,12 @@ class AdminUiSettingsSafetyTests(unittest.TestCase):
         self.assertIn("reader.onerror", init)
         self.assertIn("catch (error)", init)
         self.assertIn("localStorage.removeItem('adminAvatarDataUrl')", init)
+
+    def test_admin_password_is_documented_as_backend_environment_configuration(self):
+        html = (RENDERER.parents[2] / "admin.html").read_text(encoding="utf-8")
+        self.assertIn("NEVZ_ADMIN_PASSWORD_HASH", html)
+        self.assertNotIn('id="admChangePassBtn"', html)
+        self.assertNotIn("document.getElementById('admChangePassBtn')", self.source)
 
     def test_select_settings_have_explicit_allowlists(self):
         for expected in (
