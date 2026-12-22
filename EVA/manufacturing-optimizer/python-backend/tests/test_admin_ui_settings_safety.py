@@ -47,7 +47,7 @@ class AdminUiSettingsSafetyTests(unittest.TestCase):
             "admin_lang: ['ru', 'en']",
             "sidebarMode: ['click', 'hover', 'both']",
             "admin_dash_density: ['comfortable', 'compact']",
-            "admin_theme: ['dark']",
+            "admin_theme: ['dark', 'light']",
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, self.source)
@@ -83,8 +83,9 @@ class AdminUiSettingsSafetyTests(unittest.TestCase):
         apply_theme = self.function("applyAdminTheme", "const ADMIN_UI_SETTING_OPTIONS")
         self.assertIn("document.documentElement", apply_theme)
         self.assertIn("setAttribute('data-theme', normalizedTheme)", apply_theme)
-        self.assertIn("css/themes/dark.css", apply_theme)
-        self.assertNotIn("css/themes/light.css", apply_theme)
+        self.assertIn("theme === 'light' ? 'light' : 'dark'", apply_theme)
+        self.assertIn("'css/themes/' + normalizedTheme + '.css'", apply_theme)
+        self.assertIn("root.style.colorScheme = normalizedTheme", apply_theme)
 
         init = self.function("initAdmin", "async function loadChatPeerOptionsAdmin")
         self.assertIn("applyAdminTheme()", init)
@@ -93,10 +94,11 @@ class AdminUiSettingsSafetyTests(unittest.TestCase):
         self.assertIn("applyAdminTheme()", save)
 
 
-    def test_administrator_theme_selector_is_dark_only(self):
+    def test_administrator_theme_selector_exposes_dark_and_light_themes(self):
         html = (RENDERER.parents[2] / "admin.html").read_text(encoding="utf-8")
         self.assertIn('<option value="dark" selected>Тёмная</option>', html)
-        self.assertNotIn('<option value="light"', html)
+        self.assertIn('<option value="light">Светлая</option>', html)
+        self.assertIn('data-theme="dark"', html)
 
     def test_dashboard_density_is_applied_on_startup_and_after_saving(self):
         apply_density = self.function("applyAdminDashboardDensity", "function applyAdminTheme")
