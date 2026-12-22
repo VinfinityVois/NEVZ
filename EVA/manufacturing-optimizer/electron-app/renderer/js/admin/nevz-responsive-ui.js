@@ -238,6 +238,30 @@
     return average >= 0.82;
   }
 
+  function isLegacyDarkSurface(element) {
+    var computed = window.getComputedStyle(element);
+    var background = colorLuminance(computed.backgroundColor);
+    if (background !== null && background <= 0.095) return true;
+
+    var image = computed.backgroundImage;
+    if (!image || image === 'none') return false;
+    var colors = image.match(/rgba?\([^)]+\)|#[0-9a-f]{3,6}\b/ig) || [];
+    if (!colors.length) return false;
+    var values = colors.map(colorLuminance).filter(function (value) { return value !== null; });
+    if (!values.length) return false;
+    var average = values.reduce(function (sum, value) { return sum + value; }, 0) / values.length;
+    return average <= 0.085;
+  }
+
+  function isThemeProtectedElement(element) {
+    return !!element.closest(
+      '.sidebar,.hub-sidebar,.sidebar-nav,.hub-nav,.nav-item,.hub-nav-item,.hub-logout,' +
+      'button,a,.btn,.badge,.badge-role,.badge-st,.status-badge,.op-status,.priority-badge,.status-pill,' +
+      '.chip,.theme-btn,.qr-frame,.chat-bubble.me,.progress-fill,.ring-fg,.ring-bg,' +
+      '.modal-overlay,.chat-new-overlay,.notifications-container,.loading-overlay'
+    );
+  }
+
   function applyLegacyThemeCompatibility(root) {
     if (!root || !root.querySelectorAll) return;
     var isDark = document.documentElement.getAttribute('data-theme') !== 'light';
@@ -258,26 +282,38 @@
     elements.forEach(function (element) {
       if (/^(CANVAS|SVG|PATH|IMG|VIDEO|IFRAME|SCRIPT|STYLE)$/.test(element.tagName)) return;
       var semantic = isSemanticStatusElement(element);
-      if (!isDark) {
-        element.classList.remove('nevz-legacy-bright-surface', 'nevz-legacy-dark-text');
+
+      /* Remove previous markers before reading the legacy computed surface. */
+      element.classList.remove(
+        'nevz-legacy-bright-surface',
+        'nevz-legacy-dark-text',
+        'nevz-legacy-dark-surface',
+        'nevz-legacy-light-text'
+      );
+
+      if (isDark) {
+        var bright = !semantic && isLegacyBrightSurface(element);
+        element.classList.toggle('nevz-legacy-bright-surface', bright);
+        var hasBrightSurface = bright || !!element.closest('.nevz-legacy-bright-surface');
+        if (hasBrightSurface && !semantic) {
+          var darkForeground = colorLuminance(window.getComputedStyle(element).color);
+          if (darkForeground !== null && darkForeground < 0.24) {
+            element.classList.add('nevz-legacy-dark-text');
+          }
+        }
         return;
       }
 
-      /* Measure the original legacy colors, not the colors from our own marker classes. */
-      if (element.classList.contains('nevz-legacy-bright-surface')) {
-        element.classList.remove('nevz-legacy-bright-surface');
-      }
-      var bright = !semantic && isLegacyBrightSurface(element);
-      element.classList.toggle('nevz-legacy-bright-surface', bright);
+      var supportedSurface = !!element.closest('.admin-layout, .hub-layout');
+      var protectedElement = isThemeProtectedElement(element);
+      var darkSurface = supportedSurface && !semantic && !protectedElement && isLegacyDarkSurface(element);
+      element.classList.toggle('nevz-legacy-dark-surface', darkSurface);
 
-      var hasLegacySurface = bright || !!element.closest('.nevz-legacy-bright-surface');
-      if (element.classList.contains('nevz-legacy-dark-text')) {
-        element.classList.remove('nevz-legacy-dark-text');
-      }
-      if (hasLegacySurface && !semantic) {
-        var foreground = colorLuminance(window.getComputedStyle(element).color);
-        if (foreground !== null && foreground < 0.24) {
-          element.classList.add('nevz-legacy-dark-text');
+      var hasDarkSurface = darkSurface || !!element.closest('.nevz-legacy-dark-surface');
+      if (hasDarkSurface && !semantic && !protectedElement) {
+        var lightForeground = colorLuminance(window.getComputedStyle(element).color);
+        if (lightForeground !== null && lightForeground >= 0.68) {
+          element.classList.add('nevz-legacy-light-text');
         }
       }
     });
