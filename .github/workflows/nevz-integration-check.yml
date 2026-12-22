@@ -55,6 +55,40 @@ jobs:
         run: |
           set -euo pipefail
           python scripts/create_demo_database.py --reset
+          python - <<'PY'
+          import os
+          import sqlite3
+          from pathlib import Path
+
+          db_path = Path(os.environ["NEVZ_DB_PATH"])
+          with sqlite3.connect(db_path) as conn:
+              checks = {
+                  "operations": conn.execute("SELECT COUNT(*) FROM operations").fetchone()[0],
+                  "completed_with_actuals": conn.execute(
+                      "SELECT COUNT(*) FROM operations WHERE status='completed' AND actual_start IS NOT NULL AND actual_end IS NOT NULL"
+                  ).fetchone()[0],
+                  "planned": conn.execute("SELECT COUNT(*) FROM operations WHERE status='pending'").fetchone()[0],
+                  "posts": conn.execute("SELECT COUNT(DISTINCT post) FROM operations").fetchone()[0],
+                  "shifts": conn.execute("SELECT COUNT(DISTINCT shift_id) FROM operations").fetchone()[0],
+                  "brigades": conn.execute("SELECT COUNT(*) FROM brigades").fetchone()[0],
+                  "workers": conn.execute("SELECT COUNT(*) FROM workers").fetchone()[0],
+                  "training_labels": conn.execute("SELECT COUNT(*) FROM demo_training_labels").fetchone()[0],
+                  "integrity": conn.execute("PRAGMA integrity_check").fetchone()[0],
+              }
+          expected = {
+              "operations": 3744,
+              "completed_with_actuals": 504,
+              "planned": 3240,
+              "posts": 6,
+              "shifts": 6,
+              "brigades": 6,
+              "workers": 24,
+              "training_labels": 504,
+              "integrity": "ok",
+          }
+          assert checks == expected, f"Demo DB mismatch: {checks!r}"
+          print(f"Demo DB validated: {checks}")
+          PY
           python api.py > "${{ runner.temp }}/nevz-api.log" 2>&1 &
           API_PID=$!
           cleanup() {
