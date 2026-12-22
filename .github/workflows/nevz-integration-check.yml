@@ -210,8 +210,8 @@ jobs:
           assert.match(html, /nevz-ai-calendar-config/);
           assert.match(html, /nevz-ai-json-editor/);
           assert.match(aiPanel, /setAiConfigStatus\(element, message, state = 'idle'\)/);
-          assert.match(css, /#ai-tab \.nevz-ai-config-status\[data-state="success"\]/);
-          assert.match(css, /#ai-tab \.nevz-ai-calendar-fields/);
+          assert.match(polish, /#ai-tab \.nevz-ai-config-status\[data-state="success"\]/);
+          assert.match(polish, /#ai-tab \.nevz-ai-calendar-fields/);
           assert.match(aiPanel, /escapeHtml\(comparison\.baseline_label/);
           assert.match(aiPanel, /class="nevz-ai-resource-alert/);
           assert.match(aiPanel, /data-bottleneck=/);
