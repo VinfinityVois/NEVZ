@@ -52,6 +52,7 @@ html, body {
   color-scheme: dark;
 }
 body {
+  font-size: 14px;
   font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
   text-rendering: optimizeLegibility;
 }
@@ -79,6 +80,7 @@ hr { border: 0; border-top: 1px solid var(--nevz-line); }
 
 /* Administrator shell */
 .admin-layout {
+  font-size: 14px;
   width: 100%;
   height: 100dvh;
   min-height: 0;
@@ -372,6 +374,7 @@ hr { border: 0; border-top: 1px solid var(--nevz-line); }
 
 /* Worker and brigadier workspaces */
 .hub-layout {
+  font-size: 14px;
   height: 100dvh;
   min-height: 0;
   overflow: hidden;
@@ -488,6 +491,7 @@ details > :not(summary) { margin: 12px 14px; }
 /* Collapse controls inserted by nevz-responsive-ui.js */
 .nevz-collapsible-heading { display: flex !important; align-items: center; gap: 12px; min-width: 0; }
 .nevz-collapsible-heading > :first-child { min-width: 0; }
+.nevz-mobile-menu-button { display: none; }
 .nevz-collapse-toggle {
   display: inline-flex;
   flex: 0 0 auto;
@@ -591,6 +595,7 @@ details > :not(summary) { margin: 12px 14px; }
   .admin-layout .simulation-control-actions { flex-wrap: wrap; }
   .admin-layout .simulation-control-actions > * { flex: 1 1 145px; min-width: 0; }
   .admin-layout .simulation-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hub-topbar .mobile-only { display: inline-flex !important; }
   .hub-sidebar {
     position: fixed !important;
     inset: 0 auto 0 0;
