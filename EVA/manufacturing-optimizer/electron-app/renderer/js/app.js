@@ -142,7 +142,7 @@ function cacheDomElements() {
 async function loadSettings() {
     try {
         const settings = window.electronAPI.storage.get('app_settings', {});
-        AppState.theme = settings.theme || 'light';
+        AppState.theme = 'dark';
         AppState.language = settings.language || 'ru';
         
         console.log('[App] Настройки загружены:', AppState);
@@ -156,26 +156,24 @@ async function loadSettings() {
  * @param {string} theme - 'light' или 'dark'
  */
 function applyTheme(theme) {
+    const normalizedTheme = 'dark';
     const themeStylesheet = document.getElementById('theme-stylesheet');
     if (themeStylesheet) {
-        themeStylesheet.href = `css/themes/${theme}.css`;
+        themeStylesheet.href = 'css/themes/dark.css';
     }
-    
-    document.body.setAttribute('data-theme', theme);
-    AppState.theme = theme;
+    document.documentElement.setAttribute('data-theme', normalizedTheme);
+    document.body.setAttribute('data-theme', normalizedTheme);
+    AppState.theme = normalizedTheme;
 }
 
 /**
  * Переключение темы
  */
 function toggleTheme() {
-    const newTheme = AppState.theme === 'light' ? 'dark' : 'light';
-    applyTheme(newTheme);
-    
-    // Сохраняем настройку
+    applyTheme('dark');
     window.electronAPI.storage.set('app_settings', {
         ...window.electronAPI.storage.get('app_settings', {}),
-        theme: newTheme
+        theme: 'dark'
     });
 }
 
