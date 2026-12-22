@@ -210,6 +210,7 @@ jobs:
           assert.match(aiPanel, /class="nevz-ai-resource-alert/);
           assert.match(polish, /#ai-tab \.nevz-ai-plan-metrics/);
           assert.match(polish, /#ai-tab \.optimization-result-overview/);
+          assert.match(polish, /flex-direction: column; justify-self: center; width: 6px; min-height: 22px;/);
           assert.match(html, /id="aiPlanSummary" class="nevz-ai-plan-summary-host"/);
           assert.match(polish, /position: sticky/);
           assert.match(polish, /prefers-reduced-motion/);

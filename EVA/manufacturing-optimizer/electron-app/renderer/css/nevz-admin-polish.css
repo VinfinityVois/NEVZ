@@ -1971,7 +1971,7 @@ html[data-theme="light"] .modal-overlay { background: rgba(29, 48, 70, .28) !imp
   #ai-tab .optimization-result-heading { flex-direction: column; }
   #ai-tab .optimization-result-saving { align-items: flex-start; width: 100%; }
   #ai-tab .optimization-result-flow { grid-template-columns: minmax(0, 1fr); gap: 7px; }
-  #ai-tab .optimization-result-flow .optimization-flow-track { min-height: 12px; transform: rotate(90deg); }
+  #ai-tab .optimization-result-flow .optimization-flow-track { flex-direction: column; justify-self: center; width: 6px; min-height: 22px; transform: none; }
   #ai-tab .optimization-flow-node { min-height: 76px; }
   #ai-tab .nevz-ai-plan-coverage .nevz-ai-coverage-skipped { margin-left: 0; }
 }
