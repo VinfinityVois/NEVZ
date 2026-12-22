@@ -157,6 +157,8 @@ jobs:
           const brigadierHtml = fs.readFileSync(`${renderer}/brigadier.html`, 'utf8');
           const workerMain = fs.readFileSync(`${renderer}/js/worker/worker-main.js`, 'utf8');
           const brigadierMain = fs.readFileSync(`${renderer}/js/brigadier/brigadier-main.js`, 'utf8');
+          const workerCss = fs.readFileSync(`${renderer}/css/worker.css`, 'utf8');
+          const brigadierCss = fs.readFileSync(`${renderer}/css/brigadier.css`, 'utf8');
 
           assert.match(html, /css\/nevz-admin-design-system\.css/);
           assert.match(html, /css\/nevz-admin-polish\.css/);
@@ -180,6 +182,10 @@ jobs:
           assert.match(polish, /prefers-reduced-motion/);
           assert.match(responsive, /normalizeEmojiIcons/);
           assert.match(responsive, /applyLegacyThemeCompatibility/);
+          assert.match(responsive, /function isLegacyDarkSurface\(element\)/);
+          assert.match(responsive, /function isThemeProtectedElement\(element\)/);
+          assert.match(responsive, /nevz-legacy-dark-surface/);
+          assert.match(responsive, /nevz-legacy-light-text/);
           assert.match(responsive, /\.modal, \.modal-overlay, \.chat-new-overlay, \.notifications-container/);
           assert.match(responsive, /\.notifications-container, \.notifications-container \*/);
           assert.match(polish, /html\[data-theme="dark"\] \.nevz-legacy-bright-surface/);
@@ -194,6 +200,13 @@ jobs:
           assert.match(workerHtml, /fonts\.googleapis\.com/);
           assert.match(brigadierHtml, /fonts\.gstatic\.com/);
           assert.match(workerHtml, /id="roleThemeSelect"/);
+          assert.match(workerHtml, /data-theme="dark"/);
+          assert.match(brigadierHtml, /data-theme="dark"/);
+          assert.match(responsive, /function setupRoleThemeControl\(\)/);
+          assert.match(responsive, /localStorage\.setItem\(storageKey, theme\)/);
+          assert.match(responsive, /workerTheme/);
+          assert.match(responsive, /brigTheme/);
+          assert.doesNotMatch(workerMain, /Тёмная \(флаг сохранён\)/);
           assert.match(brigadierHtml, /id="roleThemeSelect"/);
           assert.match(rolePolish, /\.hub-sidebar\.nevz-mobile-open/);
           assert.match(rolePolish, /@media \(max-width: 800px\)/);
@@ -203,6 +216,8 @@ jobs:
           assert.match(rolePolish, /html\[data-theme="dark"\] \.nevz-legacy-bright-surface/);
           assert.match(rolePolish, /font-size: 12px !important/);
           assert.match(rolePolish, /html\[data-theme="light"\]/);
+          assert.match(polish, /html\[data-theme="light"\] \.nevz-legacy-dark-surface/);
+          assert.match(rolePolish, /html\[data-theme="light"\] \.nevz-legacy-dark-surface/);
           assert.match(rolePolish, /html\[data-theme="light"\] \.hub-page \.card/);
           assert.match(rolePolish, /html\[data-theme="light"\] \.hub-page table tbody td/);
           assert.match(rolePolish, /html\[data-theme="light"\] \.chat-new-overlay \.card/);
@@ -216,6 +231,10 @@ jobs:
           assert.match(brigadierHtml, /js\/admin\/nevz-responsive-ui\.js/);
           assert.match(rolePolish, /\.hub-page \.chat-compose/);
           assert.match(rolePolish, /prefers-reduced-motion/);
+          assert.match(rolePolish, /\.hub-page \.role-settings-grid/);
+          assert.match(rolePolish, /@media \(max-width: 800px\)/);
+          assert.match(workerCss, /@media \(max-width: 800px\)/);
+          assert.match(brigadierCss, /@media \(max-width: 800px\)/);
           const roleCssBraces = (rolePolish.match(/{/g) || []).length;
           const roleCssClosing = (rolePolish.match(/}/g) || []).length;
           assert.equal(roleCssBraces, roleCssClosing, 'Role polish CSS has unbalanced blocks');
