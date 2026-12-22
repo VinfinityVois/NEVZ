@@ -1445,7 +1445,6 @@ async function sendBrigReport() {
 
 // document.getElementById('bgQrRefreshBtn')?.addEventListener('click', () => loadPersonalQr(true));
 // document.getElementById('bgChangePassBtn')?.addEventListener('click', changeBrigPassword);
-document.getElementById('bgReportBtn')?.addEventListener('click', sendBrigReport);
 
 async function checkHealth() {
   const cs = document.getElementById('connectionStatus');
