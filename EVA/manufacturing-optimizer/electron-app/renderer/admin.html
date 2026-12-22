@@ -973,6 +973,32 @@
         <p class="page-sub">Диалоги с бригадами и сотрудниками</p>
       </div>
     </div>
+    <section class="card admin-requests-panel" id="adminRequestsPanel" aria-labelledby="adminRequestsTitle">
+      <div class="card-header">
+        <div class="admin-requests-heading">
+          <h3 id="adminRequestsTitle">Заявки сотрудников</h3>
+          <span class="admin-requests-count" id="adminRequestsCount" aria-live="polite">—</span>
+        </div>
+        <div class="admin-requests-toolbar">
+          <label class="sr-only" for="adminRequestsStatus">Фильтр заявок</label>
+          <select class="input input-sm" id="adminRequestsStatus">
+            <option value="open">Открытые</option>
+            <option value="all">Все заявки</option>
+          </select>
+          <button type="button" class="btn btn-outline btn-sm" id="refreshAdminRequestsBtn" aria-label="Обновить заявки" title="Обновить заявки">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 7v5h-5"></path><path d="M4 17v-5h5"></path>
+              <path d="M5.5 9A7 7 0 0 1 18 6l2 1"></path><path d="M4 17l2 1a7 7 0 0 0 12.5-3"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="admin-requests-list" id="adminRequestsList" aria-live="polite">
+          <p class="muted">Заявки появятся здесь после обращения сотрудника.</p>
+        </div>
+      </div>
+    </section>
     <div class="chat-layout">
       <aside class="chat-list-pane">
         <div class="chat-list-toolbar">
