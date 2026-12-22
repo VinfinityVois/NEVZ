@@ -899,6 +899,41 @@ html[data-theme="light"] .modal-overlay { background: rgba(29, 48, 70, .28) !imp
   #dashboard-tab .progress-chart-wrap { min-height: 200px; }
   #dashboard-tab .bottom-row { grid-template-columns: minmax(0, 1fr); }
 }
+/* A desktop-collapsed sidebar must still reveal labels when opened as a mobile drawer. */
+.admin-layout .sidebar.mobile-open.collapsed {
+  width: min(300px, calc(100vw - 48px)) !important;
+  max-width: calc(100vw - 48px);
+}
+.admin-layout .sidebar.mobile-open.collapsed .sidebar-header {
+  justify-content: space-between !important;
+  padding: 20px 18px !important;
+}
+.admin-layout .sidebar.mobile-open.collapsed .logo-wrapper {
+  display: flex !important;
+  min-width: 0;
+}
+.admin-layout .sidebar.mobile-open.collapsed .logo-text,
+.admin-layout .sidebar.mobile-open.collapsed .nav-item span,
+.admin-layout .sidebar.mobile-open.collapsed .user-details {
+  display: flex !important;
+}
+.admin-layout .sidebar.mobile-open.collapsed .nav-item {
+  justify-content: flex-start !important;
+  padding: 12px 14px !important;
+}
+.admin-layout .sidebar.mobile-open.collapsed .nav-icon {
+  margin: 0 12px 0 0 !important;
+}
+.admin-layout .sidebar.mobile-open.collapsed .sidebar-footer {
+  justify-content: space-between !important;
+  padding: 15px 12px !important;
+}
+.admin-layout .sidebar.mobile-open.collapsed .user-info {
+  display: flex !important;
+  min-width: 0;
+}
+.admin-layout .sidebar.mobile-open.collapsed .sidebar-toggle svg { transform: none !important; }
+
 @media (max-width: 760px) {
   .admin-layout .content-header { position: sticky; padding: 10px 12px; }
   .admin-layout .content-header,
