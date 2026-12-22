@@ -45,6 +45,9 @@ jobs:
         env:
           PYTHONPATH: .
           NEVZ_DB_PATH: ${{ github.workspace }}/EVA/manufacturing-optimizer/python-backend/data/demo/manufacturing_demo.db
+          # Ephemeral CI-only credentials; never used by a production deployment.
+          NEVZ_ADMIN_PASSWORD: nevz-ci-${{ github.run_id }}-${{ github.run_attempt }}
+          NEVZ_TEST_ADMIN_PASSWORD: nevz-ci-${{ github.run_id }}-${{ github.run_attempt }}
         shell: bash
         run: |
           set -euo pipefail
