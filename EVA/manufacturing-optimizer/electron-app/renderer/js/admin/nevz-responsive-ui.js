@@ -395,6 +395,46 @@
     }
   }
 
+  function setupRoleThemeControl() {
+    if (!document.querySelector('.hub-layout')) return;
+
+    var isBrigadier = String(document.title || '').toLocaleLowerCase('ru').includes('бригадира');
+    var storageKey = isBrigadier ? 'brigTheme' : 'workerTheme';
+    var select = document.getElementById('roleThemeSelect');
+
+    function normalizeTheme(value) {
+      return value === 'light' ? 'light' : 'dark';
+    }
+
+    function applyTheme(value) {
+      var theme = normalizeTheme(value);
+      var root = document.documentElement;
+      var stylesheet = document.getElementById('theme-stylesheet');
+      root.setAttribute('data-theme', theme);
+      root.style.colorScheme = theme;
+      if (stylesheet) stylesheet.href = 'css/themes/' + theme + '.css';
+      if (select && select.value !== theme) select.value = theme;
+      return theme;
+    }
+
+    var stored = 'dark';
+    try {
+      stored = normalizeTheme(localStorage.getItem(storageKey) || 'dark');
+    } catch (_) {}
+
+    applyTheme(stored);
+    if (!select || select.dataset.roleThemeBound === '1') return;
+    select.dataset.roleThemeBound = '1';
+    select.addEventListener('change', function () {
+      var theme = applyTheme(select.value);
+      try {
+        localStorage.setItem(storageKey, theme);
+      } catch (error) {
+        console.warn('[Theme] Не удалось сохранить тему интерфейса:', error);
+      }
+    });
+  }
+
   function setupHubMobileNavigation() {
     var sidebar = document.getElementById('hubSidebar');
     var topLeft = document.querySelector('.hub-topbar .hub-top-left');
@@ -631,6 +671,7 @@
 
   function init() {
     setupEmojiObserver();
+    setupRoleThemeControl();
     applyLegacyThemeCompatibility(document.body);
     setupAdminMobileNavigation();
     setupHubMobileNavigation();
