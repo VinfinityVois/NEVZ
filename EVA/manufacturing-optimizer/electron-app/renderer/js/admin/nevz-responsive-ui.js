@@ -300,7 +300,6 @@
     }
 
     function openMenu() {
-      sidebar.classList.remove('collapsed');
       sidebar.classList.add('mobile-open');
       backdrop.classList.add('is-visible');
       document.body.classList.add('nevz-admin-menu-open');
