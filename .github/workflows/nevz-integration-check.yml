@@ -288,7 +288,15 @@ jobs:
           assert.match(workerHtml, /css\/nevz-role-polish\.css/);
           assert.match(brigadierHtml, /css\/nevz-role-polish\.css/);
           assert.match(workerHtml, /fonts\.googleapis\.com/);
-          assert.match(brigadierHtml, /fonts\.gstatic\.com/);
+          assert.match(html, /..\\/node_modules\\/@fontsource\\/inter\\/400\\.css/);
+          assert.match(workerHtml, /..\\/node_modules\\/@fontsource\\/manrope\\/400\\.css/);
+          assert.match(brigadierHtml, /..\\/node_modules\\/@fontsource\\/jetbrains-mono\\/400\\.css/);
+          assert.doesNotMatch(html, /fonts\\.googleapis\\.com|fonts\\.gstatic\\.com/);
+          assert.doesNotMatch(workerHtml, /fonts\\.googleapis\\.com|fonts\\.gstatic\\.com/);
+          assert.doesNotMatch(brigadierHtml, /fonts\\.googleapis\\.com|fonts\\.gstatic\\.com/);
+          assert.match(html, /font-src 'self' data:/);
+          assert.match(workerHtml, /font-src 'self' data:/);
+          assert.match(brigadierHtml, /font-src 'self' data:/);
           assert.match(workerHtml, /id="roleThemeSelect"/);
           assert.match(workerHtml, /data-theme="dark"/);
           assert.match(brigadierHtml, /data-theme="dark"/);
