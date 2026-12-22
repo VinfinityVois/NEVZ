@@ -29,6 +29,7 @@ def ensure_api_server():
     try:
         response = requests.get(f"{BASE}/health", timeout=2)
         response.raise_for_status()
+        yield
         return
     except requests.exceptions.ConnectionError:
         pass
