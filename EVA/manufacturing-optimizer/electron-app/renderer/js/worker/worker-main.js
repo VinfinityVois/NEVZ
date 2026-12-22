@@ -1160,44 +1160,96 @@ async function sendAdminReport() {
   const subject = (subjectInput?.value || '').trim();
   const template = templateInput?.value || 'other';
   const templateLabel = templateInput?.selectedOptions?.[0]?.textContent?.trim() || 'Свой текст';
+
   if (reason.length < 5) {
     showNotification('Запрос администратору', 'Опишите причину подробнее', 'warning');
     ta?.focus();
     return;
   }
-  const message = (subject ? 'Тема: ' + subject + '\n' : '') + 'Тип обращения: ' + templateLabel + '\n\n' + reason;
-  const auth = window.electronAPI?.storage?.get('auth');
-  const workerId = auth?.user?.id || WorkerState.userId;
+
+  let auth = null;
+  try {
+    auth = window.electronAPI?.storage?.get('auth') || null;
+  } catch (_) {}
+  const workerId = Number(auth?.user?.id || WorkerState.userId);
+  if (!Number.isInteger(workerId) || workerId <= 0) {
+    showNotification('Запрос администратору', 'Не удалось определить учётную запись сотрудника', 'error');
+    return;
+  }
+
+  const button = document.getElementById('wSendReportBtn');
+  if (button?.dataset.busy === '1') return;
+  if (button) {
+    button.dataset.busy = '1';
+    button.disabled = true;
+  }
+
+  const historyText = [
+    subject ? 'Тема: ' + subject : '',
+    'Тип обращения: ' + templateLabel,
+    reason
+  ].filter(Boolean).join('\n\n');
+
   const payload = {
     worker_id: workerId,
-    text: message,
-    fields_requested: 'profile_change',
-    at: new Date().toISOString()
+    worker_name: WorkerState.user?.name || auth?.user?.name || 'Сотрудник',
+    brigade_id: WorkerState.brigadeId ?? auth?.user?.brigade_id ?? null,
+    template_key: template === 'other' ? null : template,
+    subject: subject || 'Запрос сотрудника',
+    body: reason
   };
-  let status = 'локально (API нет)';
+
+  let status = 'локально (API не подтвердил отправку)';
   try {
-    const res = await fetch(API + '/auth/worker/report', {
+    const response = await fetch(API + '/admin-requests', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(auth?.token ? { Authorization: 'Bearer ' + auth.token } : {})
+      },
       body: JSON.stringify(payload)
     });
-    if (res.ok) status = 'отправлено админу';
-    else status = 'локально (HTTP ' + res.status + ')';
-  } catch (_) {
-    status = 'локально (нет связи)';
+    if (!response.ok) {
+      let detail = '';
+      try {
+        const responseBody = await response.json();
+        detail = responseBody.detail || responseBody.message || '';
+      } catch (_) {}
+      throw new Error(detail || ('HTTP ' + response.status));
+    }
+    const result = await response.json();
+    status = 'отправлено админу · #' + (result.id || 'OK');
+  } catch (error) {
+    console.warn('[Worker report] Не удалось отправить запрос:', error);
+    status = 'локально (' + String(error.message || error) + ')';
   }
+
   let list = [];
-  try { list = JSON.parse(localStorage.getItem(reportStorageKey()) || '[]'); } catch (_) {}
-  list.unshift({ text, at: new Date().toLocaleString('ru-RU'), status });
-  localStorage.setItem(reportStorageKey(), JSON.stringify(list.slice(0, 20)));
+  try {
+    list = JSON.parse(localStorage.getItem(reportStorageKey()) || '[]');
+  } catch (_) {}
+  list.unshift({
+    text: historyText,
+    at: new Date().toLocaleString('ru-RU'),
+    status
+  });
+  try {
+    localStorage.setItem(reportStorageKey(), JSON.stringify(list.slice(0, 20)));
+  } catch (error) {
+    console.warn('[Worker report] Не удалось сохранить локальную историю:', error);
+  }
+
   if (ta) ta.value = '';
   if (subjectInput) subjectInput.value = '';
   if (templateInput) templateInput.value = '';
   renderReportList();
-  showNotification('Репорт', status, status.startsWith('отправлено') ? 'success' : 'warning');
+  showNotification('Запрос администратору', status, status.startsWith('отправлено') ? 'success' : 'warning');
+
+  if (button) {
+    button.dataset.busy = '0';
+    button.disabled = false;
+  }
 }
-
-
 
 function updateOnlineStatusField() {
   const el = document.getElementById('settingsOnlineStatus');
