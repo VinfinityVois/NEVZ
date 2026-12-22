@@ -166,9 +166,15 @@ if ((Split-Path -Leaf $VenvScripts) -ieq 'Scripts') {
     $env:PATH = $VenvScripts + [IO.Path]::PathSeparator + $env:PATH
 }
 
-$AdminPasswordHash = & $PythonExe -c "from password_security import hash_password; import sys; print(hash_password(sys.argv[1]))" $AdminPassword
-if ($LASTEXITCODE -ne 0 -or -not $AdminPasswordHash) {
-    throw 'Could not hash the temporary admin password.'
+Push-Location $BackendRoot
+try {
+    $AdminPasswordHash = & $PythonExe -c "from password_security import hash_password; import sys; print(hash_password(sys.argv[1]))" $AdminPassword
+    if ($LASTEXITCODE -ne 0 -or -not $AdminPasswordHash) {
+        throw 'Could not hash the temporary admin password.'
+    }
+}
+finally {
+    Pop-Location
 }
 
 $env:NEVZ_UI_QA = '1'
