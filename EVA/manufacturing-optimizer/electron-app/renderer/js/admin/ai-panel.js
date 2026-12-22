@@ -1581,24 +1581,69 @@ export class AIPanel {
     renderModelStatus(containerId, status) {
         const container = document.getElementById(containerId);
         if (!container) return;
-        
+
         const items = [
-            { key: 'predictor_available', label: 'Предиктор длительности', icon: '📊' },
-            { key: 'delay_model_loaded', label: 'Модель задержек', icon: '⏱️' },
-            { key: 'anomaly_model_loaded', label: 'Детектор аномалий', icon: '🔍' }
+            {
+                key: 'predictor_available',
+                label: 'Предиктор длительности',
+                description: 'Модуль прогнозирования длительности операций.',
+                activeDescription: 'Предиктор доступен в текущем AI Engine.',
+                icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 6-7"/><path d="M16 6h4v4"/></svg>'
+            },
+            {
+                key: 'delay_model_loaded',
+                label: 'Модель задержек',
+                description: 'Оценивает риск отклонения фактической длительности от плана.',
+                activeDescription: 'Обученная модель загружена и готова к прогнозированию.',
+                icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/><path d="M4.9 4.9 3.5 3.5"/></svg>'
+            },
+            {
+                key: 'anomaly_model_loaded',
+                label: 'Детектор аномалий',
+                description: 'Выявляет нетипичные значения и отклонения в данных.',
+                activeDescription: 'Модель обнаружения аномалий загружена.',
+                icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3"/><path d="M16 4h3a1 1 0 0 1 1 1v3"/><path d="M20 16v3a1 1 0 0 1-1 1h-3"/><path d="M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="10.5" cy="10.5" r="3.5"/><path d="m13 13 3.5 3.5"/></svg>'
+            }
         ];
-        
-        container.innerHTML = items.map(item => {
-            const active = status?.[item.key] || false;
-            return `
-                <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #e5e7eb;">
-                    <span style="font-size:13px;color:#374151;">${item.icon} ${item.label}</span>
-                    <span style="font-size:12px;font-weight:600;padding:2px 8px;border-radius:12px;${active ? 'background:#dcfce7;color:#166534;' : 'background:#f3f4f6;color:#6b7280;'}">
-                        ${active ? 'Активна' : 'Не загружена'}
-                    </span>
-                </div>
-            `;
+
+        const activeCount = items.filter(item => Boolean(status?.[item.key])).length;
+        const percent = Math.round((activeCount / items.length) * 100);
+        container.classList.add('nevz-ml-models');
+
+        const cards = items.map(item => {
+            const active = Boolean(status?.[item.key]);
+            const description = active
+                ? item.activeDescription
+                : item.description + ' Артефакт модели не найден или не загружен в текущем backend.';
+            return '<article class="nevz-ml-card ' + (active ? 'is-active' : 'is-idle') + '">' +
+                '<div class="nevz-ml-card-top">' +
+                    '<span class="nevz-ml-icon">' + item.icon + '</span>' +
+                    '<span class="nevz-ml-state ' + (active ? 'is-active' : 'is-idle') + '">' +
+                        '<span class="nevz-ml-state-dot" aria-hidden="true"></span>' +
+                        (active ? 'Активна' : 'Не загружена') +
+                    '</span>' +
+                '</div>' +
+                '<div class="nevz-ml-card-title">' + item.label + '</div>' +
+                '<p>' + description + '</p>' +
+                '<div class="nevz-ml-card-footer"><span class="nevz-ml-key">' + item.key + '</span></div>' +
+            '</article>';
         }).join('');
+
+        container.innerHTML =
+            '<div class="nevz-ml-overview">' +
+                '<div class="nevz-ml-overview-heading">' +
+                    '<span class="nevz-ml-overview-label">Готовность ML</span>' +
+                    '<strong>' + activeCount + '<span> / ' + items.length + '</span></strong>' +
+                '</div>' +
+                '<div class="nevz-ml-progress" role="progressbar" aria-label="Загруженные ML-модули" ' +
+                     'aria-valuemin="0" aria-valuemax="' + items.length + '" aria-valuenow="' + activeCount + '">' +
+                    '<span style="width:' + percent + '%"></span>' +
+                '</div>' +
+                '<span class="nevz-ml-overview-caption">' +
+                    (activeCount === items.length ? 'Все модули загружены' : 'Загружено модулей: ' + activeCount + ' из ' + items.length) +
+                '</span>' +
+            '</div>' +
+            '<div class="nevz-ml-grid">' + cards + '</div>';
     }
 
     async loadProductionPostsDraft() {
