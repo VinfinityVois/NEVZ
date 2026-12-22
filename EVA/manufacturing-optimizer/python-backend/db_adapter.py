@@ -64,7 +64,7 @@ def build_ai_plan_from_db(horizon_days: int | None = None) -> Dict:
             "duration_hours": duration,
             "start_date": op.get("start_date"),
             "end_date": op.get("end_date"),
-            "shift_id": op.get("demo_shift_id"),
+            "shift_id": op.get("shift_id") or op.get("demo_shift_id"),
             "dependencies": [f"T{p}" for p in prev],
             "priority": 1 if op.get('priority') == 'critical' else 2 if op.get('priority') == 'high' else 3,
             "required_skills": [],
