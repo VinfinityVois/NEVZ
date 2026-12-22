@@ -152,6 +152,9 @@ jobs:
           const adminMain = fs.readFileSync(`${renderer}/js/admin/admin-main.js`, 'utf8');
           const aiPanel = fs.readFileSync(`${renderer}/js/admin/ai-panel.js`, 'utf8');
           const motion = fs.readFileSync(`${renderer}/js/admin/nevz-admin-design.js`, 'utf8');
+          const rolePolish = fs.readFileSync(`${renderer}/css/nevz-role-polish.css`, 'utf8');
+          const workerHtml = fs.readFileSync(`${renderer}/worker.html`, 'utf8');
+          const brigadierHtml = fs.readFileSync(`${renderer}/brigadier.html`, 'utf8');
 
           assert.match(html, /css\/nevz-admin-design-system\.css/);
           assert.match(html, /css\/nevz-admin-polish\.css/);
@@ -184,7 +187,22 @@ jobs:
           assert.match(polish, /#reports-tab \.reports-compare-wrap/);
           assert.match(polish, /#settings-tab \.settings-ui-grid/);
           assert.match(polish, /#simulation-tab \.simulation-control-actions/);
+          assert.match(workerHtml, /css\/nevz-role-polish\.css/);
+          assert.match(brigadierHtml, /css\/nevz-role-polish\.css/);
+          assert.match(workerHtml, /fonts\.googleapis\.com/);
+          assert.match(brigadierHtml, /fonts\.gstatic\.com/);
+          assert.match(rolePolish, /\.hub-sidebar\.nevz-mobile-open/);
+          assert.match(rolePolish, /\.nevz-hub-backdrop\.is-visible/);
+          assert.match(rolePolish, /\.hub-page \.chat-compose/);
+          assert.match(rolePolish, /prefers-reduced-motion/);
+          const roleCssBraces = (rolePolish.match(/{/g) || []).length;
+          const roleCssClosing = (rolePolish.match(/}/g) || []).length;
+          assert.equal(roleCssBraces, roleCssClosing, 'Role polish CSS has unbalanced blocks');
           assert.match(responsive, /applyChartPalette/);
+          assert.match(responsive, /\.hub-layout, \.hub-layout \*/);
+          assert.match(responsive, /event.key === 'Escape'/);
+          assert.match(responsive, /event.key !== 'Tab'/);
+          assert.match(responsive, /sidebar.inert = isMobile\(\) && !open/);
           assert.match(responsive, /aria-expanded/);
           assert.match(responsive, /controlledIds\.join\(' '\)/);
           assert.match(responsive, /focusable/);
