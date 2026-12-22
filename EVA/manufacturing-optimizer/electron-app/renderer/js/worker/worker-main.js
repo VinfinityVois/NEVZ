@@ -621,7 +621,10 @@ async function changePassword() {
   try {
     const response = await fetch(API + '/auth/password', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(auth?.token ? { Authorization: 'Bearer ' + auth.token } : {})
+      },
       body: JSON.stringify({
         worker_id: workerId,
         old_password: oldPassword,
@@ -1167,7 +1170,7 @@ async function sendAdminReport() {
   const payload = {
     worker_id: workerId,
     text: message,
-    fields_requested: template || 'profile_change',
+    fields_requested: 'profile_change',
     at: new Date().toISOString()
   };
   let status = 'локально (API нет)';
