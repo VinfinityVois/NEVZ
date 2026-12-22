@@ -324,6 +324,15 @@ html[data-theme="dark"] .nevz-legacy-dark-text {
 }
 .notifications-container .notification-content { min-width: 0; }
 .notifications-container .notification-message { overflow-wrap: anywhere; }
+.loading-overlay {
+  color: var(--nevz-text) !important;
+  background: rgba(6, 14, 24, .84) !important;
+  backdrop-filter: blur(4px);
+}
+.loading-overlay .loading-spinner {
+  border-color: #30475f !important;
+  border-top-color: var(--nevz-cyan) !important;
+}
 .modal {
   color: var(--nevz-text) !important;
   background: var(--nevz-panel) !important;
