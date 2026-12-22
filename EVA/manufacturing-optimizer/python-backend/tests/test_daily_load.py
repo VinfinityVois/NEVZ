@@ -5,10 +5,81 @@ pytest tests/test_daily_load.py -v
 import os
 import requests
 import pytest
+import subprocess
+import sys
+import tempfile
+import time
 from datetime import date
+from pathlib import Path
+from urllib.parse import urlparse
+
 from scenarios.daily_load import build_day_profile, generate_operations_for_day
 
 BASE = os.getenv("API_BASE", "http://127.0.0.1:8000")
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(scope="module", autouse=True)
+def ensure_api_server():
+    """
+    Поднимает локальный FastAPI для HTTP-интеграционных тестов, если он ещё
+    не запущен. Уже работающий сервер (в том числе из CI) повторно не запускает
+    и не останавливает. Рабочая БД не пересоздаётся и не очищается.
+    """
+    try:
+        response = requests.get(f"{BASE}/health", timeout=2)
+        response.raise_for_status()
+        return
+    except requests.exceptions.ConnectionError:
+        pass
+    except requests.exceptions.RequestException as exc:
+        pytest.fail(f"FastAPI отвечает некорректно на {BASE}/health: {exc}")
+
+    parsed = urlparse(BASE)
+    if parsed.hostname not in {"127.0.0.1", "localhost", "::1"} or parsed.port not in (None, 8000):
+        pytest.fail(
+            f"API недоступен по {BASE}. Автозапуск поддерживается только для "
+            "локального API на порту 8000; запустите внешний API вручную."
+        )
+
+    log_file = tempfile.TemporaryFile(mode="w+b")
+    process = subprocess.Popen(
+        [sys.executable, "api.py"],
+        cwd=str(BACKEND_DIR),
+        env=os.environ.copy(),
+        stdout=log_file,
+        stderr=subprocess.STDOUT,
+    )
+    try:
+        deadline = time.monotonic() + 60
+        last_error = "сервер ещё запускается"
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                break
+            try:
+                response = requests.get(f"{BASE}/health", timeout=2)
+                response.raise_for_status()
+                yield
+                return
+            except requests.exceptions.RequestException as exc:
+                last_error = str(exc)
+                time.sleep(1)
+
+        log_file.seek(0)
+        server_log = log_file.read().decode("utf-8", errors="replace")[-12000:]
+        pytest.fail(
+            "Не удалось запустить FastAPI для test_daily_load.py. "
+            f"Последняя ошибка: {last_error}\nЛог backend:\n{server_log}"
+        )
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+        log_file.close()
 
 
 @pytest.fixture(scope="module")
