@@ -151,6 +151,7 @@ jobs:
           const responsive = fs.readFileSync(`${renderer}/js/admin/nevz-responsive-ui.js`, 'utf8');
           const adminMain = fs.readFileSync(`${renderer}/js/admin/admin-main.js`, 'utf8');
           const aiPanel = fs.readFileSync(`${renderer}/js/admin/ai-panel.js`, 'utf8');
+          const motion = fs.readFileSync(`${renderer}/js/admin/nevz-admin-design.js`, 'utf8');
 
           assert.match(html, /css\/nevz-admin-design-system\.css/);
           assert.match(html, /css\/nevz-admin-polish\.css/);
@@ -159,6 +160,9 @@ jobs:
           assert.match(html, /<caption class="sr-only">/);
           assert.match(html, /<option value="light">Светлая<\/option>/);
           assert.match(tokens, /html\[data-theme="light"\]/);
+          assert.match(tokens, /Inter/);
+          assert.match(tokens, /Manrope/);
+          assert.match(tokens, /JetBrains Mono/);
           assert.match(polish, /#dashboard-tab \.stats-grid/);
           assert.match(polish, /#operations-tab table\.table/);
           assert.match(polish, /priority-badge\.high/);
@@ -170,7 +174,8 @@ jobs:
           assert.match(responsive, /applyChartPalette/);
           assert.match(responsive, /aria-expanded/);
           assert.match(responsive, /focusable/);
-          assert.match(polish, /font-size: 12px !important/);
+          assert.match(motion, /prefers-reduced-motion/);
+          assert.match(motion, /motionPreference\.addEventListener/);
 
           const iconKeys = new Set(
             [...responsive.matchAll(/^\s*['"](.+?)['"]:\s*\{\s*name:/gm)].map((match) => match[1])
