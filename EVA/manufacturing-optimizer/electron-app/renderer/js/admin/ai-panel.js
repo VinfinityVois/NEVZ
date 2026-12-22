@@ -1138,223 +1138,280 @@ export class AIPanel {
     renderCriticalPathChart(containerId, plan) {
         const container = document.getElementById(containerId);
         if (!container) return;
-    
-        const ids = plan?.critical_path_ids || [];
-        const tasks = plan?.tasks || [];
-        const byId = Object.fromEntries(tasks.map(t => [t.id, t]));
-    
+
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const ids = Array.isArray(plan?.critical_path_ids) ? plan.critical_path_ids : [];
+        const tasks = Array.isArray(plan?.tasks) ? plan.tasks : [];
+        const byId = new Map(tasks.map((task) => [String(task.id), task]));
+
         if (!ids.length) {
-            container.innerHTML = `
-                <div style="padding:16px;color:#6b7280;font-size:13px;text-align:center;">
-                    Запустите AI для построения критического пути
-                </div>`;
+            container.innerHTML = '<div class="nevz-ai-empty-state">Запустите AI для построения критического пути.</div>';
             return;
         }
-    
+
         const top = ids.slice(0, 15);
         const rest = ids.slice(15);
-        let duration = plan.total_duration_days ?? plan.project_duration_days ?? '—';
-        if (typeof duration === 'number' && !isNaN(duration)) {
-            duration = Math.round(duration * 100) / 100; // 7.49, не 7.48749...
-        }
-    
-        const row = (id) => {
-            const t = byId[id] || {};
-            const name = t.name || id;
-            const dur = t.duration_days ?? t.duration ?? '—';
-            const opNum = String(id).replace(/^T/i, '');
+        const rawDuration = plan?.total_duration_days ?? plan?.project_duration_days;
+        const duration = rawDuration == null || !Number.isFinite(Number(rawDuration))
+            ? '—' : Number(rawDuration).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+        const formatOperation = (id) => {
+            const task = byId.get(String(id)) || {};
+            const name = task.name || id;
+            const durationValue = task.duration_days ?? task.duration;
+            const durationLabel = durationValue == null || !Number.isFinite(Number(durationValue))
+                ? '—' : Number(durationValue).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+            const operationNumber = String(id).replace(/^T/i, '');
             return `
-                <div style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid #fecaca;cursor:pointer;background:#fff;"
-                     onmouseover="this.style.background='#fef2f2'"
-                     onmouseout="this.style.background='#fff'"
-                     onclick="window.goToOperation && window.goToOperation('${opNum}')">
-                    <span style="font-weight:700;color:#dc2626;min-width:48px;font-size:12px;">${id}</span>
-                    <span style="flex:1;font-size:12px;color:#111827;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${name}</span>
-                    <span style="font-size:11px;color:#64748b;">${typeof dur === 'number' ? dur.toFixed(2) : dur} дн</span>
-                </div>`;
+                <button type="button" class="nevz-ai-critical-row" data-operation-number="${escapeHtml(operationNumber)}">
+                    <span class="nevz-ai-critical-id">#${escapeHtml(id)}</span>
+                    <span class="nevz-ai-critical-name">${escapeHtml(name)}</span>
+                    <span class="nevz-ai-critical-duration">${durationLabel} дн.</span>
+                    <span class="nevz-ai-critical-arrow" aria-hidden="true">→</span>
+                </button>`;
         };
-    
         container.innerHTML = `
-            <div style="font-size:12px;color:#64748b;margin-bottom:8px;">
-                <b>${ids.length}</b> крит. · <b>${duration}</b> дн.
-                <span style="color:#94a3b8;margin-left:6px;">клик → Операции</span>
+            <div class="nevz-ai-critical-summary">
+                <div><strong>${ids.length.toLocaleString('ru-RU')}</strong><span>критических операций</span></div>
+                <div><strong>${duration}</strong><span>CPM-дней</span></div>
+                <span class="nevz-ai-critical-hint">Выберите операцию, чтобы открыть её в таблице</span>
             </div>
-            <div style="max-height:300px;overflow-y:auto;border:1px solid #fecaca;border-radius:8px;">
-                ${top.map(row).join('')}
+            <div class="nevz-ai-critical-list">
+                ${top.map(formatOperation).join('')}
                 ${rest.length ? `
-                    <details>
-                        <summary style="padding:8px 10px;cursor:pointer;font-size:12px;color:#64748b;background:#fef2f2;">
-                            Ещё ${rest.length}…
-                        </summary>
-                        ${rest.map(row).join('')}
+                    <details class="nevz-ai-critical-more">
+                        <summary>Показать ещё ${rest.length.toLocaleString('ru-RU')} операций</summary>
+                        <div class="nevz-ai-critical-rest">${rest.map(formatOperation).join('')}</div>
                     </details>` : ''}
             </div>`;
+        container.querySelectorAll('.nevz-ai-critical-row').forEach((button) => {
+            button.addEventListener('click', () => {
+                if (typeof window.goToOperation === 'function') {
+                    window.goToOperation(button.dataset.operationNumber);
+                }
+            });
+        });
     }
 
-    /**
-     * Рендер анализа узких мест
-     */
     renderBottleneckAnalysis(containerId, bottlenecks) {
         const container = document.getElementById(containerId);
         if (!container) return;
-    
-        if (!bottlenecks || !bottlenecks.length) {
-            container.innerHTML = `<div style="text-align:center;padding:24px;color:#6b7280;">Узких мест не обнаружено</div>`;
+
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        if (!Array.isArray(bottlenecks) || !bottlenecks.length) {
+            container.innerHTML = '<div class="nevz-ai-empty-state">Узких мест не обнаружено.</div>';
             return;
         }
-    
+
         const severityOrder = { critical: 0, high: 1, medium: 2, low: 3 };
-        const severityColors = { critical: '#dc2626', high: '#ef4444', medium: '#f59e0b', low: '#0961f6' };
         const severityLabels = { critical: 'Критический', high: 'Высокий', medium: 'Средний', low: 'Низкий' };
-    
-        const sorted = [...bottlenecks].sort(
-            (a, b) => (severityOrder[a.severity] ?? 9) - (severityOrder[b.severity] ?? 9)
+        const sorted = [...bottlenecks].sort((a, b) =>
+            (severityOrder[String(a.severity || 'medium').toLowerCase()] ?? 9)
+            - (severityOrder[String(b.severity || 'medium').toLowerCase()] ?? 9)
         );
-    
-        const counts = {};
-        sorted.forEach(b => {
-            const s = b.severity || 'medium';
-            counts[s] = (counts[s] || 0) + 1;
+        const counts = { critical: 0, high: 0, medium: 0, low: 0 };
+        sorted.forEach((item) => {
+            const severity = String(item.severity || 'medium').toLowerCase();
+            if (Object.prototype.hasOwnProperty.call(counts, severity)) counts[severity] += 1;
         });
-    
-        const rows = sorted.map((bn, i) => {
-            const sev = bn.severity || 'medium';
-            const color = severityColors[sev] || '#6b7280';
-            const label = severityLabels[sev] || sev;
-            const name = bn.task_name || bn.brigade_name || bn.task_id || `Пункт ${i + 1}`;
-            const msg = (bn.message || bn.reason || '—').replace(/"/g, '&quot;');
-            const sug = (bn.suggestion || '—').replace(/"/g, '&quot;');
+
+        const rows = sorted.map((item, index) => {
+            const rawSeverity = String(item.severity || 'medium').toLowerCase();
+            const severity = Object.prototype.hasOwnProperty.call(severityLabels, rawSeverity) ? rawSeverity : 'medium';
             const payload = encodeURIComponent(JSON.stringify({
-                severity: sev,
-                name: name,
-                message: bn.message || bn.reason || '',
-                suggestion: bn.suggestion || '',
-                task_id: bn.task_id || '',
-                type: bn.type || '',
-                brigade_id: bn.brigade_id || ''
+                severity,
+                name: item.task_name || item.brigade_name || item.task_id || `Пункт ${index + 1}`,
+                message: item.message || item.reason || '',
+                suggestion: item.suggestion || '',
+                task_id: item.task_id || '',
+                type: item.type || '',
+                brigade_id: item.brigade_id || ''
             }));
-    
             return `
-                <tr data-sev="${sev}" style="border-bottom:1px solid #e5e7eb;cursor:pointer;"
-                    onclick="window.showBottleneckDetail && window.showBottleneckDetail(decodeURIComponent('${payload}'))">
-                    <td style="padding:8px 10px;white-space:nowrap;">
-                        <span style="background:${color};color:#fff;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">${label}</span>
-                    </td>
-                    <td style="padding:8px 10px;font-weight:600;max-width:160px;">${name}</td>
-                    <td style="padding:8px 10px;color:#4b5563;font-size:12px;">${msg}</td>
-                    <td style="padding:8px 10px;color:#0961f6;font-size:12px;">${sug}</td>
+                <tr class="nevz-ai-bottleneck-row" data-severity="${severity}"
+                    data-bottleneck="${escapeHtml(payload)}" tabindex="0" role="button"
+                    aria-label="Открыть подробности: ${escapeHtml(item.task_name || item.brigade_name || item.task_id || `Пункт ${index + 1}`)}">
+                    <td><span class="nevz-ai-severity is-${severity}">${severityLabels[severity]}</span></td>
+                    <td class="nevz-ai-bottleneck-name">${escapeHtml(item.task_name || item.brigade_name || item.task_id || `Пункт ${index + 1}`)}</td>
+                    <td class="nevz-ai-bottleneck-message">${escapeHtml(item.message || item.reason || '—')}</td>
+                    <td class="nevz-ai-bottleneck-suggestion">${escapeHtml(item.suggestion || '—')}</td>
                 </tr>`;
         }).join('');
-    
+
+        const filters = ['all', 'critical', 'high', 'medium', 'low']
+            .filter((severity) => severity === 'all' || counts[severity] > 0)
+            .map((severity) => {
+                const label = severity === 'all' ? 'Все' : severityLabels[severity];
+                const count = severity === 'all' ? sorted.length : counts[severity];
+                return `
+                    <button type="button" class="nevz-ai-bottleneck-filter ${severity === 'all' ? 'is-active' : ''}"
+                        data-severity-filter="${severity}" aria-pressed="${severity === 'all' ? 'true' : 'false'}">
+                        ${label} <span>${count}</span>
+                    </button>`;
+            }).join('');
+
         container.innerHTML = `
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-                <button data-sev="all" class="bn-filter"
-                    style="padding:4px 10px;border-radius:12px;border:1px solid #e5e7eb;background:#111827;color:#fff;font-size:11px;cursor:pointer;">
-                    Все (${sorted.length})
-                </button>
-                ${['critical','high','medium','low'].filter(s => counts[s]).map(s => `
-                    <button data-sev="${s}" class="bn-filter"
-                        style="padding:4px 10px;border-radius:12px;border:1px solid #e5e7eb;background:#fff;font-size:11px;cursor:pointer;">
-                        ${severityLabels[s]} (${counts[s]})
-                    </button>`).join('')}
+            <div class="nevz-ai-bottleneck-toolbar">
+                <div><strong>${sorted.length.toLocaleString('ru-RU')}</strong><span>выявленных узких мест</span></div>
+                <div class="nevz-ai-bottleneck-filters" role="group" aria-label="Фильтр по уровню критичности">${filters}</div>
             </div>
-            <div style="overflow:auto;max-height:360px;">
-                <table style="width:100%;border-collapse:collapse;font-size:13px;">
-                    <thead>
-                        <tr style="background:#f8fafc;text-align:left;position:sticky;top:0;">
-                            <th style="padding:8px 10px;color:#64748b;">Уровень</th>
-                            <th style="padding:8px 10px;color:#64748b;">Объект</th>
-                            <th style="padding:8px 10px;color:#64748b;">Проблема</th>
-                            <th style="padding:8px 10px;color:#64748b;">Рекомендация</th>
-                        </tr>
-                    </thead>
+            <div class="nevz-ai-bottleneck-table-wrap">
+                <table class="nevz-ai-bottleneck-table">
+                    <thead><tr><th>Уровень</th><th>Объект</th><th>Проблема</th><th>Рекомендация</th></tr></thead>
                     <tbody>${rows}</tbody>
                 </table>
             </div>`;
-    
-        container.querySelectorAll('.bn-filter').forEach(btn => {
-            btn.onclick = (e) => {
-                e.stopPropagation();
-                const sev = btn.dataset.sev;
-                container.querySelectorAll('.bn-filter').forEach(b => {
-                    b.style.background = b === btn ? '#111827' : '#fff';
-                    b.style.color = b === btn ? '#fff' : '#111';
+
+        container.querySelectorAll('[data-severity-filter]').forEach((button) => {
+            button.addEventListener('click', () => {
+                const selected = button.dataset.severityFilter;
+                container.querySelectorAll('[data-severity-filter]').forEach((filter) => {
+                    const active = filter === button;
+                    filter.classList.toggle('is-active', active);
+                    filter.setAttribute('aria-pressed', active ? 'true' : 'false');
                 });
-                container.querySelectorAll('tbody tr').forEach(tr => {
-                    tr.style.display = (sev === 'all' || tr.dataset.sev === sev) ? '' : 'none';
+                container.querySelectorAll('.nevz-ai-bottleneck-row').forEach((row) => {
+                    row.hidden = selected !== 'all' && row.dataset.severity !== selected;
                 });
-            };
+            });
+        });
+
+        const openDetails = (row) => {
+            try {
+                const payload = decodeURIComponent(row.dataset.bottleneck || '');
+                if (typeof window.showBottleneckDetail === 'function') {
+                    window.showBottleneckDetail(payload);
+                }
+            } catch (error) {
+                console.warn('Не удалось открыть сведения об узком месте:', error);
+            }
+        };
+        container.querySelectorAll('.nevz-ai-bottleneck-row').forEach((row) => {
+            row.addEventListener('click', () => openDetails(row));
+            row.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    openDetails(row);
+                }
+            });
         });
     }
+
     renderGaps(containerId, gapsReport, bridge) {
-        const el = document.getElementById(containerId);
-        if (!el) return;
-        const gaps = gapsReport?.gaps || [];
-        const proposals = bridge?.proposals || [];
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const gaps = Array.isArray(gapsReport?.gaps) ? gapsReport.gaps : [];
+        const proposals = Array.isArray(bridge?.proposals) ? bridge.proposals : [];
+        const autoApply = Array.isArray(bridge?.auto_apply) ? bridge.auto_apply : [];
+
         if (!gaps.length && !proposals.length) {
-          el.innerHTML = `<div style="padding:16px;color:#16a34a;font-size:13px;">Разрывов не найдено</div>`;
-          return;
+            container.innerHTML = '<div class="nevz-ai-empty-state is-success">Разрывов цепочки не найдено.</div>';
+            return;
         }
-        const gapRows = gaps.slice(0, 40).map(g => `
-          <div style="padding:8px 10px;border-bottom:1px solid #fee2e2;font-size:12px;cursor:pointer;"
-               onclick="window.goToOperation&&window.goToOperation('${g.op_number||''}')">
-            <b style="color:#dc2626;">${g.type}</b> · #${g.op_number||'—'} ${g.name||''}
-            <div style="color:#64748b;">${g.message||''}</div>
-          </div>`).join('');
-          const propRows = proposals.slice(0, 40).map((p, idx) => {
-            const payload = encodeURIComponent(JSON.stringify(p));
+
+        const gapRows = gaps.slice(0, 40).map((gap, index) => {
+            const operationNumber = String(gap.op_number ?? '').trim();
+            const hasOperation = operationNumber.length > 0;
             return `
-            <div class="bridge-proposal-card" style="padding:8px;border-bottom:1px solid #e2e8f0;font-size:12px;">
-              <div style="display:flex;gap:8px;align-items:flex-start;">
-                <input type="checkbox" class="bridge-check"
-                  data-from="${p.from}" data-to="${p.to}"
-                  style="margin-top:3px;">
-                <div style="flex:1;">
-                  <div style="font-weight:600;">#${p.from} → #${p.to}
-                    <span style="color:#0961f6;">${Math.round((p.confidence||0)*100)}%</span>
-                  </div>
-                  <div style="color:#64748b;">${(p.reasons||[]).join(' · ')}</div>
-                  <button type="button"
-                    style="margin-top:4px;font-size:11px;padding:4px 8px;border-radius:6px;border:1px solid #0961f6;background:#eff6ff;cursor:pointer;"
-                    onclick='event.stopPropagation();window.applyBridgeLink&&window.applyBridgeLink(JSON.parse(decodeURIComponent("${payload}")))'>
-                    Применить
-                  </button>
-                </div>
-              </div>
+                <article class="nevz-ai-gap-item">
+                    <div class="nevz-ai-gap-item-copy">
+                        <strong>${escapeHtml(gap.type || 'Разрыв зависимости')}</strong>
+                        <span>${hasOperation ? '#' + escapeHtml(operationNumber) : 'Операция не определена'}</span>
+                    </div>
+                    <div class="nevz-ai-gap-name">${escapeHtml(gap.name || `Пункт ${index + 1}`)}</div>
+                    <p>${escapeHtml(gap.message || 'Описание отсутствует')}</p>
+                    ${hasOperation ? `<button type="button" class="nevz-ai-gap-open" data-operation-number="${escapeHtml(operationNumber)}">Открыть операцию</button>` : ''}
+                </article>`;
+        }).join('');
+
+        const proposalRows = proposals.slice(0, 40).map((proposal) => {
+            const from = String(proposal.from ?? '');
+            const to = String(proposal.to ?? '');
+            const confidenceValue = Number(proposal.confidence);
+            const confidence = Number.isFinite(confidenceValue)
+                ? Math.max(0, Math.min(100, Math.round(confidenceValue * 100))) : 0;
+            const reasons = Array.isArray(proposal.reasons) ? proposal.reasons : [];
+            const payload = encodeURIComponent(JSON.stringify(proposal));
+            return `
+                <article class="nevz-ai-proposal-card">
+                    <label class="nevz-ai-proposal-select">
+                        <input type="checkbox" class="bridge-check" data-from="${escapeHtml(from)}" data-to="${escapeHtml(to)}">
+                        <span class="nevz-ai-proposal-route">#${escapeHtml(from)} <span aria-hidden="true">→</span> #${escapeHtml(to)}</span>
+                        <span class="nevz-ai-proposal-confidence">${confidence}%</span>
+                    </label>
+                    <p>${escapeHtml(reasons.join(' · ') || 'Причины связи не указаны')}</p>
+                    <button type="button" class="btn btn-outline btn-sm nevz-ai-proposal-apply"
+                        data-proposal-payload="${escapeHtml(payload)}">Применить связь</button>
+                </article>`;
+        }).join('');
+
+        const gapTotal = Number(gapsReport?.total);
+        const displayedGapTotal = Number.isFinite(gapTotal) ? gapTotal : gaps.length;
+        container.innerHTML = `
+            <div class="nevz-ai-gaps-summary">
+                <span>Разрывов: <strong>${displayedGapTotal.toLocaleString('ru-RU')}</strong></span>
+                <span>Предложений: <strong>${proposals.length.toLocaleString('ru-RU')}</strong></span>
+                <span>Автоприменено: <strong>${autoApply.length.toLocaleString('ru-RU')}</strong></span>
+            </div>
+            <div class="nevz-ai-gaps-grid">
+                <section class="nevz-ai-gaps-column is-gaps">
+                    <header><div><h4>Разрывы цепочки</h4><p>Операции с неполной связностью графа</p></div></header>
+                    <div class="nevz-ai-gaps-list">${gapRows || '<div class="nevz-ai-empty-state">Разрывов нет.</div>'}</div>
+                </section>
+                <section class="nevz-ai-gaps-column is-proposals">
+                    <header>
+                        <div><h4>Предложенные связи</h4><p>Проверьте пары операций перед применением</p></div>
+                        <span class="nevz-ai-proposal-count">${proposals.length}</span>
+                    </header>
+                    <div class="nevz-ai-proposals-toolbar">
+                        <button type="button" class="btn btn-ghost btn-sm" data-bridge-action="select-all">Выбрать все</button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-bridge-action="clear">Снять выбор</button>
+                        <button type="button" class="btn btn-outline btn-sm" data-bridge-action="apply-selected">Применить выбранные</button>
+                        <button type="button" class="btn btn-primary btn-sm" data-bridge-action="apply-all">Применить все</button>
+                    </div>
+                    <div class="nevz-ai-proposals-list">${proposalRows || '<div class="nevz-ai-empty-state">Предложений нет.</div>'}</div>
+                </section>
             </div>`;
-          }).join('');
-        el.innerHTML = `
-          <div style="font-size:12px;color:#64748b;margin-bottom:8px;">
-            Разрывов: <b>${gapsReport?.total ?? gaps.length}</b> · предложений: <b>${proposals.length}</b>
-            · авто: <b>${(bridge?.auto_apply||[]).length}</b>
-          </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-            <div style="border:1px solid #fecaca;border-radius:8px;max-height:280px;overflow:auto;">
-              <div style="padding:8px;background:#fef2f2;font-weight:600;font-size:12px;">Разрывы</div>
-              ${gapRows || '—'}
-            </div>
-            <div style="border:1px solid #bfdbfe;border-radius:8px;max-height:280px;overflow:auto;">
-              <div style="padding:8px;background:#eff6ff;font-weight:600;font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;">
-                <span>Предложенные связи</span>
-                <span style="display:flex;flex-wrap:wrap;gap:6px;">
-                    <button type="button" class="btn btn-outline btn-sm"
-                    onclick="window.selectAllBridgeChecks(true)">Выбрать все</button>
-                    <button type="button" class="btn btn-outline btn-sm"
-                    onclick="window.selectAllBridgeChecks(false)">Снять</button>
-                    <button type="button" class="btn btn-primary btn-sm"
-                    onclick="window.applySelectedBridgeLinks&&window.applySelectedBridgeLinks()">Применить выбранные</button>
-                    <button type="button" class="btn btn-primary btn-sm"
-                    onclick="window.applyAllBridgeLinks&&window.applyAllBridgeLinks()">Применить все</button>
-                </span>
-                </div>
-                ${propRows || '—'}
-            </div>
-          </div>`;
-      }
-      
-    /**
-     * Рендер сводки плана
-     */
+
+        container.querySelectorAll('.nevz-ai-gap-open').forEach((button) => {
+            button.addEventListener('click', () => {
+                if (typeof window.goToOperation === 'function') {
+                    window.goToOperation(button.dataset.operationNumber);
+                }
+            });
+        });
+        container.querySelectorAll('.nevz-ai-proposal-apply').forEach((button) => {
+            button.addEventListener('click', () => {
+                try {
+                    const proposal = JSON.parse(decodeURIComponent(button.dataset.proposalPayload || ''));
+                    if (typeof window.applyBridgeLink === 'function') window.applyBridgeLink(proposal);
+                } catch (error) {
+                    console.warn('Не удалось применить предложенную связь:', error);
+                }
+            });
+        });
+        container.querySelectorAll('[data-bridge-action]').forEach((button) => {
+            button.addEventListener('click', () => {
+                const action = button.dataset.bridgeAction;
+                if (action === 'select-all' && typeof window.selectAllBridgeChecks === 'function') {
+                    window.selectAllBridgeChecks(true);
+                } else if (action === 'clear' && typeof window.selectAllBridgeChecks === 'function') {
+                    window.selectAllBridgeChecks(false);
+                } else if (action === 'apply-selected' && typeof window.applySelectedBridgeLinks === 'function') {
+                    window.applySelectedBridgeLinks();
+                } else if (action === 'apply-all' && typeof window.applyAllBridgeLinks === 'function') {
+                    window.applyAllBridgeLinks();
+                }
+            });
+        });
+    }
+
     renderPlanSummary(containerId, summary) {
         const container = document.getElementById(containerId);
         if (!container) return;

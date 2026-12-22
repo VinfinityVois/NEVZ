@@ -208,6 +208,13 @@ jobs:
           assert.match(aiPanel, /class="nevz-ai-plan-result"/);
           assert.match(aiPanel, /escapeHtml\(comparison\.baseline_label/);
           assert.match(aiPanel, /class="nevz-ai-resource-alert/);
+          assert.match(aiPanel, /data-bottleneck=/);
+          assert.match(aiPanel, /data-proposal-payload=/);
+          assert.match(aiPanel, /decodeURIComponent\(row\.dataset\.bottleneck/);
+          assert.match(aiPanel, /window\.applyBridgeLink\(proposal\)/);
+          assert.match(polish, /#ai-tab \.nevz-ai-bottleneck-table/);
+          assert.match(polish, /#ai-tab \.nevz-ai-gaps-grid/);
+          assert.match(polish, /#ai-tab \.nevz-ai-critical-row/);
           assert.match(polish, /#ai-tab \.nevz-ai-plan-metrics/);
           assert.match(polish, /#ai-tab \.optimization-result-overview/);
           assert.match(polish, /flex-direction: column; justify-self: center; width: 6px; min-height: 22px;/);
