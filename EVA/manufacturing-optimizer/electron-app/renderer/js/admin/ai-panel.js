@@ -1358,132 +1358,185 @@ export class AIPanel {
     renderPlanSummary(containerId, summary) {
         const container = document.getElementById(containerId);
         if (!container) return;
-        
-        const pd = parseFloat(summary.projectDuration);
-        const hasDuration = !isNaN(pd) && pd > 0;
-        const loaded = summary.loadedOperations ?? summary.totalOperations ?? 0;
-        const inPlan = summary.totalOperations ?? 0;
-        const skipped = summary.skippedOperations ?? Math.max(0, loaded - inPlan);
-        const fr = summary.filterReport?.reasons || {};
-        const postConflicts = Array.isArray(summary.postConflicts) ? summary.postConflicts : [];
-        const brigadeConflicts = Array.isArray(summary.brigadeConflicts) ? summary.brigadeConflicts : [];
-        const resourceConflicts = postConflicts.length + brigadeConflicts.length;
-        const postLeveling = summary.postLeveling || {};
-        const postShifted = Number(postLeveling.shifted_tasks_count || 0);
-        const postExtension = Number(postLeveling.extension_days || 0);
-        const comparison = summary.optimizationComparison;
-        const hasComparison = comparison?.available === true
-          && Number.isFinite(Number(comparison.baseline_duration_hours))
-          && Number.isFinite(Number(comparison.optimized_duration_hours));
+
+        const source = summary || {};
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const asCount = (value) => {
+            const numeric = Number(value);
+            return Number.isFinite(numeric) ? Math.max(0, Math.round(numeric)) : 0;
+        };
+        const formatCount = (value) => asCount(value).toLocaleString('ru-RU');
         const formatHours = (value) => {
-          const hours = Number(value);
-          if (!Number.isFinite(hours)) return '—';
-          return `${hours.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} календарных ч`;
+            const hours = Number(value);
+            return Number.isFinite(hours)
+                ? `${hours.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ч`
+                : '—';
         };
         const formatDateTime = (value) => {
-          if (!value) return '—';
-          const date = new Date(value);
-          return Number.isNaN(date.getTime())
-            ? '—'
-            : date.toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
+            if (!value) return '—';
+            const date = new Date(value);
+            return Number.isNaN(date.getTime())
+                ? '—'
+                : date.toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
         };
-        const savedHours = hasComparison ? Number(comparison.saved_duration_hours) : NaN;
-        const savedPercent = hasComparison ? Number(comparison.saved_percent) : NaN;
+
+        const loaded = asCount(source.loadedOperations ?? source.totalOperations ?? 0);
+        const inPlan = asCount(source.totalOperations ?? 0);
+        const skipped = asCount(source.skippedOperations ?? Math.max(0, loaded - inPlan));
+        const reasons = source.filterReport?.reasons || {};
+        const criticalCount = Array.isArray(source.criticalPath) ? source.criticalPath.length : 0;
+        const postConflicts = Array.isArray(source.postConflicts) ? source.postConflicts : [];
+        const brigadeConflicts = Array.isArray(source.brigadeConflicts) ? source.brigadeConflicts : [];
+        const resourceConflicts = postConflicts.length + brigadeConflicts.length;
+        const postLeveling = source.postLeveling || {};
+        const shiftedOperations = asCount(postLeveling.shifted_tasks_count);
+        const postExtensionDays = Number(postLeveling.extension_days || 0);
+        const postExtensionHours = Number.isFinite(postExtensionDays) ? postExtensionDays * 8 : 0;
+        const comparison = source.optimizationComparison || null;
+        const baselineHours = Number(comparison?.baseline_duration_hours);
+        const optimizedHours = Number(comparison?.optimized_duration_hours);
+        const hasComparison = comparison?.available === true
+            && Number.isFinite(baselineHours) && baselineHours > 0
+            && Number.isFinite(optimizedHours) && optimizedHours >= 0;
+
+        const projectDurationDays = Number(source.projectDuration);
+        const hasProjectDuration = Number.isFinite(projectDurationDays) && projectDurationDays > 0;
+        // The legacy CPM summary exposes duration_days. The backend fallback path
+        // converts operation-hours to 8-hour working days, so display the
+        // equivalent hours explicitly rather than labelling the value as days.
+        const projectHours = hasComparison
+            ? optimizedHours
+            : (hasProjectDuration ? projectDurationDays * 8 : NaN);
+        const projectHoursCaption = hasComparison
+            ? 'по ресурсному расписанию'
+            : (hasProjectDuration ? 'эквивалент CPM · 8 ч на рабочий день' : 'расчётная длительность недоступна');
+
+        const savedHoursValue = Number(comparison?.saved_duration_hours);
+        const savedHours = hasComparison
+            ? (Number.isFinite(savedHoursValue) ? savedHoursValue : baselineHours - optimizedHours)
+            : NaN;
+        const savedPercentValue = Number(comparison?.saved_percent);
+        const savedPercent = hasComparison
+            ? (Number.isFinite(savedPercentValue) ? savedPercentValue : (savedHours / baselineHours) * 100)
+            : NaN;
+        const ratio = hasComparison
+            ? Math.max(0, Math.min(100, (optimizedHours / baselineHours) * 100))
+            : 0;
+
         const comparisonHtml = hasComparison ? `
-          <section class="optimization-result-overview" aria-label="Сравнение длительности производственного графа">
-            <div class="optimization-result-heading">
-              <div>
-                <div class="optimization-result-eyebrow">Исток → сток</div>
-                <h3>Срок завершения всего производственного графа</h3>
-                <p>Одна и та же выборка из ${Number(comparison.tasks_compared || inPlan)} операций.</p>
-              </div>
-              <div class="optimization-result-saving ${savedHours >= 0 ? 'is-saving' : 'is-extension'}">
-                <strong>${Number.isFinite(savedHours) ? (savedHours > 0 ? '−' : savedHours < 0 ? '+' : '') + formatHours(Math.abs(savedHours)) : '—'}</strong>
-                <span>${Number.isFinite(savedPercent) ? (savedPercent > 0 ? 'сокращение' : savedPercent < 0 ? 'увеличение' : 'без изменения') + ' · ' + Math.abs(savedPercent).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%' : 'сравнение'}</span>
-              </div>
-            </div>
-            <div class="optimization-result-flow">
-              <div class="optimization-flow-node">
-                <span>ИСТОК</span>
-                <strong>${formatDateTime(comparison.source_at)}</strong>
-              </div>
-              <div class="optimization-flow-track"><i></i><i></i><i></i></div>
-              <div class="optimization-flow-node">
-                <span>СТОК ДО</span>
-                <strong>${formatDateTime(comparison.sink_before_at)}</strong>
-                <small>${formatHours(comparison.baseline_duration_hours)}</small>
-              </div>
-              <div class="optimization-flow-track"><i></i><i></i><i></i></div>
-              <div class="optimization-flow-node is-optimized">
-                <span>СТОК ПОСЛЕ</span>
-                <strong>${formatDateTime(comparison.sink_after_at)}</strong>
-                <small>${formatHours(comparison.optimized_duration_hours)}</small>
-              </div>
-            </div>
-            <div class="optimization-result-bars">
-              <div class="optimization-result-bar-row">
-                <span>${comparison.baseline_label || 'До выравнивания ресурсов'}</span>
-                <strong>${formatHours(comparison.baseline_duration_hours)}</strong>
-                <div class="optimization-result-bar"><i class="is-before" style="width:100%"></i></div>
-              </div>
-              <div class="optimization-result-bar-row">
-                <span>${comparison.optimized_label || 'После выравнивания ресурсов'}</span>
-                <strong>${formatHours(comparison.optimized_duration_hours)}</strong>
-                <div class="optimization-result-bar"><i class="is-after" style="width:${Math.max(0, Math.min(100, Number(comparison.optimized_duration_hours) / Math.max(1, Number(comparison.baseline_duration_hours)) * 100))}%"></i></div>
-              </div>
-            </div>
-            <p class="optimization-result-note">Сравнение: CPM до выравнивания ресурсов и расписание после учёта ресурсов. Это расчётная база, а не исторический план до запуска оптимизатора.</p>
-          </section>
+            <section class="optimization-result-overview" aria-label="Сравнение длительности производственного графа">
+                <div class="optimization-result-heading">
+                    <div class="optimization-result-heading-copy">
+                        <span class="optimization-result-eyebrow">ПРОИЗВОДСТВЕННЫЙ ГРАФ · ИСТОК → СТОК</span>
+                        <h3>Срок завершения всего графа</h3>
+                        <p>Одна и та же выборка из ${formatCount(comparison.tasks_compared || inPlan)} операций. Сравнение исходного CPM и расписания после учёта ресурсов.</p>
+                    </div>
+                    <div class="optimization-result-saving ${savedHours >= 0 ? 'is-saving' : 'is-extension'}">
+                        <strong>${Number.isFinite(savedHours) ? (savedHours > 0 ? '−' : savedHours < 0 ? '+' : '') + formatHours(Math.abs(savedHours)) : '—'}</strong>
+                        <span>${Number.isFinite(savedPercent) ? (savedPercent > 0 ? 'сокращение' : savedPercent < 0 ? 'увеличение' : 'без изменения') + ' · ' + Math.abs(savedPercent).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%' : 'сравнение'}</span>
+                    </div>
+                </div>
+                <div class="optimization-result-flow">
+                    <div class="optimization-flow-node">
+                        <span>ИСТОК</span>
+                        <strong>${escapeHtml(formatDateTime(comparison.source_at))}</strong>
+                        <small>Начало графа</small>
+                    </div>
+                    <div class="optimization-flow-track" aria-hidden="true"><i></i><i></i><i></i></div>
+                    <div class="optimization-flow-node">
+                        <span>СТОК ДО</span>
+                        <strong>${escapeHtml(formatDateTime(comparison.sink_before_at))}</strong>
+                        <small>${formatHours(baselineHours)}</small>
+                    </div>
+                    <div class="optimization-flow-track" aria-hidden="true"><i></i><i></i><i></i></div>
+                    <div class="optimization-flow-node is-optimized">
+                        <span>СТОК ПОСЛЕ</span>
+                        <strong>${escapeHtml(formatDateTime(comparison.sink_after_at))}</strong>
+                        <small>${formatHours(optimizedHours)}</small>
+                    </div>
+                </div>
+                <div class="optimization-result-bars" aria-label="Сравнение длительности до и после оптимизации">
+                    <div class="optimization-result-bar-row">
+                        <span>${escapeHtml(comparison.baseline_label || 'До выравнивания ресурсов')}</span>
+                        <strong>${formatHours(baselineHours)}</strong>
+                        <div class="optimization-result-bar"><i class="is-before" style="width:100%"></i></div>
+                    </div>
+                    <div class="optimization-result-bar-row">
+                        <span>${escapeHtml(comparison.optimized_label || 'После выравнивания ресурсов')}</span>
+                        <strong>${formatHours(optimizedHours)}</strong>
+                        <div class="optimization-result-bar"><i class="is-after" style="width:${ratio.toFixed(1)}%"></i></div>
+                    </div>
+                </div>
+                <p class="optimization-result-note">Показаны календарные часы графа. Это расчётное сравнение до/после выравнивания ресурсов, а не сопоставление с историческим планом до запуска оптимизатора.</p>
+            </section>
         ` : `
-          <section class="optimization-result-overview is-unavailable">
-            <strong>Сравнение «до / после» пока недоступно</strong>
-            <p>${summary.optimizationComparison ? 'Для этого результата недостаточно данных CPM.' : 'Сервер не вернул исходную длительность CPM. Срок стока не подменяется оценочным значением.'}</p>
-          </section>
+            <section class="optimization-result-overview is-unavailable">
+                <div class="optimization-result-unavailable-icon" aria-hidden="true">i</div>
+                <div>
+                    <strong>Сравнение «до / после» пока недоступно</strong>
+                    <p>${source.optimizationComparison ? 'Для этого результата недостаточно данных CPM.' : 'Сервер не вернул исходную длительность CPM. Не подменяем её оценочным значением.'}</p>
+                </div>
+            </section>
         `;
-        
+
+        const metricCards = [
+            { tone: 'info', label: 'Операций в плане', value: formatCount(inPlan), detail: `Загружено: ${formatCount(loaded)}` },
+            { tone: 'danger', label: 'Критических операций', value: formatCount(criticalCount), detail: 'Работы на критическом пути' },
+            { tone: 'success', label: 'Срок проекта', value: formatHours(projectHours), detail: projectHoursCaption },
+            { tone: source.leveled ? 'success' : 'muted', label: 'Выравнивание ресурсов', value: source.leveled ? 'Выполнено' : 'Не применено', detail: 'Посты и бригады' },
+            { tone: resourceConflicts ? 'danger' : 'success', label: 'Ресурсные конфликты', value: formatCount(resourceConflicts), detail: 'Пересечения постов / бригад' },
+            { tone: 'info', label: 'Сдвинуто операций', value: formatCount(shiftedOperations), detail: 'Постовое выравнивание' }
+        ];
+        const metricsHtml = metricCards.map((item) => `
+            <article class="nevz-ai-summary-kpi is-${item.tone}">
+                <span class="nevz-ai-summary-kpi-label">${item.label}</span>
+                <strong>${item.value}</strong>
+                <small>${item.detail}</small>
+            </article>`).join('');
+
+        const coverageHtml = `
+            <section class="nevz-ai-plan-coverage" aria-label="Охват исходных операций">
+                <div><span>Загружено</span><strong>${formatCount(loaded)}</strong></div>
+                <span class="nevz-ai-coverage-arrow" aria-hidden="true">→</span>
+                <div><span>В плане</span><strong>${formatCount(inPlan)}</strong></div>
+                ${skipped ? `<div class="nevz-ai-coverage-skipped"><span>Исключено из плана</span><strong>${formatCount(skipped)}</strong></div>` : ''}
+            </section>
+            ${skipped ? `
+                <div class="nevz-ai-exclusion-note">
+                    <span>Завершено: <b>${formatCount(reasons.completed)}</b></span>
+                    <span>Без номера: <b>${formatCount(reasons.noNumber)}</b></span>
+                    <span>Без длительности: <b>${formatCount(reasons.noDuration)}</b></span>
+                </div>` : ''}
+        `;
+
+        const criticalityText = source.criticalPathBasis === 'dependencies_posts_brigades_actual_schedule'
+            ? 'Критический путь рассчитан с учётом зависимостей, постов и бригад.'
+            : 'Критический путь определён по исходному CPM / резервному расчёту.';
+        const resourceNotice = resourceConflicts
+            ? `<div class="nevz-ai-resource-alert is-danger" role="alert">
+                    <strong>Обнаружено пересечений: ${formatCount(resourceConflicts)}</strong>
+                    <span>После расчёта остались конфликты по постам или бригадам. Проверьте расписание перед утверждением плана.</span>
+               </div>`
+            : `<div class="nevz-ai-resource-alert is-success" role="status">
+                    <strong>Ресурсных конфликтов не обнаружено</strong>
+                    <span>По постам и бригадам пересечений не выявлено.</span>
+               </div>`;
+        const postLevelingNote = shiftedOperations
+            ? `<div class="nevz-ai-leveling-note">Постовое выравнивание сдвинуло ${formatCount(shiftedOperations)} операций. Увеличение срока — ${formatHours(postExtensionHours)} <small>(эквивалент 8 ч на рабочий день)</small>.</div>`
+            : '';
+
         container.innerHTML = `
-          ${comparisonHtml}
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-            <div style="flex:1;min-width:80px;background:#f0f9ff;border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:#0961f6;">${inPlan}</div>
-              <div style="font-size:11px;color:#6b7280;">В плане</div>
-            </div>
-            <div style="flex:1;min-width:80px;background:#fef2f2;border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:#ef4444;">${summary.criticalPath?.length || 0}</div>
-              <div style="font-size:11px;color:#6b7280;">Критических</div>
-            </div>
-            <div style="flex:1;min-width:80px;background:#f0fdf4;border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:#22c55e;">${hasDuration ? pd.toFixed(1) : '—'}</div>
-              <div style="font-size:11px;color:#6b7280;">Дней проект</div>
-            </div>
-            <div style="width:100%;font-size:10px;color:#64748b;margin-top:6px;">Критичность: ${summary.criticalPathBasis === 'dependencies_posts_brigades_actual_schedule' ? 'с учётом зависимостей, постов и бригад' : 'по исходному CPM / fallback'}</div>
-            <div style="flex:1;min-width:80px;background:#fffbeb;border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:#f59e0b;">${summary.leveled ? 'Да' : 'Нет'}</div>
-              <div style="font-size:11px;color:#6b7280;">Leveling</div>
-            </div>
-            <div style="flex:1;min-width:80px;background:${resourceConflicts ? '#fef2f2' : '#f0fdf4'};border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:${resourceConflicts ? '#dc2626' : '#16a34a'};">${resourceConflicts}</div>
-              <div style="font-size:11px;color:#6b7280;">Ресурсных конфликтов</div>
-            </div>
-            <div style="flex:1;min-width:80px;background:#eff6ff;border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:#1d4ed8;">${postShifted}</div>
-              <div style="font-size:11px;color:#6b7280;">Сдвинуто операций</div>
-            </div>
-          </div>
-          <div style="font-size:12px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;line-height:1.45;">
-            <b>Загружено:</b> ${loaded} → <b>в плане:</b> ${inPlan}
-            ${skipped ? ` → <b>не в плане:</b> ${skipped}` : ''}
-            ${skipped ? `<div style="margin-top:4px;color:#64748b;">
-              завершено: ${fr.completed ?? '—'} · без номера: ${fr.noNumber ?? '—'} · без длительности: ${fr.noDuration ?? '—'}
-            </div>` : ''}
-          </div>
-          ${resourceConflicts ? '<div style="margin-top:10px;padding:10px 12px;border:1px solid #fecaca;background:#fff7f7;border-radius:8px;color:#991b1b;font-size:12px;">После расчёта остались пересечения по постам или бригадам. Требуется проверка расписания.</div>' : '<div style="margin-top:8px;font-size:11px;color:#64748b;">Пересечений по постам и бригадам не обнаружено.</div>'}
-          ${postShifted ? `<div style="margin-top:6px;font-size:11px;color:#475569;">Постовое выравнивание: сдвинуто ${postShifted} операций; увеличение срока: ${postExtension.toFixed(2)} дн.</div>` : ''}
-        `;
+            <div class="nevz-ai-plan-result">
+                ${comparisonHtml}
+                <div class="nevz-ai-plan-metrics">${metricsHtml}</div>
+                ${coverageHtml}
+                <div class="nevz-ai-criticality-note">${criticalityText}</div>
+                ${resourceNotice}
+                ${postLevelingNote}
+            </div>`;
     }
-    /**
-     * Локальная генерация рекомендаций (fallback)
-     */
     generateLocalRecommendations(operations, brigades) {
         const recs = [];
         const ops = operations || [];
