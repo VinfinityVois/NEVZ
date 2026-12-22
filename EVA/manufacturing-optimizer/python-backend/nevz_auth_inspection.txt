@@ -1,0 +1,743 @@
+﻿
+  auth_api.py:22:from pydantic import BaseModel, Field
+  auth_api.py:23:
+> auth_api.py:24:from password_security import hash_password, is_password_hash, needs_rehash, 
+verify_password
+  auth_api.py:25:
+  auth_api.py:26:router = APIRouter(prefix="/auth", tags=["auth"])
+  auth_api.py:27:
+  auth_api.py:138:
+  auth_api.py:139:
+> auth_api.py:140:def _require_self_or_admin(user: dict, worker_id: int) -> None:
+> auth_api.py:141:    """Allow a user to access their own worker record; admins may access any
+."""
+> auth_api.py:142:    if user.get("role") == "admin":
+  auth_api.py:143:        return
+  auth_api.py:144:    try:
+  auth_api.py:145:        owns_record = int(user.get("id")) == int(worker_id)
+  auth_api.py:163:
+  auth_api.py:164:
+> auth_api.py:165:def require_admin(user: dict = Depends(get_current_user)) -> dict:
+> auth_api.py:166:    if user.get("role") != "admin":
+  auth_api.py:167:        raise HTTPException(status_code=403, detail="Недостаточно прав")
+  auth_api.py:168:    return user
+  auth_api.py:169:
+  auth_api.py:214:    d = dict(r)
+  auth_api.py:215:    d.pop("password", None)
+> auth_api.py:216:    if d.get("role") == "admin":
+> auth_api.py:217:        role = "admin"
+  auth_api.py:218:    elif int(d.get("is_brigadier") or 0) == 1:
+  auth_api.py:219:        role = "brigadier"
+  auth_api.py:220:    else:
+  auth_api.py:248:
+  auth_api.py:249:@router.post("/login")
+> auth_api.py:250:def login(body: LoginRequest, request: Request):
+  auth_api.py:251:    login_s = (body.login or "").strip()
+  auth_api.py:252:    password = body.password or ""
+  auth_api.py:253:    if not login_s or len(password) > 1024:
+  auth_api.py:256:    rate_keys = _check_login_rate_limit(login_s, request)
+  auth_api.py:257:
+> auth_api.py:258:    if login_s.casefold() == "admin":
+> auth_api.py:259:        configured_hash = os.environ.get("NEVZ_ADMIN_PASSWORD_HASH", "").str
+ip()
+> auth_api.py:260:        configured_password = os.environ.get("NEVZ_ADMIN_PASSWORD", "")
+  auth_api.py:261:        if not configured_hash and not configured_password:
+  auth_api.py:262:            raise HTTPException(
+  auth_api.py:263:                status_code=503,
+> auth_api.py:264:                detail="Вход администратора не настроен: задайте NEVZ_ADMIN_
+PASSWORD_HASH",
+  auth_api.py:265:            )
+  auth_api.py:266:        valid = (
+> auth_api.py:267:            verify_password(password, configured_hash)
+  auth_api.py:268:            if configured_hash
+  auth_api.py:269:            else secrets.compare_digest(password.encode("utf-8"), configured
+_password.encode("utf-8"))
+  auth_api.py:270:        )
+  auth_api.py:276:            "id": 0,
+  auth_api.py:277:            "name": "Администратор",
+> auth_api.py:278:            "role": "admin",
+  auth_api.py:279:            "brigade_id": None,
+> auth_api.py:280:            "login": "admin",
+  auth_api.py:281:            "is_brigadier": 0,
+  auth_api.py:282:        }
+  auth_api.py:283:        return {"success": True, "user": user, "token": create_session(user)
+}
+  auth_api.py:297:
+  auth_api.py:298:        if is_password_hash(stored_password):
+> auth_api.py:299:            valid = verify_password(password, stored_password)
+  auth_api.py:300:        else:
+  auth_api.py:301:            valid = secrets.compare_digest(stored_password.encode("utf-8"), 
+password.encode("utf-8"))
+  auth_api.py:302:
+  auth_api.py:382:    user: dict = Depends(get_current_user),
+  auth_api.py:383:):
+> auth_api.py:384:    _require_self_or_admin(user, worker_id)
+  auth_api.py:385:    days = HORIZON_DAYS.get(horizon, 7)
+  auth_api.py:386:    conn = get_conn()
+  auth_api.py:387:    try:
+  auth_api.py:456:    user: dict = Depends(get_current_user),
+  auth_api.py:457:):
+> auth_api.py:458:    _require_self_or_admin(user, worker_id)
+  auth_api.py:459:    data = body.dict(exclude_unset=True)
+  auth_api.py:460:    fields, params = [], []
+  auth_api.py:461:    for k in ("email", "phone", "name"):
+  auth_api.py:484:    credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer),
+  auth_api.py:485:):
+> auth_api.py:486:    _require_self_or_admin(user, body.worker_id)
+  auth_api.py:487:    conn = get_conn()
+  auth_api.py:488:    try:
+  auth_api.py:489:        cur = conn.cursor()
+  auth_api.py:492:        stored_password = (row["password"] or "") if row else ""
+  auth_api.py:493:        valid_old_password = (
+> auth_api.py:494:            verify_password(body.old_password, stored_password)
+  auth_api.py:495:            if is_password_hash(stored_password)
+  auth_api.py:496:            else bool(row) and secrets.compare_digest(stored_password.encode
+("utf-8"), body.old_password.encode("utf-8"))
+  auth_api.py:497:        )
+  api.py:179:# ===== AUTH — всегда, даже если AI упал =====
+  api.py:180:try:
+> api.py:181:    from auth_api import router as auth_router, login as authenticate_login, Logi
+nRequest, require_admin, get_current_user, revoke_user_sessions
+  api.py:182:    app.include_router(auth_router)
+  api.py:183:    print("[OK] Auth endpoints loaded")
+  api.py:184:    for r in auth_router.routes:
+  api.py:202:    traceback.print_exc()
+  api.py:203:    from fastapi import APIRouter, Depends
+> api.py:204:    from auth_api import require_admin as _fallback_require_admin
+> api.py:205:    _ai_fb = APIRouter(prefix="/ai", tags=["AI-fallback"], dependencies=[Depends(
+_fallback_require_admin)])
+  api.py:206:
+  api.py:207:    @_ai_fb.get("/status")
+  api.py:208:    def _ai_status_fb():
+  api.py:737:
+  api.py:738:
+> api.py:739:class AuthLoginBody(BaseModel):
+  api.py:740:    login: str
+  api.py:741:    password: str
+  api.py:742:
+  api.py:758:    d = dict(row)
+  api.py:759:    d.pop("password", None)
+> api.py:760:    if d.get("role") == "admin" or (d.get("login") or "").lower() == "admin":
+> api.py:761:        d["role"] = "admin"
+  api.py:762:    elif int(d.get("is_brigadier") or 0) == 1:
+  api.py:763:        d["role"] = "brigadier"
+  api.py:764:    else:
+  api.py:768:
+  api.py:769:@app.post("/auth/login")
+> api.py:770:async def auth_login(body: AuthLoginBody, request: Request):
+  api.py:771:    # Совместимый маршрут: использует тот же серверный реестр сессий,
+  api.py:772:    # что и auth_api.router, без отдельной проверки пароля и токена.
+  api.py:773:    return authenticate_login(LoginRequest(login=body.login, password=body.passwo
+rd), request=request)
+  api.py:813:
+  api.py:814:    wid = int(worker_id)
+> api.py:815:    if user.get("role") != "admin" and int(user.get("id") or -1) != wid:
+  api.py:816:        raise HTTPException(status_code=403, detail="Можно получить только собств
+енный QR-код")
+  api.py:817:
+  api.py:818:    # Проверяем, что сотрудник есть в БД
+  api.py:960:    user: dict = Depends(get_current_user),
+  api.py:961:):
+> api.py:962:    if user.get("role") != "admin" and int(user.get("id") or -1) != worker_id:
+  api.py:963:        raise HTTPException(status_code=403, detail="Нет доступа к панели другого
+ сотрудника")
+  api.py:964:    conn = get_db()
+  api.py:965:    try:
+  api.py:1021:# ================================================================
+  api.py:1022:
+> api.py:1023:@app.get("/operations/by-post" , dependencies=[Depends(require_admin)])
+  api.py:1024:async def get_operations_by_post():
+  api.py:1025:    """Получить операции, сгруппированные по постам"""
+  api.py:1026:    conn = get_db()
+  api.py:1056:    return posts
+  api.py:1057:
+> api.py:1058:@app.get("/operations/status-summary" , dependencies=[Depends(require_admin)])
+  api.py:1059:async def get_operations_status_summary():
+  api.py:1060:    """Получить сводку по статусам операций"""
+  api.py:1061:    conn = get_db()
+  api.py:1084:    return result
+  api.py:1085:
+> api.py:1086:@app.get("/operations/network" , dependencies=[Depends(require_admin)])
+  api.py:1087:async def get_operations_network():
+  api.py:1088:    """Получить сетевой граф операций для визуализации"""
+  api.py:1089:    conn = get_db()
+  api.py:1117:    return {"nodes": nodes, "edges": edges}
+  api.py:1118:
+> api.py:1119:@app.get("/operations/network-d3" , dependencies=[Depends(require_admin)])
+  api.py:1120:async def get_network_d3():
+  api.py:1121:    """Получить сетевой граф в формате D3.js для визуализации"""
+  api.py:1122:    conn = get_db()
+  api.py:1157:    return {"nodes": nodes, "links": links}
+  api.py:1158:
+> api.py:1159:@app.get("/operations/statistics", dependencies=[Depends(require_admin)])
+  api.py:1160:async def get_operations_statistics():
+  api.py:1161:    """Получить общую статистику по операциям"""
+  api.py:1162:    conn = get_db()
+  api.py:1206:    }
+  api.py:1207:
+> api.py:1208:@app.get("/operations/critical-path" , dependencies=[Depends(require_admin)])
+  api.py:1209:async def get_critical_path_analysis():
+  api.py:1210:    """Получить анализ критического пути"""
+  api.py:1211:    conn = get_db()
+  api.py:1239:    }
+  api.py:1240:
+> api.py:1241:@app.get("/operations/critical-path-detailed" , dependencies=[Depends(require_ad
+min)])
+  api.py:1242:async def get_critical_path_detailed():
+  api.py:1243:    """Получить детальный анализ критического пути со всеми операциями"""
+  api.py:1244:    conn = get_db()
+  api.py:1275:    }
+  api.py:1276:
+> api.py:1277:@app.get("/operations/posts" , dependencies=[Depends(require_admin)])
+  api.py:1278:async def get_posts_list():
+  api.py:1279:    """Получить список всех постов"""
+  api.py:1280:    conn = get_db()
+  api.py:1294:@app.get("/operations/by-brigade/{brigade_id}")
+  api.py:1295:async def get_operations_by_brigade(brigade_id: int, user: dict = Depends(get_cu
+rrent_user)):
+> api.py:1296:    if user.get("role") != "admin":
+  api.py:1297:        _require_brigade_role(user, brigade_id, allow_worker=True)
+  api.py:1298:    """Получить операции для конкретной бригады"""
+  api.py:1299:    conn = get_db()
+  api.py:1310:    return [row_to_dict(row) for row in rows]
+  api.py:1311:
+> api.py:1312:@app.get("/operations/debug-relations" , dependencies=[Depends(require_admin)])
+  api.py:1313:async def debug_relations():
+  api.py:1314:    """Диагностика связей между операциями"""
+  api.py:1315:    conn = get_db()
+  api.py:1347:def _require_brigade_role(user: dict, brigade_id: Optional[int], *, allow_worker
+: bool = False):
+  api.py:1348:    role = user.get("role")
+> api.py:1349:    if role == "admin":
+  api.py:1350:        return
+  api.py:1351:    allowed_roles = {"brigadier"}
+  api.py:1352:    if allow_worker:
+  api.py:1363:    conn = get_db()
+  api.py:1364:    cursor = conn.cursor()
+> api.py:1365:    if user.get("role") == "admin":
+  api.py:1366:        cursor.execute("SELECT * FROM operations ORDER BY op_number")
+  api.py:1367:    else:
+  api.py:1368:        brigade_id = user.get("brigade_id")
+  api.py:1393:    if not row:
+  api.py:1394:        raise HTTPException(status_code=404, detail="Операция не найдена")
+> api.py:1395:    if user.get("role") != "admin":
+  api.py:1396:        _require_brigade_role(user, row["brigade_id"], allow_worker=True)
+  api.py:1397:    return row_to_dict(row)
+  api.py:1398:
+  api.py:1400:@app.post("/operations")
+  api.py:1401:async def create_operation(op: OperationCreate, user: dict = Depends(get_current
+_user)):
+> api.py:1402:    if user.get("role") != "admin":
+  api.py:1403:        _require_brigade_role(user, op.brigade_id)
+  api.py:1404:
+  api.py:1405:    conn = get_db()
+  api.py:1480:
+  api.py:1481:        role = user.get("role")
+> api.py:1482:        if role != "admin":
+  api.py:1483:            _require_brigade_role(user, current_brigade_id, allow_worker=True)
+  api.py:1484:            if role == "worker":
+  api.py:1485:                if set(data) - {"status"}:
+  api.py:1612:    return result
+  api.py:1613:
+> api.py:1614:@app.delete("/operations/{op_id}", dependencies=[Depends(require_admin)])
+  api.py:1615:async def delete_operation(op_id: int):
+  api.py:1616:    conn = get_db()
+  api.py:1617:    try:
+  api.py:1683:    conn = get_db()
+  api.py:1684:    cursor = conn.cursor()
+> api.py:1685:    if user.get("role") == "admin":
+  api.py:1686:        cursor.execute("SELECT * FROM brigades ORDER BY id")
+  api.py:1687:    else:
+  api.py:1688:        brigade_id = user.get("brigade_id")
+  api.py:1695:    return [dict(row) for row in rows]
+  api.py:1696:
+> api.py:1697:@app.get("/brigades/with-operations", dependencies=[Depends(require_admin)])
+  api.py:1698:async def get_brigades_with_operations():
+  api.py:1699:    """Получить бригады с количеством операций"""
+  api.py:1700:    conn = get_db()
+  api.py:1755:    return brigade
+  api.py:1756:
+> api.py:1757:@app.post("/brigades", dependencies=[Depends(require_admin)])
+  api.py:1758:async def create_brigade(brigade: Dict):
+  api.py:1759:    try:
+  api.py:1760:        payload = validate_brigade_payload(brigade, creating=True)
+  api.py:1802:
+  api.py:1803:
+> api.py:1804:@app.put("/brigades/{brigade_id}", dependencies=[Depends(require_admin)])
+  api.py:1805:async def update_brigade(brigade_id: int, data: Dict):
+  api.py:1806:    try:
+  api.py:1807:        payload = validate_brigade_payload(data, creating=False)
+  api.py:1852:        conn.close()
+  api.py:1853:
+> api.py:1854:@app.delete("/brigades/{brigade_id}", dependencies=[Depends(require_admin)])
+  api.py:1855:async def delete_brigade(brigade_id: int):
+  api.py:1856:    """Delete only an unused brigade; never cascade-delete its operational recor
+ds."""
+  api.py:1857:    conn = get_db()
+  api.py:1965:# ================================================================
+  api.py:1966:
+> api.py:1967:@app.get("/brigade-groups", dependencies=[Depends(require_admin)])
+  api.py:1968:async def get_brigade_groups():
+  api.py:1969:    """Получить все группы бригад"""
+  api.py:1970:    conn = get_db()
+  api.py:1981:    return [dict(row) for row in rows]
+  api.py:1982:
+> api.py:1983:@app.post("/brigade-groups", dependencies=[Depends(require_admin)])
+  api.py:1984:async def create_brigade_group(data: Dict):
+  api.py:1985:    """Create a brigade group after validating its public fields."""
+  api.py:1986:    try:
+  api.py:2023:
+  api.py:2024:
+> api.py:2025:@app.put("/brigade-groups/{group_id}", dependencies=[Depends(require_admin)])
+  api.py:2026:async def update_brigade_group(group_id: int, data: Dict):
+  api.py:2027:    """Update only supplied group fields."""
+  api.py:2028:    try:
+  api.py:2070:
+  api.py:2071:
+> api.py:2072:@app.delete("/brigade-groups/{group_id}", dependencies=[Depends(require_admin)])
+  api.py:2073:async def delete_brigade_group(group_id: int):
+  api.py:2074:    """Delete a group and its memberships, never the brigades themselves."""
+  api.py:2075:    conn = get_db()
+  api.py:2096:
+  api.py:2097:
+> api.py:2098:@app.post("/brigade-groups/{group_id}/add-brigade", dependencies=[Depends(requir
+e_admin)])
+  api.py:2099:async def add_brigade_to_group(group_id: int, brigade_id: int):
+  api.py:2100:    """Add an existing brigade to an existing group exactly once."""
+  api.py:2101:    if group_id <= 0 or brigade_id <= 0:
+  api.py:2136:
+  api.py:2137:
+> api.py:2138:@app.post("/brigade-groups/{group_id}/remove-brigade", dependencies=[Depends(req
+uire_admin)])
+  api.py:2139:async def remove_brigade_from_group(group_id: int, brigade_id: int):
+  api.py:2140:    """Remove only the membership relation; keep the brigade intact."""
+  api.py:2141:    if group_id <= 0 or brigade_id <= 0:
+  api.py:2169:
+  api.py:2170:
+> api.py:2171:@app.get("/brigade-groups/{group_id}/brigades", dependencies=[Depends(require_ad
+min)])
+  api.py:2172:async def get_group_brigades(group_id: int):
+  api.py:2173:    """Return brigades belonging to an existing group."""
+  api.py:2174:    conn = get_db()
+  api.py:2202:        role = user.get("role")
+  api.py:2203:        own_brigade = user.get("brigade_id")
+> api.py:2204:        if role == "admin":
+  api.py:2205:            if brigade_id is not None:
+  api.py:2206:                cursor.execute("SELECT * FROM workers WHERE brigade_id = ? ORDER
+ BY name", (brigade_id,))
+  api.py:2207:            else:
+  api.py:2250:        conn.close()
+  api.py:2251:        raise HTTPException(status_code=404, detail="Рабочий не найден")
+> api.py:2252:    if user.get("role") != "admin":
+  api.py:2253:        if user.get("role") == "brigadier":
+  api.py:2254:            if user.get("brigade_id") is None or int(row["brigade_id"] or -1) !=
+ int(user["brigade_id"]):
+  api.py:2255:                conn.close()
+  api.py:2263:    return row_to_dict(full_row)
+  api.py:2264:
+> api.py:2265:@app.post("/workers", dependencies=[Depends(require_admin)])
+  api.py:2266:async def create_worker(worker: WorkerCreate):
+  api.py:2267:    """Create a worker after validating brigade membership and brigadier uniquen
+ess."""
+  api.py:2268:    if not worker.name.strip() or not worker.login.strip():
+  api.py:2329:        conn.close()
+  api.py:2330:
+> api.py:2331:@app.put("/workers/{worker_id}", dependencies=[Depends(require_admin)])
+  api.py:2332:async def update_worker(worker_id: int, data: Dict):
+  api.py:2333:    """Update worker fields with strict relationship and brigadier checks."""
+  api.py:2334:    allowed_fields = {
+  api.py:2372:        if target_is_brigadier and target_brigade_id is None:
+  api.py:2373:            raise HTTPException(status_code=422, detail="Бригадиру необходимо на
+значить бригаду")
+> api.py:2374:        if target_is_brigadier and current["role"] == "admin":
+  api.py:2375:            raise HTTPException(status_code=422, detail="Нельзя назначить админи
+стратора бригадиром")
+  api.py:2376:
+  api.py:2377:        updates = []
+  api.py:2431:        conn.close()
+  api.py:2432:
+> api.py:2433:@app.delete("/workers/{worker_id}", dependencies=[Depends(require_admin)])
+  api.py:2434:async def delete_worker(worker_id: int):
+  api.py:2435:    """Delete an existing worker; FK SET NULL preserves task and history records
+."""
+  api.py:2436:    conn = get_db()
+  api.py:2460:        conn.close()
+  api.py:2461:
+> api.py:2462:@app.post("/workers/transfer", dependencies=[Depends(require_admin)])
+  api.py:2463:async def transfer_worker(request: TransferWorkerRequest):
+  api.py:2464:    """Перевод рабочего в другую бригаду с проверкой обеих записей."""
+  api.py:2465:    conn = get_db()
+  api.py:2512:
+  api.py:2513:
+> api.py:2514:@app.post("/workers/assign-brigadier", dependencies=[Depends(require_admin)])
+  api.py:2515:async def assign_brigadier(request: AssignBrigadierRequest):
+  api.py:2516:    """Назначить существующего сотрудника бригадиром выбранной бригады."""
+  api.py:2517:    conn = get_db()
+  api.py:2529:        if not worker:
+  api.py:2530:            raise HTTPException(status_code=404, detail="Работник не найден")
+> api.py:2531:        if worker["role"] == "admin":
+  api.py:2532:            raise HTTPException(status_code=422, detail="Нельзя назначить админи
+стратора бригадиром")
+  api.py:2533:        current_worker = cursor.execute(
+  api.py:2534:            "SELECT brigade_id FROM workers WHERE id = ?", (request.worker_id,)
+  api.py:2592:@app.get("/brigade-tasks")
+  api.py:2593:async def get_brigade_tasks(brigade_id: Optional[int] = None, user: dict = Depen
+ds(get_current_user)):
+> api.py:2594:    """Return all tasks for admins, own brigade tasks for brigadiers, assigned t
+asks for workers."""
+  api.py:2595:    role = user.get("role")
+> api.py:2596:    if role == "admin":
+  api.py:2597:        return get_brigade_tasks_sync(brigade_id)
+  api.py:2598:    own_brigade = user.get("brigade_id")
+  api.py:2599:    if own_brigade is None:
+  api.py:2625:@app.post("/brigade-tasks")
+  api.py:2626:async def create_brigade_task(task: BrigadeTaskCreate, user: dict = Depends(get_
+current_user)):
+> api.py:2627:    """Create a task for an admin or for the authenticated brigadier's own briga
+de."""
+  api.py:2628:    role = user.get("role")
+> api.py:2629:    if role == "admin":
+  api.py:2630:        brigade_id = int(task.brigade_id)
+  api.py:2631:    elif role == "brigadier":
+  api.py:2632:        brigade_id = int(user.get("brigade_id") or 0)
+  api.py:2654:            brigade_id, task.title, task.description or "", task.priority or "me
+dium",
+  api.py:2655:            task.task_type or "main", task.assigned_worker_id, task.due_date,
+> api.py:2656:            task.estimated_hours or 0, user.get("id") if role != "admin" else No
+ne
+  api.py:2657:        ))
+  api.py:2658:        task_id = cursor.lastrowid
+  api.py:2659:        conn.commit()
+  api.py:2736:@app.delete("/brigade-tasks/{task_id}")
+  api.py:2737:async def delete_brigade_task(task_id: int, user: dict = Depends(get_current_use
+r)):
+> api.py:2738:    """Delete tasks only as admin or as the brigadier of the owning brigade."""
+  api.py:2739:    conn = get_db()
+  api.py:2740:    try:
+  api.py:2741:        conn.execute("BEGIN IMMEDIATE")
+  api.py:2746:            raise HTTPException(status_code=404, detail="Task not found")
+  api.py:2747:        brigade_id = int(row[0])
+> api.py:2748:        if user.get("role") != "admin":
+  api.py:2749:            _require_brigade_role(user, brigade_id)
+  api.py:2750:        cursor.execute("DELETE FROM brigade_tasks WHERE id = ?", (task_id,))
+  api.py:2751:        conn.commit()
+  api.py:2767:async def assign_task_to_worker(task_id: int, worker_id: int,
+  api.py:2768:                                user: dict = Depends(get_current_user)):
+> api.py:2769:    """Assign a task only within the authenticated brigadier's brigade or as adm
+in."""
+  api.py:2770:    if isinstance(worker_id, bool) or worker_id <= 0:
+  api.py:2771:        raise HTTPException(status_code=422, detail="ID работника должен быть по
+ложительным целым числом")
+  api.py:2772:    conn = get_db()
+  api.py:2779:            raise HTTPException(status_code=404, detail="Task not found")
+  api.py:2780:        brigade_id = int(row[0])
+> api.py:2781:        if user.get("role") != "admin":
+  api.py:2782:            _require_brigade_role(user, brigade_id)
+  api.py:2783:        _validate_worker_in_brigade(cursor, worker_id, brigade_id)
+  api.py:2784:        cursor.execute(
+  api.py:2808:async def get_brigade_schedule(brigade_id: int, date: Optional[str] = None,
+  api.py:2809:                               user: dict = Depends(get_current_user)):
+> api.py:2810:    """Read schedule for admins, own brigade for brigadiers, assigned entries fo
+r workers."""
+  api.py:2811:    role = user.get("role")
+> api.py:2812:    if role == "admin":
+  api.py:2813:        allowed_brigade = brigade_id
+  api.py:2814:    else:
+  api.py:2815:        _require_brigade_role(user, brigade_id, allow_worker=True)
+  api.py:2840:@app.post("/brigade-schedule")
+  api.py:2841:async def create_schedule_task(task: ScheduleTaskCreate, user: dict = Depends(ge
+t_current_user)):
+> api.py:2842:    """Create schedule entries for admins or the brigadier's own brigade."""
+  api.py:2843:    role = user.get("role")
+> api.py:2844:    if role == "admin":
+  api.py:2845:        brigade_id = int(task.brigade_id)
+  api.py:2846:    elif role == "brigadier":
+  api.py:2847:        brigade_id = int(user.get("brigade_id") or 0)
+  api.py:2960:@app.delete("/brigade-schedule/{task_id}")
+  api.py:2961:async def delete_schedule_task(task_id: int, user: dict = Depends(get_current_us
+er)):
+> api.py:2962:    """Delete schedule entries only as admin or owning brigadier."""
+  api.py:2963:    conn = get_db()
+  api.py:2964:    try:
+  api.py:2965:        conn.execute("BEGIN IMMEDIATE")
+  api.py:2970:            raise HTTPException(status_code=404, detail="Schedule task not found
+")
+  api.py:2971:        brigade_id = int(row[0])
+> api.py:2972:        if user.get("role") != "admin":
+  api.py:2973:            _require_brigade_role(user, brigade_id)
+  api.py:2974:        cursor.execute("DELETE FROM brigade_schedule WHERE id = ?", (task_id,))
+  api.py:2975:        conn.commit()
+  api.py:3017:# ================================================================
+  api.py:3018:
+> api.py:3019:@app.post("/calculate-cpm" , dependencies=[Depends(require_admin)])
+  api.py:3020:async def calculate_cpm_endpoint():
+  api.py:3021:    conn = get_db()
+  api.py:3022:    cursor = conn.cursor()
+  api.py:3031:# ================================================================
+  api.py:3032:
+> api.py:3033:@app.get("/statistics", dependencies=[Depends(require_admin)])
+  api.py:3034:async def get_statistics():
+  api.py:3035:    conn = get_db()
+  api.py:3036:    cursor = conn.cursor()
+  api.py:3057:    }
+  api.py:3058:
+> api.py:3059:@app.get("/brigades/load-analysis", dependencies=[Depends(require_admin)])
+  api.py:3060:async def get_brigade_load_analysis():
+  api.py:3061:    """Анализ загрузки всех бригад"""
+  api.py:3062:    conn = get_db()
+  api.py:3107:# ================================================================
+  api.py:3108:
+> api.py:3109:@app.post("/optimize", dependencies=[Depends(require_admin)])
+> api.py:3110:@app.post("/optimize/legacy", dependencies=[Depends(require_admin)])
+  api.py:3111:async def optimize():
+  api.py:3112:    """
+  api.py:3113:    Оптимизация производства путем перераспределения бригад между операциями
+  api.py:3425:        traceback.print_exc()
+  api.py:3426:        raise HTTPException(status_code=500, detail=f"Ошибка оптимизации: {str(e
+)}")
+> api.py:3427:@app.post("/ai/chat", dependencies=[Depends(require_admin)])
+  api.py:3428:async def ai_chat(request: ChatRequest):
+  api.py:3429:    """Спросить ИИ о чем угодно"""
+  api.py:3430:    try:
+  api.py:3451:    return {"predicted_duration": round(labor / people, 2) if people > 0 else 0}
+  api.py:3452:
+> api.py:3453:@app.post("/train", dependencies=[Depends(require_admin)])
+  api.py:3454:async def train():
+  api.py:3455:    return {"status": "success", "samples_available": 10}
+  api.py:3456:
+  api.py:3457:
+> api.py:3458:@app.post("/ai/sync-training-data", dependencies=[Depends(require_admin)])
+  api.py:3459:async def sync_training_data():
+  api.py:3460:    """Переносит operation_history в ai_training_data для ML-модели"""
+  api.py:3461:    count = sync_operation_history_to_training()
+  api.py:3466:    }
+  api.py:3467:
+> api.py:3468:@app.post("/ai/scenarios/run-from-db", dependencies=[Depends(require_admin)])
+  api.py:3469:async def run_scenario_from_db_endpoint(scenario: dict):
+  api.py:3470:    """
+  api.py:3471:    Запуск сценария на текущем плане из БД.
+  api.py:3511:# ================================================================
+  api.py:3512:
+> api.py:3513:@app.post("/import-excel", dependencies=[Depends(require_admin)])
+  api.py:3514:async def import_excel(file: UploadFile = File(...)):
+  api.py:3515:    """Import operations from a size- and format-validated CSV/Excel upload."""
+  api.py:3516:    filename = file.filename or ""
+  api.py:3881:# ================================================================
+  api.py:3882:
+> api.py:3883:@app.get("/export-operations", dependencies=[Depends(require_admin)])
+  api.py:3884:async def export_operations(format: str = "xlsx"):
+  api.py:3885:    conn = get_db()
+  api.py:3886:    cursor = conn.cursor()
+  api.py:3927:# ================================================================
+  api.py:3928:
+> api.py:3929:@app.post("/import-csv", dependencies=[Depends(require_admin)])
+  api.py:3930:async def import_csv_api():
+  api.py:3931:    """Legacy full-database replacement import is disabled for data safety."""
+  api.py:3932:    raise HTTPException(
+  api.py:3936:
+  api.py:3937:
+> api.py:3938:@app.post("/import-csv-direct", dependencies=[Depends(require_admin)])
+  api.py:3939:async def import_csv_direct(file: UploadFile = File(...)):
+  api.py:3940:    """Legacy full-database replacement upload is disabled for data safety."""
+  api.py:3941:    raise HTTPException(
+  api.py:3947:# ================================================================
+  api.py:3948:
+> api.py:3949:@app.post("/operations/{op_number}/optimize" , dependencies=[Depends(require_adm
+in)])
+  api.py:3950:async def optimize_operation(op_number: int):
+  api.py:3951:    """Получить рекомендации по оптимизации конкретной операции"""
+  api.py:3952:    conn = get_db()
+  api.py:4033:# ================================================================
+  api.py:4034:
+> api.py:4035:@app.get("/brigades/operations-distribution", dependencies=[Depends(require_admi
+n)])
+  api.py:4036:async def get_brigades_operations_distribution():
+  api.py:4037:    """Получить распределение операций по бригадам"""
+  api.py:4038:    conn = get_db()
+  api.py:4077:# ================================================================
+  api.py:4078:
+> api.py:4079:@app.post("/seed-test-data", dependencies=[Depends(require_admin)])
+  api.py:4080:async def seed_test_data():
+  api.py:4081:    """Disabled: the legacy demo seeder destructively replaced operational data.
+"""
+  api.py:4082:    raise HTTPException(
+  api.py:4089:    )
+  api.py:4090:
+> api.py:4091:# ========== NOTIFICATIONS / ADMIN REQUESTS ==========
+  api.py:4092:from fastapi import Query
+  api.py:4093:from pydantic import BaseModel
+  api.py:4094:from typing import Optional
+  api.py:4103:#             id INTEGER PRIMARY KEY AUTOINCREMENT,
+  api.py:4104:#             created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+> api.py:4105:#             sender_role TEXT NOT NULL DEFAULT 'admin',
+  api.py:4106:#             sender_id INTEGER,
+  api.py:4107:#             sender_name TEXT,
+  api.py:4108:#             target_type TEXT NOT NULL,
+  api.py:4119:#         """)
+  api.py:4120:#         cur.execute("""
+> api.py:4121:#         CREATE TABLE IF NOT EXISTS admin_requests (
+  api.py:4122:#             id INTEGER PRIMARY KEY AUTOINCREMENT,
+  api.py:4123:#             created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  api.py:4124:#             worker_id INTEGER NOT NULL,
+  api.py:4129:#             body TEXT NOT NULL,
+  api.py:4130:#             status TEXT DEFAULT 'open',
+> api.py:4131:#             admin_reply TEXT,
+  api.py:4132:#             replied_at TEXT
+  api.py:4133:#         )
+  api.py:4134:#         """)
+  api.py:4149:            id INTEGER PRIMARY KEY AUTOINCREMENT,
+  api.py:4150:            created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+> api.py:4151:            sender_role TEXT NOT NULL DEFAULT 'admin',
+  api.py:4152:            sender_id INTEGER,
+  api.py:4153:            sender_name TEXT,
+  api.py:4154:            target_type TEXT NOT NULL,
+  api.py:4165:        """)
+  api.py:4166:        cur.execute("""
+> api.py:4167:        CREATE TABLE IF NOT EXISTS admin_requests (
+  api.py:4168:            id INTEGER PRIMARY KEY AUTOINCREMENT,
+  api.py:4169:            created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  api.py:4170:            worker_id INTEGER NOT NULL,
+  api.py:4175:            body TEXT NOT NULL,
+  api.py:4176:            status TEXT DEFAULT 'open',
+> api.py:4177:            admin_reply TEXT,
+  api.py:4178:            replied_at TEXT
+  api.py:4179:        )
+  api.py:4180:        """)
+  api.py:4219:    subject: str = ""
+  api.py:4220:    body: Optional[str] = ""
+> api.py:4221:    sender_role: str = "admin"
+  api.py:4222:    sender_id: Optional[int] = 0
+  api.py:4223:    sender_name: str = "Администратор"
+  api.py:4224:    template_key: Optional[str] = None
+  api.py:4246:
+  api.py:4247:
+> api.py:4248:class AdminRequestBody(BaseModel):
+  api.py:4249:    worker_id: int
+  api.py:4250:    worker_name: Optional[str] = None
+  api.py:4251:    brigade_id: Optional[int] = None
+  api.py:4263:
+  api.py:4264:
+> api.py:4265:@app.post("/notifications/send", dependencies=[Depends(require_admin)])
+  api.py:4266:async def notifications_send(body: NotifySendBody):
+  api.py:4267:    ensure_messaging_tables()
+  api.py:4268:    conn = get_db()
+  api.py:4273:               (sender_role, sender_id, sender_name, target_type, target_id, tar
+get_role,
+  api.py:4274:                title, body, kind, related_op_id, related_brigade_id)
+> api.py:4275:               VALUES ('admin',?,?,?,?,?,?,?,?,?,?)""",
+  api.py:4276:            (
+  api.py:4277:                0, "Администратор", body.target_type, body.target_id,
+  api.py:4278:                body.target_role, body.title, body.body, body.kind,
+  api.py:4295:    if not thread:
+  api.py:4296:        raise HTTPException(status_code=404, detail="thread not found")
+> api.py:4297:    if user.get("role") == "admin":
+  api.py:4298:        return thread
+  api.py:4299:
+  api.py:4300:    user_id = int(user.get("id") or 0)
+  api.py:4335:    user: dict = Depends(get_current_user),
+  api.py:4336:):
+> api.py:4337:    if user.get("role") == "admin":
+  api.py:4338:        raise HTTPException(status_code=403, detail="Личный ящик доступен сотруд
+никам")
+  api.py:4339:    wid = int(user.get("id") or 0)
+  api.py:4340:    bid = user.get("brigade_id")
+  api.py:4362:@app.post("/notifications/{nid}/read")
+  api.py:4363:async def notifications_read(nid: int, user: dict = Depends(get_current_user)):
+> api.py:4364:    if user.get("role") == "admin":
+  api.py:4365:        raise HTTPException(status_code=403, detail="Личный ящик доступен сотруд
+никам")
+  api.py:4366:    wid = int(user.get("id") or 0)
+  api.py:4367:    bid = user.get("brigade_id")
+  api.py:4409:    try:
+  api.py:4410:        cur = conn.cursor()
+> api.py:4411:        if user.get("role") == "admin":
+  api.py:4412:            cur.execute(
+  api.py:4413:                "SELECT * FROM chat_threads ORDER BY updated_at DESC, id DESC LI
+MIT ?",
+  api.py:4414:                (limit,),
+  api.py:4432:        rows = [dict(r) for r in cur.fetchall()]
+  api.py:4433:        for row in rows:
+> api.py:4434:            if user.get("role") == "admin":
+  api.py:4435:                cur.execute(
+> api.py:4436:                    "SELECT COUNT(*) AS c FROM chat_messages WHERE thread_id=? A
+ND sender_role!='admin' AND is_read=0",
+  api.py:4437:                    (row["id"],),
+  api.py:4438:                )
+  api.py:4439:            else:
+  api.py:4440:                cur.execute(
+> api.py:4441:                    "SELECT COUNT(*) AS c FROM chat_messages WHERE thread_id=? A
+ND sender_role='admin' AND is_read=0",
+  api.py:4442:                    (row["id"],),
+  api.py:4443:                )
+  api.py:4444:            row["unread"] = cur.fetchone()["c"]
+  api.py:4476:    brigade_id = body.brigade_id
+  api.py:4477:
+> api.py:4478:    if user.get("role") != "admin":
+  api.py:4479:        own_id = int(user.get("id") or 0)
+  api.py:4480:        own_brigade = user.get("brigade_id")
+  api.py:4481:        if peer_type == "worker":
+  api.py:4507:        else:
+  api.py:4508:            subject = (body.subject or text or body.peer_name or "Диалог")[:80]
+> api.py:4509:            peer_name = body.peer_name if user.get("role") == "admin" else sende
+r["sender_name"] + " → Администратор"
+  api.py:4510:            cur.execute(
+  api.py:4511:                """INSERT INTO chat_threads
+  api.py:4512:                   (subject, peer_type, peer_id, peer_name, brigade_id, last_pre
+view, last_sender_role)
+  api.py:4576:        cur = conn.cursor()
+  api.py:4577:        _chat_thread_for_user(cur, thread_id, user)
+> api.py:4578:        if user.get("role") == "admin":
+  api.py:4579:            cur.execute(
+> api.py:4580:                "UPDATE chat_messages SET is_read=1 WHERE thread_id=? AND sender
+_role!='admin'",
+  api.py:4581:                (thread_id,),
+  api.py:4582:            )
+  api.py:4583:        else:
+  api.py:4584:            cur.execute(
+> api.py:4585:                "UPDATE chat_messages SET is_read=1 WHERE thread_id=? AND sender
+_role='admin'",
+  api.py:4586:                (thread_id,),
+  api.py:4587:            )
+  api.py:4588:        conn.commit()
+  api.py:4604:        cur = conn.cursor()
+  api.py:4605:        thread = _chat_thread_for_user(cur, thread_id, user)
+> api.py:4606:        if user.get("role") != "admin" and not (
+  api.py:4607:            thread["peer_type"] == "worker"
+  api.py:4608:            and int(thread["peer_id"] or 0) == int(user.get("id") or 0)
+  api.py:4609:        ):
+  api.py:4617:
+  api.py:4618:
+> api.py:4619:@app.post("/admin-requests")
+> api.py:4620:async def admin_requests_create(body: AdminRequestBody, user: dict = Depends(get
+_current_user)):
+> api.py:4621:    if user.get("role") == "admin":
+  api.py:4622:        raise HTTPException(status_code=403, detail="Заявка доступна сотрудникам
+")
+  api.py:4623:    ensure_messaging_tables()
+  api.py:4624:    conn = get_db()
+  api.py:4626:        cur = conn.cursor()
+  api.py:4627:        cur.execute(
+> api.py:4628:            """INSERT INTO admin_requests
+  api.py:4629:               (worker_id, worker_name, brigade_id, template_key, subject, body)
+  api.py:4630:               VALUES (?,?,?,?,?,?)""",
+  api.py:4631:            (
+  api.py:4644:
+  api.py:4645:
+> api.py:4646:@app.get("/admin-requests", dependencies=[Depends(require_admin)])
+> api.py:4647:async def admin_requests_list(status: str = "open", limit: int = 100):
+  api.py:4648:    ensure_messaging_tables()
+  api.py:4649:    conn = get_db()
+  api.py:4650:    try:
+  api.py:4651:        cur = conn.cursor()
+  api.py:4652:        if status == "all":
+> api.py:4653:            cur.execute("SELECT * FROM admin_requests ORDER BY id DESC LIMIT ?",
+ (limit,))
+  api.py:4654:        else:
+  api.py:4655:            cur.execute(
+> api.py:4656:                "SELECT * FROM admin_requests WHERE status = ? ORDER BY id DESC 
+LIMIT ?",
+  api.py:4657:                (status, limit),
+  api.py:4658:            )
+  api.py:4659:        return {"items": [dict(r) for r in cur.fetchall()]}
+
+
