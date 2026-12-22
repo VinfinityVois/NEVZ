@@ -491,6 +491,8 @@ async function initAdmin() {
   });
   applyAdminDashboardDensity(readAdminUiSetting('admin_dash_density', 'comfortable'));
   document.getElementById('settingsSaveUiBtn')?.addEventListener('click', saveAdminUiSettings);
+  document.getElementById('refreshAdminRequestsBtn')?.addEventListener('click', loadAdminRequestsAdmin);
+  document.getElementById('adminRequestsStatus')?.addEventListener('change', loadAdminRequestsAdmin);
 
 document.getElementById('avatarChangeBtn')?.addEventListener('click', () => {
   document.getElementById('avatarFileInput')?.click();
@@ -623,6 +625,7 @@ document.getElementById('admChangePassBtn')?.addEventListener('click', () => {
 window._chatPollAdmin = setInterval(() => {
   if (AdminState.currentTab === 'messages') {
     loadChatThreadsAdmin();
+    loadAdminRequestsAdmin();
     if (ChatState.activeId) openChatThreadAdmin(ChatState.activeId);
   } else if (typeof loadChatThreadsAdmin === 'function') {
     loadChatThreadsAdmin(); // обновит notifDot
@@ -7976,6 +7979,7 @@ function switchTab(tabId) {
       loadChatThreadsAdmin?.();
       fillChatTemplatesAdmin?.();
       loadChatPeerOptionsAdmin?.();
+      loadAdminRequestsAdmin?.();
     }
 }
 const raw = document.getElementById('chatPeerValue')?.value || '';
@@ -9285,6 +9289,84 @@ function fillChatTemplatesAdmin() {
   sel.onchange = () => {
     if (map[sel.value]) document.getElementById('chatBody').value = map[sel.value];
   };
+}
+
+async function loadAdminRequestsAdmin() {
+  const list = document.getElementById('adminRequestsList');
+  if (!list) return;
+
+  const count = document.getElementById('adminRequestsCount');
+  const filter = document.getElementById('adminRequestsStatus');
+  const status = filter && filter.value === 'all' ? 'all' : 'open';
+  const refreshButton = document.getElementById('refreshAdminRequestsBtn');
+
+  if (refreshButton) {
+    refreshButton.disabled = true;
+    refreshButton.dataset.loading = '1';
+  }
+  list.innerHTML = '<p class="muted">Загрузка заявок…</p>';
+
+  try {
+    const url = API_BASE + '/admin-requests?status=' + encodeURIComponent(status) + '&limit=100';
+    const response = await fetch(url, { headers: adminSessionHeaders() });
+    if (!response.ok) {
+      let detail = '';
+      try {
+        const payload = await response.json();
+        detail = payload.detail || payload.message || '';
+      } catch (_) {}
+      throw new Error(detail || ('HTTP ' + response.status));
+    }
+
+    const payload = await response.json();
+    const items = Array.isArray(payload.items) ? payload.items : [];
+    const openCount = items.filter(function (item) {
+      return String(item.status || 'open').toLowerCase() === 'open';
+    }).length;
+    if (count) count.textContent = String(status === 'all' ? items.length : openCount);
+
+    if (!items.length) {
+      list.innerHTML = status === 'all'
+        ? '<p class="muted">Заявок пока нет.</p>'
+        : '<p class="muted">Открытых заявок нет.</p>';
+      return;
+    }
+
+    list.innerHTML = items.map(function (item) {
+      const itemStatus = String(item.status || 'open').toLowerCase();
+      const statusLabel = itemStatus === 'open' ? 'Открыта'
+        : itemStatus === 'closed' || itemStatus === 'done' ? 'Закрыта'
+        : itemStatus;
+      const createdAt = String(item.created_at || '').replace('T', ' ').slice(0, 16) || '—';
+      const worker = item.worker_name || ('Сотрудник #' + (item.worker_id == null ? '—' : item.worker_id));
+      const brigade = item.brigade_id == null ? '' : ' · бригада #' + item.brigade_id;
+      const subject = item.subject || 'Запрос сотрудника';
+      const template = item.template_key ? String(item.template_key) : '';
+      const reply = item.admin_reply
+        ? '<div class="admin-request-reply"><strong>Ответ администратора:</strong><p>' + escapeHtml(item.admin_reply) + '</p></div>'
+        : '';
+      return '<article class="admin-request-item" data-request-id="' + Number(item.id || 0) + '">' +
+        '<div class="admin-request-item-head">' +
+          '<div class="admin-request-subject">' + escapeHtml(subject) + '</div>' +
+          '<span class="admin-request-status ' + (itemStatus === 'open' ? 'is-open' : 'is-closed') + '">' + escapeHtml(statusLabel) + '</span>' +
+        '</div>' +
+        '<div class="admin-request-meta">' + escapeHtml(worker + brigade + ' · ' + createdAt) +
+          (template ? ' · ' + escapeHtml(template) : '') + '</div>' +
+        '<div class="admin-request-body">' + escapeHtml(item.body || '') + '</div>' +
+        reply +
+      '</article>';
+    }).join('');
+  } catch (error) {
+    console.error('[Admin requests] Не удалось загрузить заявки:', error);
+    if (count) count.textContent = '—';
+    list.innerHTML = '<p class="admin-request-error">Не удалось загрузить заявки: ' +
+      escapeHtml(error.message || String(error)) + '</p>';
+  } finally {
+    if (refreshButton) {
+      refreshButton.disabled = false;
+      refreshButton.dataset.loading = '0';
+    }
+  }
 }
 
 async function loadChatThreadsAdmin() {
