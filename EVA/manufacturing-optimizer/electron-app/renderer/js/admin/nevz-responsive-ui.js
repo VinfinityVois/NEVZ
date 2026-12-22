@@ -472,6 +472,11 @@
         child.classList.add('nevz-collapse-content');
       });
 
+      var controlledIds = contents.map(function (child, childIndex) {
+        if (!child.id) child.id = panel.id + '-content-' + childIndex;
+        return child.id;
+      });
+
       var button = document.createElement('button');
       button.type = 'button';
       button.className = 'nevz-collapse-toggle';
@@ -479,7 +484,7 @@
       button.title = 'Свернуть блок';
       button.setAttribute('aria-label', 'Свернуть блок');
       button.setAttribute('aria-expanded', 'true');
-      button.setAttribute('aria-controls', panel.id);
+      button.setAttribute('aria-controls', controlledIds.join(' '));
       heading.classList.add('nevz-collapsible-heading');
       heading.appendChild(button);
 
