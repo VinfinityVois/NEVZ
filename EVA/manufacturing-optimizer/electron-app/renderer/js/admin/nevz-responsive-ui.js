@@ -133,6 +133,10 @@
 
   function normalizeEmojiIcons(root) {
     if (!root) return;
+    if (root.nodeType === 3) {
+      replaceEmojiInTextNode(root);
+      return;
+    }
     if (root.nodeType === 1) sanitizeControlAttributes(root);
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     var textNodes = [];
