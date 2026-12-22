@@ -212,6 +212,12 @@ jobs:
           assert.match(polish, /@media \(max-width: 480px\)/);
           assert.match(aiPanel, /class="nevz-ai-plan-result"/);
           assert.match(html, /nevz-ai-posts-config/);
+          assert.match(html, /nevz-ai-system-status-grid/);
+          assert.match(html, /nevz-ai-status-card/);
+          assert.match(html, /nevz-ai-section-card/);
+          assert.match(html, /nevz-ai-empty-placeholder/);
+          assert.match(polish, /#ai-tab \.nevz-ai-system-status-grid/);
+          assert.match(polish, /#ai-tab \.nevz-ai-empty-placeholder/);
           assert.match(html, /nevz-ai-calendar-config/);
           assert.match(html, /nevz-ai-json-editor/);
           assert.match(aiPanel, /setAiConfigStatus\(element, message, state = 'idle'\)/);

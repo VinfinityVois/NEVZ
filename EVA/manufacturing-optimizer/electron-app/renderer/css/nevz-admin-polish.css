@@ -2655,3 +2655,101 @@ html[data-theme="light"] .modal-overlay { background: rgba(29, 48, 70, .28) !imp
   .nevz-peer-picker-modal { width: min(640px, 96vw); max-height: 90dvh; }
   .nevz-peer-picker-body { padding: 10px; }
 }
+
+
+/* AI overview and model workspace shell: one consistent set of surface tokens. */
+#ai-tab .nevz-ai-status-card,
+#ai-tab .nevz-ai-config-card,
+#ai-tab .nevz-ai-section-card {
+  min-width: 0;
+  margin-bottom: 14px;
+  overflow: hidden;
+  color: var(--nv-text-soft);
+  background: var(--nv-surface) !important;
+  border: 1px solid var(--nv-border) !important;
+  border-radius: var(--nv-radius-md);
+  box-shadow: var(--nv-shadow-sm);
+}
+#ai-tab .nevz-ai-status-card > .card-header,
+#ai-tab .nevz-ai-config-card > .card-header,
+#ai-tab .nevz-ai-section-card > .card-header {
+  padding: 13px 16px;
+  color: var(--nv-text);
+  background: var(--nv-surface-2) !important;
+  border-bottom: 1px solid var(--nv-border);
+}
+#ai-tab .nevz-ai-status-card > .card-header .card-title,
+#ai-tab .nevz-ai-config-card > .card-header .card-title,
+#ai-tab .nevz-ai-section-card > .card-header .card-title { margin: 0; }
+#ai-tab .nevz-ai-status-card-body,
+#ai-tab .nevz-ai-config-body { padding: clamp(12px, 2vw, 18px); min-width: 0; }
+#ai-tab .nevz-ai-system-status-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+#ai-tab .nevz-ai-system-status-item {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--nv-surface-2);
+  border: 1px solid var(--nv-border);
+  border-radius: 11px;
+}
+#ai-tab .nevz-ai-system-status-heading {
+  margin: 0;
+  color: var(--nv-muted);
+  font: 750 11px/1.35 Inter, sans-serif;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+}
+#ai-tab .nevz-ai-system-status-value {
+  min-width: 0;
+  color: var(--nv-text-soft);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#ai-tab .nevz-ml-workspace { grid-column: 1 / -1; min-width: 0; margin: 2px 0 0; }
+#ai-tab .nevz-ml-explainability-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#ai-tab .nevz-ml-training-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+#ai-tab .nevz-ml-manager-title,
+#ai-tab .nevz-ml-observability-title { margin: 0; color: var(--nv-text); }
+#ai-tab .nevz-ml-manager-refresh { margin-top: 8px; }
+#ai-tab .nevz-ai-data-quality-card {
+  min-height: 48px;
+  margin-top: 12px;
+  background: var(--nv-surface-2) !important;
+  border: 1px solid var(--nv-border) !important;
+  border-radius: 10px;
+}
+#ai-tab .nevz-ai-data-quality-placeholder { padding: 12px; color: var(--nv-muted); font-size: 12px; }
+#ai-tab .nevz-ai-explain-host { width: 100%; min-width: 0; padding: 14px 16px; }
+#ai-tab .nevz-ai-section-body { min-width: 0; padding: clamp(12px, 2vw, 18px); }
+#ai-tab .nevz-ai-critical-path-host { overflow-x: auto; overscroll-behavior-x: contain; }
+#ai-tab .nevz-ai-empty-placeholder {
+  margin: 0; padding: 10px 0; color: var(--nv-muted); font-size: 12px; line-height: 1.5;
+}
+@media (max-width: 760px) {
+  #ai-tab .nevz-ai-system-status-grid { grid-template-columns: minmax(0, 1fr); }
+  #ai-tab .nevz-ai-system-status-item { padding: 11px 12px; }
+  #ai-tab .nevz-ml-explainability-header { align-items: flex-start; }
+  #ai-tab .nevz-ml-training-heading { align-items: stretch; flex-direction: column; }
+  #ai-tab .nevz-ml-training-heading > button { width: 100%; }
+  #ai-tab .nevz-ai-section-body { padding: 12px; }
+}

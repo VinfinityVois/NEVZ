@@ -1185,22 +1185,20 @@
         </div>
     </div>
     
-    <div class="card" style="margin-bottom:16px;">
-        <div class="card-header">
-            <h3 class="card-title">📊 Статус системы</h3>
-        </div>
-        <div style="padding:16px;">
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
-                <div>
-                    <h4 style="font-size:13px;color:#6b7280;margin:0 0 8px 0;">AI Engine</h4>
-                    <div id="aiEngineStatus" style="font-size:14px;color:#374151;">Загрузка...</div>
+    <section class="card nevz-ai-status-card">
+        <div class="card-header"><h3 class="card-title">📊 Статус системы</h3></div>
+        <div class="nevz-ai-status-card-body">
+            <div class="nevz-ai-system-status-grid">
+                <div class="nevz-ai-system-status-item">
+                    <h4 class="nevz-ai-system-status-heading">AI Engine</h4>
+                    <div id="aiEngineStatus" class="nevz-ai-system-status-value" role="status" aria-live="polite">Загрузка...</div>
                 </div>
-                <div>
-                    <h4 style="font-size:13px;color:#6b7280;margin:0 0 8px 0;">ML Модели</h4>
-                    <div id="aiModelStatus">Загрузка...</div>
+                <div class="nevz-ai-system-status-item">
+                    <h4 class="nevz-ai-system-status-heading">ML Модели</h4>
+                    <div id="aiModelStatus" class="nevz-ai-system-status-value" role="status" aria-live="polite">Загрузка...</div>
                 </div>
                 <div class="card nevz-ml-workspace">
-                    <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;">
+                    <div class="card-header nevz-ml-explainability-header">
                         <h3 class="card-title">🔎 Объяснимость модели задержек</h3>
                         <button type="button" class="btn btn-outline btn-sm"
                                 onclick="window.aiPanel&&window.aiPanel.loadFeatureImportance()">
@@ -1208,45 +1206,45 @@
                         </button>
                     </div>
                     <section class="card nevz-ml-manager-section">
-                        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                        <div class="nevz-ml-training-heading">
                             <div>
-                                <h3 class="card-title" style="margin:0;">ML Training Manager</h3>
+                                <h3 class="card-title nevz-ml-manager-title">ML Training Manager</h3>
                                 <p class="nevz-ml-manager-description">Ежедневный цикл обучения, независимая проверка качества и версии модели</p>
                             </div>
                             <button type="button" class="btn btn-primary btn-sm" id="mlTrainingRunBtn"
                                 onclick="window.aiPanel&&window.aiPanel.runManagedTraining()">Запустить проверку и обучение</button>
                         </div>
                         <div id="mlTrainingManagerPanel" class="nevz-ml-training-host">
-                            <div style="font-size:13px;color:#64748b;">Загрузка состояния менеджера обучения…</div>
+                            <div class="nevz-ml-loading" role="status">Загрузка состояния менеджера обучения…</div>
                         </div>
-                        <button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px;"
+                        <button type="button" class="btn btn-ghost btn-sm nevz-ml-manager-refresh"
                             onclick="window.aiPanel&&window.aiPanel.loadTrainingManager()">Обновить состояние</button>
                     </section>
                     <section class="card nevz-ml-manager-section">
-                        <h3 class="card-title" style="margin:0 0 5px;">Историческое качество ML</h3>
+                        <h3 class="card-title nevz-ml-observability-title">Историческое качество ML</h3>
                         <p class="nevz-ml-observability-description">Динамика MAE/RMSE, ошибки по производственным разрезам и сопоставление версий на общей проверочной выборке.</p>
                         <div id="mlObservabilityPanel" class="nevz-ml-observability-host">
-                            <div style="font-size:12px;color:#64748b;">Ожидание данных ML-аналитики…</div>
+                            <div class="nevz-ml-loading" role="status">Ожидание данных ML-аналитики…</div>
                         </div>
                     </section>
-                    <div id="aiDataQualityPanel" class="card" style="margin-top:12px;min-height:48px;">
-                        <div style="padding:12px;color:#64748b;font-size:13px;">
+                    <div id="aiDataQualityPanel" class="card nevz-ai-data-quality-card">
+                        <div class="nevz-ai-data-quality-placeholder">
                             Нажмите «Качество данных» для анализа operations
                         </div>
                     </div>
-                    <div id="aiExplainPanel" style="padding:16px 20px; width:100%;">
-                        <p style="color:#6b7280;margin:0;">Обучите модель — появятся важности признаков.</p>
+                    <div id="aiExplainPanel" class="nevz-ai-explain-host">
+                        <p class="nevz-ai-empty-placeholder">Обучите модель — появятся важности признаков.</p>
                     </div>
                 </div>
             </div>
         </div>
-    </div>
+    </section>
     
-    <div class="card nevz-ai-config-card nevz-ai-posts-config" style="margin-bottom:16px;">
+    <div class="card nevz-ai-config-card nevz-ai-posts-config">
         <div class="card-header">
             <h3 class="card-title">🏭 Конфигурация шести производственных постов</h3>
         </div>
-        <div style="padding:16px;">
+        <div class="nevz-ai-config-body">
             <div class="nevz-ai-config-intro">
                 <p>Черновик справочника: названия, активность, описание, мощность за смену и допустимые типы операций.</p>
                 <span class="nevz-ai-config-safety">Проверка без сохранения · не изменяет производственный план</span>
@@ -1265,11 +1263,11 @@
         </div>
     </div>
 
-    <div class="card nevz-ai-config-card nevz-ai-calendar-config" style="margin-bottom:16px;">
+    <div class="card nevz-ai-config-card nevz-ai-calendar-config">
         <div class="card-header">
             <h3 class="card-title">🗓️ Производственный календарь — проверка интервалов</h3>
         </div>
-        <div style="padding:16px;">
+        <div class="nevz-ai-config-body">
             <div class="nevz-ai-config-intro">
                 <p>Предварительный расчёт по явно заданным рабочим интервалам. Значения не сохраняются и пока не влияют на AI-план.</p>
                 <span class="nevz-ai-config-safety">Preview only · не записывает календарь</span>
@@ -1297,75 +1295,65 @@
         </div>
     </div>
 
-    <div class="card nevz-ai-plan-card" style="margin-bottom:16px;">
+    <div class="card nevz-ai-plan-card nevz-ai-section-card">
         <div class="card-header">
             <h3 class="card-title">📈 Сводка плана</h3>
         </div>
-        <div id="aiPlanSummary" class="nevz-ai-plan-summary-host" style="padding:16px;" aria-live="polite">
-            <p style="color:#6b7280;">Запустите оптимизацию для получения сводки</p>
+        <div id="aiPlanSummary" class="nevz-ai-plan-summary-host nevz-ai-section-body" aria-live="polite">
+            <p class="nevz-ai-empty-placeholder">Запустите оптимизацию для получения сводки</p>
         </div>
     </div>
     
-    <div class="card" style="margin-bottom:16px;">
+    <div class="card nevz-ai-section-card">
         <div class="card-header">
             <h3 class="card-title">🎯 ML-прогноз риска срыва срока</h3>
         </div>
-        <div id="aiMlRiskPanel" style="padding:16px;">
-            <p style="color:#6b7280;">Запустите оптимизацию, чтобы обученная модель оценила риск по критическим работам</p>
+        <div id="aiMlRiskPanel" class="nevz-ai-section-body" aria-live="polite">
+            <p class="nevz-ai-empty-placeholder">Запустите оптимизацию, чтобы обученная модель оценила риск по критическим работам</p>
         </div>
     </div>
 
-    <div class="card" style="margin-bottom:16px;">
+    <div class="card nevz-ai-section-card">
         <div class="card-header">
             <h3 class="card-title">🔥 Критический путь</h3>
         </div>
-        <div id="aiCriticalPathChart" style="padding:16px;overflow-x:auto;">
-            <p style="color:#6b7280;">Запустите оптимизацию для построения графика</p>
+        <div id="aiCriticalPathChart" class="nevz-ai-section-body nevz-ai-critical-path-host" aria-live="polite">
+            <p class="nevz-ai-empty-placeholder">Запустите оптимизацию для построения графика</p>
         </div>
     </div>
-    <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
-        <button type="button" class="btn btn-sm" onclick="window.applySelectedBridgeLinks&&window.applySelectedBridgeLinks()"
-          style="padding:6px 12px;border-radius:8px;border:0;background:#0961f6;color:#fff;cursor:pointer;font-size:12px;">
-          Применить выбранные
-        </button>
-        <button type="button" class="btn btn-sm" onclick="window.applyAllBridgeLinks&&window.applyAllBridgeLinks()"
-          style="padding:6px 12px;border-radius:8px;border:1px solid #0961f6;background:#fff;color:#0961f6;cursor:pointer;font-size:12px;">
-          Применить все (до 20)
-        </button>
-      </div>
-    <div class="card" style="margin-bottom:16px;">
+    <div class="card nevz-ai-section-card">
         <div class="card-header">
           <h3 class="card-title">🔗 Разрывы цепочки</h3>
         </div>
-        <div id="aiGapsPanel" style="padding:16px;">
-          <p style="color:#6b7280;">Запустите оптимизацию для анализа связей</p>
+        <div id="aiGapsPanel" class="nevz-ai-section-body" aria-live="polite">
+          <p class="nevz-ai-empty-placeholder">Запустите оптимизацию для анализа связей</p>
         </div>
       </div>
     
-    <div class="card" style="margin-bottom:16px;">
+    <div class="card nevz-ai-section-card">
         <div class="card-header">
             <h3 class="card-title">🔍 Аномальные операции (ML)</h3>
         </div>
-        <div id="aiAnomalyPanel" style="padding:16px;">
-            <p style="color:#6b7280;">Запустите оптимизацию, чтобы проверить активные операции на аномалии</p>
+        <div id="aiAnomalyPanel" class="nevz-ai-section-body" aria-live="polite">
+            <p class="nevz-ai-empty-placeholder">Запустите оптимизацию, чтобы проверить активные операции на аномалии</p>
         </div>
     </div>
 
-    <div class="card" style="margin-bottom:16px;">
+    <div class="card nevz-ai-section-card">
         <div class="card-header">
             <h3 class="card-title">⚠️ Анализ узких мест</h3>
         </div>
-        <div id="aiBottleneckList" style="padding:16px;">
-            <p style="color:#6b7280;">Запустите оптимизацию для анализа</p>
+        <div id="aiBottleneckList" class="nevz-ai-section-body" aria-live="polite">
+            <p class="nevz-ai-empty-placeholder">Запустите оптимизацию для анализа</p>
         </div>
     </div>
     
-    <div class="card">
+    <div class="card nevz-ai-section-card">
         <div class="card-header">
             <h3 class="card-title">💡 Рекомендации</h3>
         </div>
-        <div id="aiRecommendations" style="padding:16px;">
-            <p style="color:#6b7280;">Запустите оптимизацию для получения рекомендаций</p>
+        <div id="aiRecommendations" class="nevz-ai-section-body" aria-live="polite">
+            <p class="nevz-ai-empty-placeholder">Запустите оптимизацию для получения рекомендаций</p>
         </div>
     </div>
 </div>
