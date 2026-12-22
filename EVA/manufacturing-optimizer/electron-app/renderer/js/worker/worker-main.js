@@ -333,14 +333,6 @@ function setupSettings() {
   document.getElementById('settingsSidebarMode')?.addEventListener('change', (e) => {
     localStorage.setItem('workerSidebarMode', e.target.value);
   });
-  document.querySelectorAll('.theme-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.theme-btn').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      localStorage.setItem('workerTheme', btn.dataset.theme);
-      showNotification('Тема', btn.dataset.theme === 'dark' ? 'Тёмная (флаг сохранён)' : 'Светлая', 'info');
-    });
-  });
   document.getElementById('avatarChangeBtn')?.addEventListener('click', () => {
     document.getElementById('avatarFileInput')?.click();
   });
