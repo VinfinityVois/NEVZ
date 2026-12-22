@@ -155,6 +155,8 @@ jobs:
           const rolePolish = fs.readFileSync(`${renderer}/css/nevz-role-polish.css`, 'utf8');
           const workerHtml = fs.readFileSync(`${renderer}/worker.html`, 'utf8');
           const brigadierHtml = fs.readFileSync(`${renderer}/brigadier.html`, 'utf8');
+          const workerMain = fs.readFileSync(`${renderer}/js/worker/worker-main.js`, 'utf8');
+          const brigadierMain = fs.readFileSync(`${renderer}/js/brigadier/brigadier-main.js`, 'utf8');
 
           assert.match(html, /css\/nevz-admin-design-system\.css/);
           assert.match(html, /css\/nevz-admin-polish\.css/);
@@ -192,6 +194,9 @@ jobs:
           assert.match(workerHtml, /fonts\.googleapis\.com/);
           assert.match(brigadierHtml, /fonts\.gstatic\.com/);
           assert.match(rolePolish, /\.hub-sidebar\.nevz-mobile-open/);
+          assert.match(rolePolish, /@media \(max-width: 800px\)/);
+          assert.match(rolePolish, /\.loading-overlay \.loading-spinner/);
+          assert.match(responsive, /\.loading-overlay, \.loading-overlay \*/);
           assert.match(rolePolish, /\.nevz-hub-backdrop\.is-visible/);
           assert.match(rolePolish, /html\[data-theme="dark"\] \.nevz-legacy-bright-surface/);
           assert.match(rolePolish, /font-size: 12px !important/);
@@ -206,7 +211,8 @@ jobs:
           assert.match(responsive, /\.hub-layout, \.hub-layout \*/);
           assert.match(responsive, /event.key === 'Escape'/);
           assert.match(responsive, /event.key !== 'Tab'/);
-          assert.match(responsive, /sidebar.inert = isMobile\(\) && !open/);
+          assert.match(responsive, /function isHubMobile\(\)/);
+          assert.match(responsive, /sidebar.inert = isHubMobile\(\) && !open/);
           assert.match(responsive, /aria-expanded/);
           assert.match(responsive, /controlledIds\.join\(' '\)/);
           assert.match(responsive, /focusable/);
@@ -218,7 +224,7 @@ jobs:
             [...responsive.matchAll(/^\s*['"](.+?)['"]:\s*\{\s*name:/gm)].map((match) => match[1])
           );
           const emojiPattern = /(?:\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?\p{Emoji_Modifier}?)*|\p{Regional_Indicator}{2})/gu;
-          const uiEmoji = new Set((html + adminMain + aiPanel).match(emojiPattern) || []);
+          const uiEmoji = new Set((html + adminMain + aiPanel + workerHtml + brigadierHtml + workerMain + brigadierMain).match(emojiPattern) || []);
           const missingIcons = [...uiEmoji]
             .map((symbol) => symbol.replace(/[\uFE0E\uFE0F\p{Emoji_Modifier}]/gu, ''))
             .filter((symbol) => !iconKeys.has(symbol));
