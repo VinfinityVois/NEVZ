@@ -253,16 +253,22 @@
         return;
       }
 
-      var wasBright = element.classList.contains('nevz-legacy-bright-surface');
-      var bright = !semantic && (wasBright || isLegacyBrightSurface(element));
+      /* Measure the original legacy colors, not the colors from our own marker classes. */
+      if (element.classList.contains('nevz-legacy-bright-surface')) {
+        element.classList.remove('nevz-legacy-bright-surface');
+      }
+      var bright = !semantic && isLegacyBrightSurface(element);
       element.classList.toggle('nevz-legacy-bright-surface', bright);
+
       var hasLegacySurface = bright || !!element.closest('.nevz-legacy-bright-surface');
-      if (hasLegacySurface && !semantic) {
-        var wasDarkText = element.classList.contains('nevz-legacy-dark-text');
-        var foreground = colorLuminance(window.getComputedStyle(element).color);
-        element.classList.toggle('nevz-legacy-dark-text', wasDarkText || (foreground !== null && foreground < 0.24));
-      } else {
+      if (element.classList.contains('nevz-legacy-dark-text')) {
         element.classList.remove('nevz-legacy-dark-text');
+      }
+      if (hasLegacySurface && !semantic) {
+        var foreground = colorLuminance(window.getComputedStyle(element).color);
+        if (foreground !== null && foreground < 0.24) {
+          element.classList.add('nevz-legacy-dark-text');
+        }
       }
     });
   }
