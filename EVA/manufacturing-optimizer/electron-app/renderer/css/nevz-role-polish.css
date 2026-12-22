@@ -408,6 +408,222 @@ html[data-theme="dark"] .nevz-legacy-dark-text {
 .nevz-hub-backdrop.is-visible { opacity: 1; pointer-events: auto; }
 body.nevz-hub-menu-open { overflow: hidden; }
 
+/* Complete light theme for worker and brigadier workspaces. */
+html[data-theme="light"] {
+  color-scheme: light;
+  --nevz-bg: #f3f6fb;
+  --nevz-bg-deep: #eaf0f6;
+  --nevz-panel: #ffffff;
+  --nevz-panel-2: #f8fafc;
+  --nevz-panel-3: #edf2f7;
+  --nevz-line: rgba(31, 51, 73, .12);
+  --nevz-line-strong: rgba(31, 51, 73, .2);
+  --nevz-text: #172033;
+  --nevz-text-soft: #334155;
+  --nevz-muted: #64748b;
+  --nevz-faint: #8493a4;
+  --nevz-shadow: 0 10px 28px rgba(27, 45, 68, .08);
+}
+html[data-theme="light"] body {
+  color-scheme: light;
+  color: #172033 !important;
+  background: #f3f6fb !important;
+}
+html[data-theme="light"] .hub-layout {
+  color: #172033 !important;
+  background: #f3f6fb !important;
+}
+html[data-theme="light"] .hub-content {
+  color: #172033 !important;
+  background: #f3f6fb !important;
+}
+html[data-theme="light"] .hub-topbar {
+  color: #172033 !important;
+  background: rgba(255,255,255,.94) !important;
+  border-bottom: 1px solid rgba(31,51,73,.12) !important;
+  box-shadow: 0 2px 12px rgba(27,45,68,.05) !important;
+}
+html[data-theme="light"] .hub-page {
+  color: #172033 !important;
+  background: #f3f6fb !important;
+}
+html[data-theme="light"] .hub-page .card,
+html[data-theme="light"] .hub-page .info-card,
+html[data-theme="light"] .hub-page .panel,
+html[data-theme="light"] .hub-page .settings-section,
+html[data-theme="light"] .hub-page .schedule-task-item,
+html[data-theme="light"] .hub-page .task-card,
+html[data-theme="light"] .hub-page .queue-card {
+  color: #334155 !important;
+  background: #ffffff !important;
+  border-color: #dce4ee !important;
+  box-shadow: 0 6px 20px rgba(27,45,68,.055) !important;
+}
+html[data-theme="light"] .hub-page .card-header {
+  color: #172033 !important;
+  background: linear-gradient(180deg,#ffffff,#f8fafc) !important;
+  border-color: #e3eaf2 !important;
+}
+html[data-theme="light"] .hub-page .card-body {
+  color: #334155 !important;
+  background: transparent !important;
+}
+html[data-theme="light"] .hub-page :where(h1,h2,h3,h4,h5,h6) {
+  color: #172033 !important;
+}
+html[data-theme="light"] .hub-page :where(p,.muted,.page-sub,.meta,.info-label,.progress-sub,.hub-footer) {
+  color: #64748b !important;
+}
+html[data-theme="light"] .hub-page .input,
+html[data-theme="light"] .hub-page input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-theme="light"] .hub-page select,
+html[data-theme="light"] .hub-page textarea {
+  color: #243449 !important;
+  background: #ffffff !important;
+  border-color: #cbd6e2 !important;
+}
+html[data-theme="light"] .hub-page input::placeholder,
+html[data-theme="light"] .hub-page textarea::placeholder { color: #8493a4 !important; }
+html[data-theme="light"] .hub-page select option { color: #243449 !important; background: #ffffff !important; }
+html[data-theme="light"] .hub-page .btn-outline,
+html[data-theme="light"] .hub-page .btn-icon,
+html[data-theme="light"] .hub-page .filter-btn,
+html[data-theme="light"] .hub-page .theme-btn {
+  color: #334155 !important;
+  background: #f1f5f9 !important;
+  border-color: #d7e0ea !important;
+}
+html[data-theme="light"] .hub-page .btn-outline:hover,
+html[data-theme="light"] .hub-page .btn-icon:hover,
+html[data-theme="light"] .hub-page .filter-btn:hover,
+html[data-theme="light"] .hub-page .theme-btn:hover { background: #e7eef6 !important; }
+html[data-theme="light"] .hub-page .filter-btn.active,
+html[data-theme="light"] .hub-page .theme-btn.active {
+  color: #174a81 !important;
+  background: #e4effd !important;
+  border-color: #9dc2ed !important;
+}
+html[data-theme="light"] .hub-page table,
+html[data-theme="light"] .hub-page .data-table {
+  color: #334155 !important;
+  border-color: #dce4ee !important;
+}
+html[data-theme="light"] .hub-page table thead th,
+html[data-theme="light"] .hub-page .data-table th {
+  color: #43556b !important;
+  background: #edf2f7 !important;
+  border-color: #dce4ee !important;
+}
+html[data-theme="light"] .hub-page table tbody td,
+html[data-theme="light"] .hub-page .data-table td {
+  color: #334155 !important;
+  background: #ffffff !important;
+  border-color: #e5ebf2 !important;
+}
+html[data-theme="light"] .hub-page table tbody tr:nth-child(even) td,
+html[data-theme="light"] .hub-page .data-table tbody tr:nth-child(even) td { background: #f8fafc !important; }
+html[data-theme="light"] .hub-page table tbody tr:hover td,
+html[data-theme="light"] .hub-page .data-table tr:hover td { background: #edf5ff !important; }
+html[data-theme="light"] .hub-page .chat-layout,
+html[data-theme="light"] .hub-page .chat-compose,
+html[data-theme="light"] .hub-page .chat-list-pane,
+html[data-theme="light"] .hub-page .chat-main-pane,
+html[data-theme="light"] .hub-page .chat-thread-list,
+html[data-theme="light"] .hub-page .chat-messages {
+  color: #334155 !important;
+  background: #ffffff !important;
+  border-color: #dce4ee !important;
+}
+html[data-theme="light"] .hub-page .chat-thread-item,
+html[data-theme="light"] .hub-page .history-item,
+html[data-theme="light"] .hub-page .doc-item,
+html[data-theme="light"] .hub-page .member-chip,
+html[data-theme="light"] .hub-page .peer-item {
+  color: #334155 !important;
+  background: #f8fafc !important;
+  border-color: #dce4ee !important;
+}
+html[data-theme="light"] .hub-page .chat-thread-item.active,
+html[data-theme="light"] .hub-page .peer-item.selected {
+  color: #174a81 !important;
+  background: #e7f1ff !important;
+}
+html[data-theme="light"] .hub-page .chat-bubble.them {
+  color: #334155 !important;
+  background: #f1f5f9 !important;
+  border-color: #dce4ee !important;
+}
+html[data-theme="light"] .hub-page .chat-bubble.me {
+  color: #ffffff !important;
+  background: #1769aa !important;
+}
+html[data-theme="light"] .hub-page .empty-state,
+html[data-theme="light"] .hub-page .no-task,
+html[data-theme="light"] .hub-page .empty-queue,
+html[data-theme="light"] .hub-page .empty-history {
+  color: #64748b !important;
+  background: #f8fafc !important;
+  border-color: #cbd6e2 !important;
+}
+html[data-theme="light"] .hub-page .qr-frame {
+  background: #ffffff !important;
+  border-color: #dce4ee !important;
+}
+html[data-theme="light"] .hub-page .progress-block,
+html[data-theme="light"] .hub-page .task-info-grid .info-item,
+html[data-theme="light"] .hub-page .toggle-row,
+html[data-theme="light"] .hub-page .kpi-card,
+html[data-theme="light"] .hub-page .calendar-grid {
+  color: #334155 !important;
+  background: #ffffff !important;
+  border-color: #dce4ee !important;
+}
+html[data-theme="light"] .hub-page .progress-bar,
+html[data-theme="light"] .hub-page .ring-bg { background: #e4ebf3 !important; }
+html[data-theme="light"] .hub-page .kpi-big,
+html[data-theme="light"] .hub-page .ring-center,
+html[data-theme="light"] .hub-page .stat-number { color: #172033 !important; }
+html[data-theme="light"] .hub-page .notif-panel {
+  color: #334155 !important;
+  background: #ffffff !important;
+  border-color: #dce4ee !important;
+  box-shadow: 0 12px 30px rgba(27,45,68,.16) !important;
+}
+html[data-theme="light"] .modal {
+  color: #334155 !important;
+  background: #ffffff !important;
+  border-color: #d6e0ea !important;
+}
+html[data-theme="light"] .modal .modal-header,
+html[data-theme="light"] .modal .modal-footer {
+  color: #172033 !important;
+  background: #f8fafc !important;
+  border-color: #e0e7ef !important;
+}
+html[data-theme="light"] .modal .modal-body { color: #334155 !important; }
+html[data-theme="light"] .modal-overlay,
+html[data-theme="light"] .chat-new-overlay { background: rgba(30,48,69,.32) !important; }
+html[data-theme="light"] .chat-new-overlay .card {
+  color: #334155 !important;
+  background: #ffffff !important;
+  border-color: #dce4ee !important;
+}
+html[data-theme="light"] .chat-new-overlay .card > div:first-child {
+  color: #172033 !important;
+  border-color: #e0e7ef !important;
+}
+html[data-theme="light"] .notifications-container .notification {
+  color: #334155 !important;
+  background: #ffffff !important;
+  border-color: #dce4ee !important;
+  box-shadow: 0 8px 24px rgba(27,45,68,.12) !important;
+}
+html[data-theme="light"] .notifications-container .notification-title { color: #172033 !important; }
+html[data-theme="light"] .loading-overlay {
+  color: #172033 !important;
+  background: rgba(243,246,251,.9) !important;
+}
+
 @media (max-width: 1100px) {
   .hub-page { padding: 16px; }
   .hub-page .bento,
