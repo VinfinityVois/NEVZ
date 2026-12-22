@@ -1159,12 +1159,13 @@ async function sendAdminReport() {
   const reason = (ta?.value || '').trim();
   const subject = (subjectInput?.value || '').trim();
   const template = templateInput?.value || 'other';
+  const templateLabel = templateInput?.selectedOptions?.[0]?.textContent?.trim() || 'Свой текст';
   if (reason.length < 5) {
     showNotification('Запрос администратору', 'Опишите причину подробнее', 'warning');
     ta?.focus();
     return;
   }
-  const message = (subject ? 'Тема: ' + subject + '\n\n' : '') + reason;
+  const message = (subject ? 'Тема: ' + subject + '\n' : '') + 'Тип обращения: ' + templateLabel + '\n\n' + reason;
   const auth = window.electronAPI?.storage?.get('auth');
   const workerId = auth?.user?.id || WorkerState.userId;
   const payload = {
