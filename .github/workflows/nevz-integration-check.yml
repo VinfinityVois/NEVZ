@@ -112,7 +112,7 @@ jobs:
             sleep 2
           done
           curl --silent --show-error --fail http://127.0.0.1:8000/health
-          python -m pytest -q tests
+          python -m pytest -q tests --tb=short -r a
 
   electron-checks:
     runs-on: ubuntu-latest
