@@ -1606,17 +1606,17 @@ html[data-theme="light"] .modal-overlay { background: rgba(29, 48, 70, .28) !imp
 }
 #ai-tab .nevz-ml-workspace > .card-header .card-title { margin: 0; }
 #ai-tab .nevz-ml-workspace > div[style*="padding:16px"] { padding: clamp(12px, 2vw, 18px) !important; }
-#ai-tab .nevz-ml-workspace > div[style*="display:grid"] {
+#ai-tab .nevz-ml-workspace > div[style*="padding:16px"] > div[style*="display:grid"] {
   display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   gap: 12px !important; min-width: 0;
 }
-#ai-tab .nevz-ml-workspace > div[style*="display:grid"] > div:first-child,
-#ai-tab .nevz-ml-workspace > div[style*="display:grid"] > div:nth-child(2) {
+#ai-tab .nevz-ml-workspace > div[style*="padding:16px"] > div[style*="display:grid"] > div:first-child,
+#ai-tab .nevz-ml-workspace > div[style*="padding:16px"] > div[style*="display:grid"] > div:nth-child(2) {
   min-width: 0; padding: 12px 14px; background: var(--nv-surface-2);
   border: 1px solid var(--nv-border); border-radius: 11px;
 }
-#ai-tab .nevz-ml-workspace > div[style*="display:grid"] > div:first-child h4,
-#ai-tab .nevz-ml-workspace > div[style*="display:grid"] > div:nth-child(2) h4 {
+#ai-tab .nevz-ml-workspace > div[style*="padding:16px"] > div[style*="display:grid"] > div:first-child h4,
+#ai-tab .nevz-ml-workspace > div[style*="padding:16px"] > div[style*="display:grid"] > div:nth-child(2) h4 {
   color: var(--nv-muted) !important; font-size: 11px !important;
   font-weight: 750; letter-spacing: .05em; text-transform: uppercase;
 }
@@ -1795,7 +1795,7 @@ html[data-theme="light"] .modal-overlay { background: rgba(29, 48, 70, .28) !imp
 }
 @media (max-width: 480px) {
   #ai-tab .nevz-ml-manager-section { padding: 12px; }
-  #ai-tab .nevz-ml-workspace > div[style*="display:grid"] { grid-template-columns: minmax(0, 1fr) !important; }
+  #ai-tab .nevz-ml-workspace > div[style*="padding:16px"] > div[style*="display:grid"] { grid-template-columns: minmax(0, 1fr) !important; }
   #ai-tab .nevz-ml-period-switch { width: 100%; }
   #ai-tab .nevz-ml-period { flex: 1 1 0; }
   #ai-tab .nevz-ml-history-row { grid-template-columns: minmax(0, 1fr); gap: 5px; }
