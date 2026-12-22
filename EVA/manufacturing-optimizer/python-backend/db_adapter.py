@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from typing import Dict, List
 
+from production.time_units import hours_to_workdays, operation_duration_hours
+
 # Единый путь для API, AI-адаптера и синхронизации ML.
 _BASE = Path(__file__).resolve().parent       # python-backend
 _ROOT = _BASE.parent                          # manufacturing-optimizer
@@ -53,15 +55,20 @@ def build_ai_plan_from_db(horizon_days: int | None = None) -> Dict:
         prev = json.loads(op['prev_ops']) if op.get('prev_ops') else []
         nxt  = json.loads(op['next_ops']) if op.get('next_ops') else []
 
-        duration = op.get('duration') or 0
-        if duration == 0 and op.get('labor_hours', 0) > 0 and op.get('people_count', 1) > 0:
-            duration = round(op['labor_hours'] / op['people_count'], 2)
+        duration_hours = operation_duration_hours(
+            legacy_duration=op.get('duration'),
+            labor_hours=op.get('labor_hours'),
+            people_count=op.get('people_count', 1),
+        )
+        duration_days = hours_to_workdays(duration_hours)
 
         tasks.append({
             "id": f"T{op['op_number']}",
             "name": op['name'],
-            "duration_days": duration,
-            "duration_hours": duration,
+            "duration_days": duration_days,
+            "duration_hours": duration_hours,
+            "duration_unit": "hours",
+            "duration_days_basis": "8_hour_workday",
             "start_date": op.get("start_date"),
             "end_date": op.get("end_date"),
             "shift_id": op.get("shift_id") or op.get("demo_shift_id"),
@@ -87,7 +94,8 @@ def build_ai_plan_from_db(horizon_days: int | None = None) -> Dict:
             "efficiency_rating": b.get('efficiency_rating', 1.0)
         })
 
-    total_duration = sum(t['duration_days'] for t in tasks)
+    total_duration_hours = sum(t['duration_hours'] for t in tasks)
+    total_duration_days = hours_to_workdays(total_duration_hours)
 
     return {
         "tasks": tasks,
@@ -96,7 +104,10 @@ def build_ai_plan_from_db(horizon_days: int | None = None) -> Dict:
         "start_date": None,
         "horizon": "month",
         "task_count": len(tasks),
-        "total_duration_days": total_duration,
+        "total_duration_days": total_duration_days,
+        "total_duration_hours": total_duration_hours,
+        "duration_unit": "hours",
+        "hours_per_workday": 8.0,
         "critical_path_ids": [],
         "generated_at": None
     }
@@ -121,17 +132,24 @@ def get_historical_for_ml() -> List[Dict]:
         historical = []
         for r in rows:
             d = dict(r)
-            labor = float(d.get('labor_hours') or 0)
-            people = float(d.get('people_count') or 1) or 1
-            planned = labor / people if labor else float(d.get('duration') or 1)
+            planned_hours = operation_duration_hours(
+                legacy_duration=d.get('duration'),
+                labor_hours=d.get('labor_hours'),
+                people_count=d.get('people_count') or 1,
+                default=8.0,
+            )
+            planned_days = hours_to_workdays(planned_hours)
             if 'actual_delay_days' in cols and d.get('actual_delay_days') is not None:
+                # The actual_delay_days column is already normalized in days.
                 delay = max(0.0, float(d['actual_delay_days']))
             elif 'actual_duration' in cols and d.get('actual_duration') is not None:
-                delay = max(0.0, float(d['actual_duration']) - planned)
+                actual_hours = max(0.0, float(d['actual_duration']))
+                delay = hours_to_workdays(max(0.0, actual_hours - planned_hours))
             else:
                 delay = 0.0
             historical.append({
-                "duration_days": planned,
+                "duration_days": planned_days,
+                "duration_hours": planned_hours,
                 "priority": 2,
                 "required_skills": [],
                 "dependencies": [],

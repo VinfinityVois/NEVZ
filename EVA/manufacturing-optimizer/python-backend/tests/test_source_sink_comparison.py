@@ -5,7 +5,7 @@ from ai.scheduler import build_optimization_comparison
 
 
 class SourceSinkComparisonTests(unittest.TestCase):
-    def test_comparison_reports_calendar_hours_and_saved_percent(self):
+    def test_comparison_reports_working_hours_and_saved_percent(self):
         start = datetime.fromisoformat("2026-12-01T00:00:00")
         result = build_optimization_comparison(
             start=start,
@@ -16,9 +16,11 @@ class SourceSinkComparisonTests(unittest.TestCase):
         )
 
         self.assertTrue(result["available"])
-        self.assertEqual(result["baseline_duration_hours"], 240)
-        self.assertEqual(result["optimized_duration_hours"], 192)
-        self.assertEqual(result["saved_duration_hours"], 48)
+        self.assertEqual(result["baseline_duration_hours"], 80)
+        self.assertEqual(result["optimized_duration_hours"], 64)
+        self.assertEqual(result["saved_duration_hours"], 16)
+        self.assertEqual(result["duration_unit"], "working_hours")
+        self.assertEqual(result["hours_per_workday"], 8.0)
         self.assertEqual(result["saved_percent"], 20)
         self.assertEqual(result["source_at"], "2026-12-01T00:00:00")
         self.assertEqual(result["sink_before_at"], "2026-12-11T00:00:00")
@@ -37,7 +39,7 @@ class SourceSinkComparisonTests(unittest.TestCase):
         self.assertTrue(result["available"])
         self.assertEqual(result["baseline_duration_days"], 4)
         self.assertEqual(result["optimized_duration_days"], 3)
-        self.assertEqual(result["saved_duration_hours"], 24)
+        self.assertEqual(result["saved_duration_hours"], 8)
 
     def test_comparison_does_not_invent_baseline_without_scheduled_tasks(self):
         result = build_optimization_comparison(

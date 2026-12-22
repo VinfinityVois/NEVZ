@@ -335,7 +335,8 @@ export class AIPanel {
                       task_name: t.name || `#${id}`,
                       task_id: id,
                       op_number: id,
-                      duration: t.duration_days ?? t.duration ?? null,
+                      duration_hours: t.duration_hours
+                        ?? ((t.duration_days ?? t.duration) != null ? Number(t.duration_days ?? t.duration) * 8 : null),
                       message: `Критический путь: ${t.name || "#" + id}`,
                       suggestion:
                         "Контроль сроков — нет резерва времени",
@@ -531,7 +532,7 @@ export class AIPanel {
                     <small>Риск-скор: ${format(risk.risk_score, 2)}</small>
                 </article>
                 <article class="nevz-ai-risk-metric"><span>Критических работ</span><strong>${format(risk.critical_tasks_count, 0)}</strong><small>По текущему расчёту CPM</small></article>
-                <article class="nevz-ai-risk-metric"><span>Ожидаемая задержка</span><strong>${format(risk.expected_total_delay_days, 2)} дн.</strong><small>Единица значения из ответа API</small></article>
+                <article class="nevz-ai-risk-metric"><span>Ожидаемая задержка</span><strong>${format(risk.expected_total_delay_days, 2)} календарных дн.</strong><small>Целевая метрика по разнице плановой и фактической даты</small></article>
             </div>
             <p class="nevz-ai-risk-disclaimer">Прогноз строится по критическим работам моделью задержек. Если обученная модель недоступна, backend может использовать резервную эвристику.</p>
             ${this._renderTopRiskDriver(risk.top_risk_driver)}
@@ -564,7 +565,7 @@ export class AIPanel {
             <section class="nevz-ai-risk-driver">
                 <div class="nevz-ai-risk-driver-heading">
                     <div><span>ГЛАВНЫЙ ФАКТОР</span><strong>${escapeHtml(driver.name)}</strong></div>
-                    <b>Прогноз задержки: ${expectedDelay} дн.</b>
+                    <b>Прогноз задержки: ${expectedDelay} календарных дн.</b>
                 </div>
                 <div class="nevz-ai-risk-factors">${factorsHtml}</div>
                 <p>Показана глобальная важность признаков обученной модели применительно к этой задаче. Это ориентир, а не точная SHAP-атрибуция.</p>
@@ -1123,8 +1124,12 @@ export class AIPanel {
         const engineReady = engineStatus?.status === 'ok';
         const predictorReady = modelStatus?.predictor_available === true;
         const planDuration = engineStatus?.engine?.project_duration_days;
-        const formattedDuration = planDuration == null || !Number.isFinite(Number(planDuration))
-            ? null : Number(planDuration).toLocaleString('ru-RU', { maximumFractionDigits: 1 });
+        const planHours = planDuration == null || !Number.isFinite(Number(planDuration))
+            ? null : Number(planDuration) * 8;
+        const formattedDuration = planHours == null
+            ? null : planHours.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
+        const formattedShifts = planHours == null
+            ? null : (planHours / 8).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
         container.innerHTML = `
             <div class="nevz-ai-system-status">
                 <article class="nevz-ai-system-status-card ${engineReady ? 'is-online' : 'is-offline'}">
@@ -1138,7 +1143,7 @@ export class AIPanel {
                 ${formattedDuration != null ? `
                     <article class="nevz-ai-system-status-card is-plan">
                         <span class="nevz-ai-system-status-icon" aria-hidden="true">◷</span>
-                        <div><span>Длительность CPM</span><strong>${formattedDuration} дн.</strong></div>
+                        <div><span>Плановая длительность CPM</span><strong>${formattedDuration} ч</strong><small>${formattedShifts} смены по 8 ч</small></div>
                     </article>` : ''}
             </div>`;
     }
@@ -1161,29 +1166,37 @@ export class AIPanel {
 
         const top = ids.slice(0, 15);
         const rest = ids.slice(15);
-        const rawDuration = plan?.total_duration_days ?? plan?.project_duration_days;
-        const duration = rawDuration == null || !Number.isFinite(Number(rawDuration))
-            ? '—' : Number(rawDuration).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+        const hoursPerShift = Number(plan?.hours_per_workday || plan?.hours_per_shift) > 0
+            ? Number(plan.hours_per_workday || plan.hours_per_shift) : 8;
+        const rawDurationHours = plan?.total_duration_hours
+            ?? ((plan?.total_duration_days ?? plan?.project_duration_days) != null
+                ? Number(plan.total_duration_days ?? plan.project_duration_days) * hoursPerShift
+                : null);
+        const duration = rawDurationHours == null || !Number.isFinite(Number(rawDurationHours))
+            ? '—' : Number(rawDurationHours).toLocaleString('ru-RU', { maximumFractionDigits: 1 });
         const formatOperation = (id) => {
             const task = byId.get(String(id)) || {};
             const name = task.name || id;
-            const durationValue = task.duration_days ?? task.duration;
-            const durationLabel = durationValue == null || !Number.isFinite(Number(durationValue))
-                ? '—' : Number(durationValue).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+            const durationHours = task.duration_hours != null
+                ? Number(task.duration_hours)
+                : Number(task.duration_days ?? task.duration ?? NaN) * hoursPerShift;
+            const durationLabel = Number.isFinite(durationHours) && durationHours >= 0
+                ? `${durationHours.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ч · ${(durationHours / hoursPerShift).toLocaleString('ru-RU', { maximumFractionDigits: 2 })} см.`
+                : '—';
             const operationNumber = String(id).replace(/^T/i, '');
             return `
                 <button type="button" class="nevz-ai-critical-row" data-operation-number="${escapeHtml(operationNumber)}">
                     <span class="nevz-ai-critical-id">#${escapeHtml(id)}</span>
                     <span class="nevz-ai-critical-name">${escapeHtml(name)}</span>
-                    <span class="nevz-ai-critical-duration">${durationLabel} дн.</span>
+                    <span class="nevz-ai-critical-duration">${durationLabel}</span>
                     <span class="nevz-ai-critical-arrow" aria-hidden="true">→</span>
                 </button>`;
         };
         container.innerHTML = `
             <div class="nevz-ai-critical-summary">
                 <div><strong>${ids.length.toLocaleString('ru-RU')}</strong><span>критических операций</span></div>
-                <div><strong>${duration}</strong><span>CPM-дней</span></div>
-                <span class="nevz-ai-critical-hint">Выберите операцию, чтобы открыть её в таблице</span>
+                <div><strong>${duration} ч</strong><span>рабочих часов · 8-часовая смена</span></div>
+                <span class="nevz-ai-critical-hint">Сменный эквивалент рассчитан по норме 8 ч; фактические интервалы проверяются по календарю смен</span>
             </div>
             <div class="nevz-ai-critical-list">
                 ${top.map(formatOperation).join('')}
@@ -1660,10 +1673,10 @@ export class AIPanel {
         const suggestion = rec.suggestion || '';
         const taskId = rec.task_id || rec.op_number || '';
         const taskName = rec.task_name || rec.operation_name || rec.brigade_name || taskId || 'Задача';
-        const duration = rec.duration == null || rec.duration === ''
-            ? '' : Number.isFinite(Number(rec.duration))
-                ? ` · ${Number(rec.duration).toLocaleString('ru-RU', { maximumFractionDigits: 2 })} дн.`
-                : '';
+        const durationHours = rec.duration_hours == null || rec.duration_hours === ''
+            ? null : Number(rec.duration_hours);
+        const duration = durationHours == null || !Number.isFinite(durationHours)
+            ? '' : ` · ${durationHours.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ч`;
 
         if (message || suggestion) {
             return `

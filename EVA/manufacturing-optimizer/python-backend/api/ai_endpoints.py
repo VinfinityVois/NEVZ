@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 from auth_api import require_admin
 from production.model import SixPostProductionModel, ProductionModelError, ProductionPost
+from production.time_units import hours_to_workdays, operation_duration_hours
 from production.calendar import ProductionCalendar, ProductionCalendarError, WorkingInterval
 from production.shift_manager import (CalendarException, ShiftBreak, ShiftCalendarError, ShiftTemplate, WeeklyShiftCalendar)
 from production.interval_scheduler import IntervalScheduler, IntervalSchedulingError
@@ -1202,7 +1203,12 @@ def detect_anomalies():
         task_id = str(r["id"])
         tasks_actual.append({
             "id": task_id,
-            "duration_days": r.get("duration") or 1,
+            "duration_days": hours_to_workdays(operation_duration_hours(
+                legacy_duration=r.get("duration"),
+                labor_hours=r.get("labor_hours"),
+                people_count=r.get("people_count") or 1,
+                default=8.0,
+            )),
             "labor_hours": r.get("labor_hours") or 0,
             "people_count": r.get("people_count") or 1,
             "elapsed_days": elapsed_days
@@ -1846,7 +1852,8 @@ async def qwen_chat(payload: dict = Body(...)):
                     "status": task.get("status"),
                     "post": task.get("post"),
                     "brigade_id": task.get("brigade_id"),
-                    "duration_hours": task.get("duration_days"),
+                    "duration_hours": task.get("duration_hours"),
+                    "duration_workday_equivalent": task.get("duration_days"),
                     "dependencies": task.get("dependencies") or [],
                 }
                 for task in tasks[:100]

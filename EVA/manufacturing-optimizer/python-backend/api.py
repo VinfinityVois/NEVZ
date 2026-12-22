@@ -306,9 +306,9 @@ def parse_list(value):
     return []
 
 def calculate_cpm(operations):
-    """Расчёт критического пути"""
+    """Расчёт CPM в часах; operations.duration — legacy-поле продолжительности в часах."""
     if not operations:
-        return {"project_duration": 0, "critical_path": [], "critical_path_length": 0}
+        return {"project_duration": 0, "project_duration_hours": 0, "duration_unit": "hours", "critical_path": [], "critical_path_length": 0}
     
     graph = {}
     duration = {}
@@ -374,6 +374,8 @@ def calculate_cpm(operations):
     
     return {
         "project_duration": round(project_duration, 2),
+        "project_duration_hours": round(project_duration, 2),
+        "duration_unit": "hours",
         "critical_path": critical_path,
         "critical_path_length": len(critical_path),
         "total_operations": len(operations)
@@ -1225,6 +1227,8 @@ async def get_critical_path_analysis():
                 "op_number": op['op_number'],
                 "name": op['name'],
                 "duration": op.get('duration', 0),
+                "duration_hours": op.get('duration', 0),
+                "duration_unit": "hours",
                 "post": op.get('post'),
                 "brigade_id": op.get('brigade_id'),
                 "status": op.get('status', 'pending')
@@ -1232,6 +1236,8 @@ async def get_critical_path_analysis():
     
     return {
         "project_duration": cpm_data.get('project_duration', 0),
+        "project_duration_hours": cpm_data.get('project_duration_hours', cpm_data.get('project_duration', 0)),
+        "duration_unit": "hours",
         "critical_path_length": len(cpm_data.get('critical_path', [])),
         "total_operations": cpm_data.get('total_operations', 0),
         "critical_path_operations": critical_ops,
@@ -1259,6 +1265,8 @@ async def get_critical_path_detailed():
                     "op_number": op['op_number'],
                     "name": op['name'],
                     "duration": op.get('duration', 0),
+                    "duration_hours": op.get('duration', 0),
+                    "duration_unit": "hours",
                     "post": op.get('post'),
                     "brigade_id": op.get('brigade_id'),
                     "status": op.get('status', 'pending'),
@@ -1269,6 +1277,8 @@ async def get_critical_path_detailed():
     
     return {
         "project_duration": cpm_data.get('project_duration', 0),
+        "project_duration_hours": cpm_data.get('project_duration_hours', cpm_data.get('project_duration', 0)),
+        "duration_unit": "hours",
         "critical_path_length": len(critical_path_ops),
         "critical_path_operations": critical_path_ops,
         "total_operations": cpm_data.get('total_operations', 0)

@@ -151,6 +151,10 @@ jobs:
           const responsive = fs.readFileSync(`${renderer}/js/admin/nevz-responsive-ui.js`, 'utf8');
           const adminMain = fs.readFileSync(`${renderer}/js/admin/admin-main.js`, 'utf8');
           const aiPanel = fs.readFileSync(`${renderer}/js/admin/ai-panel.js`, 'utf8');
+          const aiApi = fs.readFileSync('python-backend/api/ai_endpoints.py', 'utf8');
+          const adapter = fs.readFileSync('python-backend/db_adapter.py', 'utf8');
+          const pipeline = fs.readFileSync('python-backend/ai/training_data_pipeline.py', 'utf8');
+          const scheduler = fs.readFileSync('python-backend/ai/scheduler.py', 'utf8');
           const motion = fs.readFileSync(`${renderer}/js/admin/nevz-admin-design.js`, 'utf8');
           const rolePolish = fs.readFileSync(`${renderer}/css/nevz-role-polish.css`, 'utf8');
           const workerHtml = fs.readFileSync(`${renderer}/worker.html`, 'utf8');
@@ -268,6 +272,13 @@ jobs:
           assert.match(aiPanel, /class="nevz-ml-observability"/);
           assert.match(aiPanel, /class="nevz-ml-training"/);
           assert.match(aiPanel, /escapeHtml\(run\.message \|\| runStatus\)/);
+          assert.match(aiPanel, /duration_hours/);
+          assert.match(aiPanel, /рабочих часов/);
+          assert.match(aiPanel, /календарных дн\./);
+          assert.match(aiApi, /hours_to_workdays\(operation_duration_hours/);
+          assert.match(adapter, /duration_days = hours_to_workdays\(duration_hours\)/);
+          assert.match(pipeline, /return hours_to_workdays\(hours\)/);
+          assert.match(scheduler, /baseline_duration_hours.*workdays_to_hours/);
           assert.match(aiPanel, /data-ml-rollback=/);
           assert.match(polish, /#ai-tab \.nevz-ml-training-kpis/);
           assert.match(polish, /#ai-tab \.nevz-ml-trend-row/);

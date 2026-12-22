@@ -16,6 +16,8 @@ from collections import Counter
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
+from production.time_units import hours_to_workdays
+
 
 PRIORITY_MAP = {
     "low": 1,
@@ -83,14 +85,22 @@ def _parse_date(s) -> Optional[datetime]:
 
 
 def planned_duration_days(row: Dict) -> float:
-    """План длительности в днях из реальных полей."""
-    d = _to_float(row.get("duration"), 0)
-    if d > 0:
-        return d
+    """План в 8-часовых рабочих днях; legacy operations.duration хранится в часах."""
+    explicit_days = _to_float(row.get("duration_days"), 0)
+    if explicit_days > 0:
+        return explicit_days
+
+    explicit_hours = row.get("duration_hours")
+    if explicit_hours is None or explicit_hours == "":
+        explicit_hours = row.get("duration")
+    hours = _to_float(explicit_hours, 0)
+    if hours > 0:
+        return hours_to_workdays(hours)
+
     labor = _to_float(row.get("labor_hours"), 0)
     people = max(_to_float(row.get("people_count"), 1), 1)
     if labor > 0:
-        return labor / (people * 8.0)
+        return hours_to_workdays(labor / people)
     return 0.0
 
 
