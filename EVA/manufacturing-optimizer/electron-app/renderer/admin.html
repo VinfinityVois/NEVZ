@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,7 +8,7 @@
     <title>Manufacturing Optimizer · Администратор</title>
     
     <!-- Стили -->
-    <link rel="stylesheet" href="css/themes/light.css" id="theme-stylesheet">
+    <link rel="stylesheet" href="css/themes/dark.css" id="theme-stylesheet">
     <link rel="stylesheet" href="css/styles.css">
     <link rel="stylesheet" href="css/admin.css">
     <link rel="stylesheet" href="css/components.css">
@@ -23,6 +23,7 @@
     <link rel="icon" type="image/png" href="assets/icons/admin-icon.png">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <link rel="stylesheet" href="https://unpkg.com/frappe-gantt@0.6.1/dist/frappe-gantt.css">
+    <link rel="stylesheet" href="css/nevz-unified-dark.css">
     <link rel="icon" type="image/png" href="assets/icons/app-icon.png">
 </head>
 <body>
@@ -74,12 +75,6 @@
                     </svg>
                     <span>Производственный план</span>
                 </a>
-                <a href="#drawings" class="nav-item" data-tab="drawings">
-                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M8 16l3-4 2 2 3-5M8 8h.01"/></svg>
-                    <span>Чертежи</span>
-                </a>
-                
-                
                 <a href="#graph" class="nav-item" data-tab="graph">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
                         <circle cx="6" cy="6" r="2" stroke="currentColor" stroke-width="2"/>
@@ -1451,8 +1446,7 @@
                         <div class="form-group">
                           <label>Тема</label>
                           <select class="input" id="themeSelect">
-                            <option value="light">Светлая</option>
-                            <option value="dark">Тёмная</option>
+                            <option value="dark" selected>Тёмная</option>
                           </select>
                         </div>
                         <div class="form-group check-row">
@@ -1581,6 +1575,7 @@
 <script type="module" src="js/admin/production-simulator.js"></script>
 <script type="module" src="js/admin/qwen-assistant.js"></script>
 <script type="module" src="js/admin/drawings-demo.js"></script>
+<script src="js/admin/nevz-responsive-ui.js"></script>
 
 <script>
   document.addEventListener('DOMContentLoaded', () => {
