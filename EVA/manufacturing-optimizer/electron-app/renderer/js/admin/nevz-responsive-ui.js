@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var EMOJI_PATTERN = /(?:\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?)?|\p{Regional_Indicator}{2})/gu;
+  var EMOJI_PATTERN = /(?:\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?\p{Emoji_Modifier}?)*|\p{Regional_Indicator}{2})/gu;
   var ICON_DEFS = {
     '✅': { name: 'check-circle', tone: 'success', paths: ['M21 11.1V12a9 9 0 1 1-5.3-8.2', 'm8 11 3 3L22 3'] },
     '✔': { name: 'check', tone: 'success', paths: ['m5 12 4 4L19 6'] },
@@ -124,7 +124,7 @@
     var match;
     while ((match = pattern.exec(text))) {
       if (match.index > cursor) fragment.appendChild(document.createTextNode(text.slice(cursor, match.index)));
-      fragment.appendChild(createInlineIcon(match[0].replace(/[\uFE0E\uFE0F]/g, '')));
+      fragment.appendChild(createInlineIcon(match[0].replace(/[\uFE0E\uFE0F\p{Emoji_Modifier}]/gu, '')));
       cursor = match.index + match[0].length;
     }
     if (cursor < text.length) fragment.appendChild(document.createTextNode(text.slice(cursor)));
