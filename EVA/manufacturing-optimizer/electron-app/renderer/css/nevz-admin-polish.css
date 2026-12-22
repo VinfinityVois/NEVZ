@@ -156,6 +156,18 @@ html[data-theme="dark"] .nevz-legacy-dark-text {
   color: var(--nv-text-soft) !important;
 }
 
+/* Legacy dark surfaces are normalized symmetrically in the light theme. */
+html[data-theme="light"] .nevz-legacy-dark-surface {
+  color: var(--nv-text-soft, var(--nevz-text-soft, #334155)) !important;
+  background: var(--nv-surface-2, var(--nevz-panel-2, #f8fafc)) !important;
+  background-image: none !important;
+  border-color: var(--nv-border, var(--nevz-line, #dce4ee)) !important;
+  box-shadow: var(--nv-shadow-sm, 0 6px 20px rgba(27,45,68,.055)) !important;
+}
+html[data-theme="light"] .nevz-legacy-light-text {
+  color: var(--nv-text-soft, var(--nevz-text-soft, #334155)) !important;
+}
+
 /* Dashboard — the reference screen for spacing, hierarchy and data density. */
 #dashboard-tab .stats-grid {
   display: grid !important;
