@@ -480,7 +480,7 @@ let graphFilters = {
 };
 
 async function initAdmin() {
-  applyAdminTheme(readAdminUiSetting('admin_theme', 'dark'));
+  applyAdminTheme();
   applyAdminDashboardDensity(readAdminUiSetting('admin_dash_density', 'comfortable'));
   document.getElementById('settingsSaveUiBtn')?.addEventListener('click', saveAdminUiSettings);
 
@@ -9224,7 +9224,7 @@ function applyAdminDashboardDensity(density) {
   return true;
 }
 
-function applyAdminTheme(theme) {
+function applyAdminTheme() {
   const normalizedTheme = 'dark';
   const root = document.documentElement;
   const stylesheet = document.getElementById('theme-stylesheet');
@@ -9234,9 +9234,7 @@ function applyAdminTheme(theme) {
   }
 
   root.setAttribute('data-theme', normalizedTheme);
-  stylesheet.href = normalizedTheme === 'dark'
-    ? 'css/themes/dark.css'
-    : 'css/themes/light.css';
+  stylesheet.href = 'css/themes/dark.css';
   return true;
 }
 
@@ -9364,7 +9362,7 @@ function saveAdminUiSettings() {
     return false;
   }
 
-  applyAdminTheme(entries.admin_theme);
+  applyAdminTheme();
   applyAdminDashboardDensity(entries.admin_dash_density);
   if (typeof initSidebarBehavior === 'function') initSidebarBehavior();
   showNotification?.('Настройки', 'Настройки интерфейса сохранены', 'success');
