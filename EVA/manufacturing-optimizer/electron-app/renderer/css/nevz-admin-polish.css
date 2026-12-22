@@ -571,6 +571,9 @@ html[data-theme="light"] .admin-layout .modal-overlay { background: rgba(29, 48,
   .calendar-hint,
   .calendar-day-empty,
   .calendar-break-label,
+  .calendar-break-row input,
+  .calendar-policy-row input,
+  .calendar-policy-row select,
   .calendar-check,
   .calendar-exception-row,
   .calendar-policy-operation strong,
@@ -655,6 +658,7 @@ html[data-theme="light"] .admin-layout .modal-overlay { background: rgba(29, 48,
 }
 
 .admin-layout .table thead th,
+.admin-layout #operationsTableContainer th,
 .admin-layout #settings-tab .badge {
   font-size: 12px !important;
 }
