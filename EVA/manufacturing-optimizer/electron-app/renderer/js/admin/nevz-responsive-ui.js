@@ -154,10 +154,14 @@
       records.forEach(function (record) {
         if (record.type === 'attributes') {
           sanitizeControlAttributes(record.target);
+          if (record.attributeName === 'style') applyLegacyThemeCompatibility(record.target);
           return;
         }
         record.addedNodes.forEach(function (node) {
-          if (node.nodeType === 1 || node.nodeType === 3) normalizeEmojiIcons(node);
+          if (node.nodeType === 1 || node.nodeType === 3) {
+            normalizeEmojiIcons(node);
+            if (node.nodeType === 1) applyLegacyThemeCompatibility(node);
+          }
         });
       });
     });
@@ -172,11 +176,11 @@
   function colorLuminance(value) {
     if (!value) return null;
     var rgb;
-    var functional = String(value).match(/rgba?\\(([^)]+)\\)/i);
+    var functional = String(value).match(/rgba?\(([^)]+)\)/i);
     if (functional) {
-      var parts = functional[1].split(/[\\s,/]+/).filter(Boolean).map(Number);
+      var parts = functional[1].split(/[\s,/]+/).filter(Boolean).map(Number);
       if (parts.length < 3 || parts.slice(0, 3).some(function (part) { return !Number.isFinite(part); })) return null;
-      if (parts.length > 3 && parts[3] < 0.08) return null;
+      if (parts.length > 3 && Number.isFinite(parts[3]) && parts[3] < 0.08) return null;
       rgb = parts.slice(0, 3);
     } else {
       var hex = String(value).match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
@@ -195,7 +199,7 @@
 
   function isSemanticStatusElement(element) {
     var className = typeof element.className === 'string' ? element.className : '';
-    return /(?:^|[-_\\s])(status|priority|critical|danger|success|warning|badge)(?:$|[-_\\s])/i.test(className)
+    return /(?:^|[-_\s])(status|priority|critical|danger|success|warning|badge)(?:$|[-_\s])/i.test(className)
       || !!element.closest('.status-badge,.op-status,.priority-badge,.calendar-status,.badge,.status-pill,.alert');
   }
 
@@ -206,7 +210,7 @@
 
     var image = computed.backgroundImage;
     if (!image || image === 'none') return false;
-    var colors = image.match(/rgba?\\([^)]+\\)|#[0-9a-f]{3,6}\\b/ig) || [];
+    var colors = image.match(/rgba?\([^)]+\)|#[0-9a-f]{3,6}\b/ig) || [];
     if (!colors.length) return false;
     var values = colors.map(colorLuminance).filter(function (value) { return value !== null; });
     if (!values.length) return false;
@@ -215,11 +219,16 @@
   }
 
   function applyLegacyThemeCompatibility(root) {
-    var isDark = document.documentElement.getAttribute('data-theme') !== 'light';
     if (!root || !root.querySelectorAll) return;
-    var elements = [];
-    if (root.nodeType === 1 && root.matches('.admin-layout, .admin-layout *')) elements.push(root);
-    elements = elements.concat(Array.prototype.slice.call(root.querySelectorAll('.admin-layout, .admin-layout *')));
+    var isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+    var elements;
+    if (root === document.body || root === document.documentElement) {
+      elements = Array.prototype.slice.call(document.querySelectorAll('.admin-layout, .admin-layout *'));
+    } else if (root.nodeType === 1 && (root.matches('.admin-layout') || root.closest('.admin-layout'))) {
+      elements = [root].concat(Array.prototype.slice.call(root.querySelectorAll('*')));
+    } else {
+      return;
+    }
 
     elements.forEach(function (element) {
       if (/^(CANVAS|SVG|PATH|IMG|VIDEO|IFRAME|SCRIPT|STYLE)$/.test(element.tagName)) return;
@@ -513,14 +522,21 @@
     if (!window.MutationObserver || !document.documentElement) return;
     var observer = new MutationObserver(function (records) {
       if (records.some(function (record) { return record.attributeName === 'data-theme'; })) {
-        window.requestAnimationFrame(applyChartPalette);
+        window.requestAnimationFrame(function () {
+          applyChartPalette();
+          applyLegacyThemeCompatibility(document.body);
+        });
       }
     });
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    window.addEventListener('resize', function () {
+      window.requestAnimationFrame(function () { applyLegacyThemeCompatibility(document.body); });
+    }, { passive: true });
   }
 
   function init() {
     setupEmojiObserver();
+    applyLegacyThemeCompatibility(document.body);
     setupAdminMobileNavigation();
     setupHubMobileNavigation();
     setupCollapsiblePanels();
