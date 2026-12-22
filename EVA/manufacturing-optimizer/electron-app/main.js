@@ -301,7 +301,7 @@ async function startPythonBackend() {
         return;
     }
 
-    let dbPath = ensureUserDatabase();
+    let dbPath;
     if (UI_QA_MODE) {
         const qaDbPath = (process.env.NEVZ_UI_QA_DB_PATH || '').trim();
         if (!qaDbPath || !fs.existsSync(path.resolve(qaDbPath))) {
@@ -312,6 +312,8 @@ async function startPythonBackend() {
             return false;
         }
         dbPath = path.resolve(qaDbPath);
+    } else {
+        dbPath = ensureUserDatabase();
     }
     const env = {
         ...process.env,
