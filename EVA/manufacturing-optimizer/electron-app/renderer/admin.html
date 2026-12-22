@@ -3,8 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0a1220">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <!-- <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:8000;"> -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; style-src-elem 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; font-src 'self' data:; img-src 'self' data:; connect-src 'self' http://127.0.0.1:8000;">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net https://fonts.googleapis.com; style-src-elem 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' http://127.0.0.1:8000;">
     <title>Manufacturing Optimizer · Администратор</title>
     
     <!-- Стили -->
@@ -24,6 +28,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <link rel="stylesheet" href="https://unpkg.com/frappe-gantt@0.6.1/dist/frappe-gantt.css">
     <link rel="stylesheet" href="css/nevz-unified-dark.css">
+    <link rel="stylesheet" href="css/nevz-admin-design-system.css">
     <link rel="icon" type="image/png" href="assets/icons/app-icon.png">
 </head>
 <body>
@@ -781,7 +786,7 @@
                         <div class="toolbar-right">
                             <select id="filterStatus" class="input input-sm" style="width: 140px;">
                                 <option value="">Все статусы</option>
-                                <option value="pending">Ожидает</option>
+                                <option value="pending">Доступна</option>
                                 <option value="in_progress">В работе</option>
                                 <option value="completed">Завершено</option>
                                 <option value="blocked">Заблокировано</option>
@@ -800,10 +805,25 @@
                         </div>
                     </div>
                     
+                    <div class="nevz-bulk-toolbar" id="operationsBulkToolbar" hidden role="region" aria-live="polite" aria-label="Действия с выбранными операциями">
+                        <div class="nevz-bulk-summary">
+                            <span class="nevz-bulk-checkmark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span>
+                            <strong id="bulkSelectionCount">0 выбрано</strong>
+                            <span class="nevz-bulk-hint">Выбранные операции можно вернуть в доступные</span>
+                        </div>
+                        <div class="nevz-bulk-actions">
+                            <button type="button" class="btn btn-primary" id="bulkSetAvailableBtn">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                                Сделать доступными
+                            </button>
+                            <button type="button" class="btn btn-outline" id="bulkClearSelectionBtn">Снять выделение</button>
+                        </div>
+                    </div>
                     <div class="table-container" id="operationsTableContainer" style="overflow-x: auto;">
                         <table class="table" style="min-width: 1500px;">
                             <thead>
                                 <tr>
+                                    <th class="nevz-select-cell"><input type="checkbox" id="selectAllOperationsPage" aria-label="Выбрать все операции на текущей странице"></th>
                                     <th>ID</th>
                                     <th>Пост</th>
                                     <th>Номер</th>
@@ -824,7 +844,7 @@
                             </thead>
                             <tbody id="operationsTableBody">
                                 <!-- Данные загружаются динамически -->
-                                <tr><td colspan="16" style="text-align: center; padding: 40px;">Загрузка операций...</td></tr>
+                                <tr><td colspan="17" style="text-align: center; padding: 40px;">Загрузка операций...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -1446,7 +1466,8 @@
                         <div class="form-group">
                           <label>Тема</label>
                           <select class="input" id="themeSelect">
-                            <option value="dark" selected>Тёмная</option>
+                            <option value="dark">Тёмная</option>
+                            <option value="light">Светлая</option>
                           </select>
                         </div>
                         <div class="form-group check-row">
@@ -1576,6 +1597,8 @@
 <script type="module" src="js/admin/qwen-assistant.js"></script>
 <script type="module" src="js/admin/drawings-demo.js"></script>
 <script src="js/admin/nevz-responsive-ui.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/animejs@3.2.1/lib/anime.min.js"></script>
+<script src="js/admin/nevz-admin-design.js"></script>
 
 <script>
   document.addEventListener('DOMContentLoaded', () => {
