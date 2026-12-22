@@ -483,6 +483,12 @@ let graphFilters = {
 
 async function initAdmin() {
   applyAdminTheme();
+  const liveThemeSelect = document.getElementById('themeSelect');
+  liveThemeSelect?.addEventListener('change', () => {
+    const nextTheme = liveThemeSelect.value === 'light' ? 'light' : 'dark';
+    applyAdminTheme(nextTheme);
+    try { localStorage.setItem('admin_theme', nextTheme); } catch (_) {}
+  });
   applyAdminDashboardDensity(readAdminUiSetting('admin_dash_density', 'comfortable'));
   document.getElementById('settingsSaveUiBtn')?.addEventListener('click', saveAdminUiSettings);
 
@@ -9358,8 +9364,8 @@ function applyAdminDashboardDensity(density) {
   return true;
 }
 
-function applyAdminTheme() {
-  const normalizedTheme = 'dark';
+function applyAdminTheme(theme = readAdminUiSetting('admin_theme', 'dark')) {
+  const normalizedTheme = theme === 'light' ? 'light' : 'dark';
   const root = document.documentElement;
   const stylesheet = document.getElementById('theme-stylesheet');
   if (!root || !stylesheet) {
@@ -9368,7 +9374,10 @@ function applyAdminTheme() {
   }
 
   root.setAttribute('data-theme', normalizedTheme);
-  stylesheet.href = 'css/themes/dark.css';
+  root.style.colorScheme = normalizedTheme;
+  stylesheet.href = 'css/themes/' + normalizedTheme + '.css';
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) themeColor.setAttribute('content', normalizedTheme === 'light' ? '#f3f6fb' : '#0a1220');
   return true;
 }
 
@@ -9376,7 +9385,7 @@ const ADMIN_UI_SETTING_OPTIONS = Object.freeze({
   admin_lang: ['ru', 'en'],
   sidebarMode: ['click', 'hover', 'both'],
   admin_dash_density: ['comfortable', 'compact'],
-  admin_theme: ['dark']
+  admin_theme: ['dark', 'light']
 });
 
 function readAdminUiSetting(key, fallback) {
