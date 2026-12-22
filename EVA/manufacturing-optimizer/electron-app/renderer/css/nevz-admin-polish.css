@@ -551,7 +551,7 @@ html[data-theme="light"] .admin-layout .modal-overlay { background: rgba(29, 48,
   .schedule-task-status,
   .task-priority
 ) {
-  font-size: max(12px, 1em) !important;
+  font-size: 12px !important;
   line-height: 1.4;
 }
 
