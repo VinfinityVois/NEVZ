@@ -653,3 +653,188 @@ details > :not(summary) { margin: 12px 14px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+
+/* Additional legacy component coverage found during the full stylesheet audit. */
+body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+body select,
+body textarea {
+  color: var(--nevz-text) !important;
+  background-color: #0b1928 !important;
+  border-color: var(--nevz-line-strong) !important;
+}
+body input::placeholder,
+body textarea::placeholder { color: #71879c !important; }
+body select option { color: var(--nevz-text); background: #0d1a29; }
+body :disabled { opacity: .58; }
+
+/* Graph and AI analytics surfaces. */
+.admin-layout .graph-container,
+.admin-layout #cyGraph,
+.admin-layout .node-info-panel,
+.admin-layout .node-info-card,
+.admin-layout .ai-controls,
+.admin-layout .ai-results,
+.admin-layout .ai-model-info,
+.admin-layout .report-card,
+.admin-layout .graph-toolbar,
+.admin-layout .gantt-tab-header,
+.admin-layout .gantt-viewport,
+.admin-layout .gantt-legend,
+.admin-layout .calendar-timeline,
+.admin-layout .calendar-timeline-axis-row,
+.admin-layout .calendar-timeline-resource-label,
+.admin-layout .calendar-plan-history-row,
+.admin-layout .optimization-result,
+.admin-layout .optimization-result-saving,
+.admin-layout .qwen-status,
+.admin-layout .qwen-message,
+.admin-layout .node-info-warning {
+  color: var(--nevz-text) !important;
+  background: #132337 !important;
+  border-color: var(--nevz-line) !important;
+}
+.admin-layout .graph-select,
+.admin-layout .gantt-check-control,
+.admin-layout .calendar-timeline-empty,
+.admin-layout .calendar-timeline-gridline { color: var(--nevz-text-soft) !important; background: #0e1b2a !important; }
+.admin-layout #cyGraph { background: #101e2d !important; }
+.admin-layout .graph-toolbar-btn,
+.admin-layout .graph-control-btn { color: var(--nevz-text-soft) !important; background: #1b3045 !important; border-color: var(--nevz-line) !important; }
+.admin-layout .graph-toolbar-btn:hover,
+.admin-layout .graph-control-btn:hover { color: #fff !important; background: #284660 !important; }
+.admin-layout .dep-tag { color: #c8e8fa !important; background: #1b4058 !important; }
+.admin-layout .dep-tag.missing { color: #ffc1c7 !important; background: #512b37 !important; }
+.admin-layout .node-info-empty,
+.admin-layout .node-info-muted { color: var(--nevz-muted) !important; }
+.admin-layout .optimization-result-saving.is-extension { color: #ffd39a !important; background: rgba(209, 127, 48, .16) !important; }
+.admin-layout .calendar-timeline-gridline { border-color: rgba(151, 178, 205, .14) !important; }
+
+/* Statuses and compact cards in the administrator dashboard. */
+.admin-layout .group-card,
+.admin-layout .group-brigade-item,
+.admin-layout .brigade-card,
+.admin-layout .worker-card,
+.admin-layout .more-brigades,
+.admin-layout .no-brigades,
+.admin-layout #operationsTableContainer,
+.admin-layout .table-toolbar,
+.admin-layout .stat-badge,
+.admin-layout .action-btn,
+.admin-layout .page-btn,
+.admin-layout .gantt-empty-state,
+.admin-layout .calendar-timeline-empty {
+  color: var(--nevz-text-soft) !important;
+  background: #142438 !important;
+  border-color: var(--nevz-line) !important;
+}
+.admin-layout .action-btn:hover,
+.admin-layout .page-btn:hover,
+.admin-layout .group-brigade-item:hover { color: #fff !important; background: #203a52 !important; }
+.admin-layout .group-capacity-bar,
+.admin-layout .sim-task-progress > div,
+.admin-layout .sim-task-progress > div,
+.admin-layout .simulation-progress-line { background: #263d53 !important; }
+.admin-layout .load-indicator.low { color: #8fe1bd !important; background: rgba(58, 191, 139, .14) !important; }
+.admin-layout .load-indicator.medium { color: #f5d38c !important; background: rgba(230, 173, 85, .15) !important; }
+.admin-layout .load-indicator.high { color: #ffabb2 !important; background: rgba(239, 102, 116, .15) !important; }
+.admin-layout .status-badge,
+.admin-layout .op-status,
+.admin-layout .status-in_progress,
+.admin-layout .status-pending { color: #cbd9ff !important; background: rgba(103, 149, 255, .16) !important; }
+.admin-layout .status-badge.completed,
+.admin-layout .status-completed { color: #9ce8c5 !important; background: rgba(66, 201, 149, .15) !important; }
+.admin-layout .status-badge.blocked,
+.admin-layout .status-blocked { color: #ffb5bc !important; background: rgba(240, 120, 131, .16) !important; }
+.admin-layout .priority-badge.high { color: #ffd58a !important; background: rgba(240, 188, 104, .16) !important; }
+.admin-layout .priority-badge.medium { color: #c4d2ff !important; background: rgba(103, 149, 255, .16) !important; }
+.admin-layout .priority-badge.low { color: #98e3c2 !important; background: rgba(66, 201, 149, .14) !important; }
+
+/* Simulation resource cards, operation stream and event journal. */
+.admin-layout .sim-resource-card,
+.admin-layout .sim-shift-card,
+.admin-layout .sim-task-row,
+.admin-layout .sim-event-row,
+.admin-layout .simulation-kpi-grid article,
+.admin-layout .simulation-state-pill,
+.admin-layout .simulation-section-heading > span {
+  color: var(--nevz-text-soft) !important;
+  background: #17283a !important;
+  border: 1px solid var(--nevz-line) !important;
+}
+.admin-layout .sim-resource-card.is-busy { border-color: rgba(240, 188, 104, .42) !important; }
+.admin-layout .sim-resource-card.is-maintenance,
+.admin-layout .sim-resource-card.is-unavailable { border-color: rgba(240, 120, 131, .4) !important; }
+.admin-layout .sim-resource-top span,
+.admin-layout .sim-event-row time { color: #b6d5f1 !important; background: #213a52 !important; }
+.admin-layout .sim-task-main span,
+.admin-layout .sim-task-main small,
+.admin-layout .simulation-section-heading p { color: var(--nevz-muted) !important; }
+.admin-layout .sim-task-progress > div { background: #263d53 !important; }
+.admin-layout .sim-task-progress > div > i,
+.admin-layout .simulation-progress-line > div { background: linear-gradient(90deg, #287ea8, #45c8df) !important; }
+
+/* Worker/brigadier work queues, status cards, QR surfaces and notifications. */
+.hub-content .status-pill,
+.hub-content .op-card,
+.hub-content .task-card,
+.hub-content .queue-item,
+.hub-content .mini-card,
+.hub-content .notif-panel,
+.hub-content .inbox-item,
+.hub-content .qr-frame,
+.hub-content .filter-btn,
+.hub-content .schedule-task-item,
+.hub-content .mini-stat,
+.hub-content .brig-mini {
+  color: var(--nevz-text-soft) !important;
+  background: #142438 !important;
+  border-color: var(--nevz-line) !important;
+}
+.hub-content .queue-item:hover,
+.hub-content .task-card:hover,
+.hub-content .op-card:hover,
+.hub-content .mini-card:hover,
+.hub-content .filter-btn:hover,
+.hub-content .inbox-item:hover,
+.hub-content .schedule-task-item:hover { color: #fff !important; background: #1d344b !important; }
+.hub-content .queue-item.selected,
+.hub-content .task-card.selected,
+.hub-content .op-card.selected,
+.hub-content .mini-card.selected { background: #1b4058 !important; border-color: rgba(69, 200, 223, .5) !important; }
+.hub-content .op-badge.in_progress { color: #c8d8ff !important; background: rgba(103, 149, 255, .18) !important; }
+.hub-content .op-badge.pending,
+.hub-content .op-badge.ready { color: #9ce8c5 !important; background: rgba(66, 201, 149, .15) !important; }
+.hub-content .op-badge.blocked { color: #ffb5bc !important; background: rgba(240, 120, 131, .16) !important; }
+.hub-content .op-badge.completed { color: #a9bacb !important; background: #24384c !important; }
+.hub-content .notif-panel,
+.hub-content .inbox-item.unread { border-color: rgba(69, 200, 223, .28) !important; }
+.hub-content .qr-frame { background: #e8eef4 !important; }
+.hub-content .qr-frame canvas { background: #fff !important; }
+
+/* Brigadier-only legacy widgets. */
+.hub-content .badge-role,
+.hub-content .badge-role.brigadier { color: #cde2ff !important; background: rgba(103, 149, 255, .16) !important; }
+.hub-content .member-chip.lead { color: #d7e7ff !important; background: rgba(103, 149, 255, .16) !important; }
+.hub-content .doc-item,
+.hub-content .inbox-item { background: #142438 !important; }
+.hub-content .doc-item .meta,
+.hub-content .person-meta { color: var(--nevz-muted) !important; }
+
+/* Dialogs and very narrow viewports. */
+.admin-layout .modal,
+.hub-content .modal { max-width: min(94vw, 980px); max-height: min(92dvh, 900px); display: flex; flex-direction: column; }
+.admin-layout .modal-body,
+.hub-content .modal-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.admin-layout .modal-footer,
+.hub-content .modal-footer { flex: 0 0 auto; flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .admin-layout .modal,
+  .hub-content .modal { width: min(96vw, 680px) !important; max-height: 94dvh; }
+  .admin-layout .settings-grid,
+  .admin-layout .settings-profile-grid,
+  .admin-layout .settings-ui-grid,
+  .admin-layout .settings-top,
+  .admin-layout .settings-mid { grid-template-columns: minmax(0, 1fr) !important; }
+  .admin-layout .content-body { padding-bottom: 24px; }
+}
