@@ -29,6 +29,7 @@
     <link rel="stylesheet" href="https://unpkg.com/frappe-gantt@0.6.1/dist/frappe-gantt.css">
     <link rel="stylesheet" href="css/nevz-unified-dark.css">
     <link rel="stylesheet" href="css/nevz-admin-design-system.css">
+    <link rel="stylesheet" href="css/nevz-admin-polish.css">
     <link rel="icon" type="image/png" href="assets/icons/app-icon.png">
 </head>
 <body>
@@ -784,17 +785,17 @@
                             </button>
                         </div>
                         <div class="toolbar-right">
-                            <select id="filterStatus" class="input input-sm" style="width: 140px;">
+                            <select id="filterStatus" class="input input-sm" aria-label="Фильтр по статусу" style="width: 140px;">
                                 <option value="">Все статусы</option>
                                 <option value="pending">Доступна</option>
                                 <option value="in_progress">В работе</option>
                                 <option value="completed">Завершено</option>
                                 <option value="blocked">Заблокировано</option>
                             </select>
-                            <select id="filterBrigade" class="input input-sm" style="width: 160px;">
+                            <select id="filterBrigade" class="input input-sm" aria-label="Фильтр по бригаде" style="width: 160px;">
                                 <option value="">Все бригады</option>
                             </select>
-                            <input type="text" class="input input-sm" id="searchOperations" placeholder="Поиск: операция, бригада, пост..." style="width: 260px;">
+                            <input type="text" class="input input-sm" id="searchOperations" aria-label="Поиск по операциям" placeholder="Поиск: операция, бригада, пост..." style="width: 260px;">
                             <button class="btn btn-outline btn-sm" id="exportOperationsBtn">
                                 <svg viewBox="0 0 20 20" fill="currentColor" width="16">
                                     <path d="M3 15H17V17H3V15Z"/>
@@ -820,28 +821,29 @@
                         </div>
                     </div>
                     <div class="table-container" id="operationsTableContainer" style="overflow-x: auto;">
-                        <table class="table" style="min-width: 1500px;">
+                        <table class="table" aria-label="Список производственных операций" style="min-width: 1320px;">
                             <thead>
                                 <tr>
-                                    <th class="nevz-select-cell"><input type="checkbox" id="selectAllOperationsPage" aria-label="Выбрать все операции на текущей странице"></th>
-                                    <th>ID</th>
-                                    <th>Пост</th>
-                                    <th>Номер</th>
-                                    <th>Предш.</th>
-                                    <th>Послед.</th>
-                                    <th>Название</th>
-                                    <th>Чертёж</th>
-                                    <th>Трудоём.</th>
-                                    <th>Люди</th>
-                                    <th>Время</th>
-                                    <th>Бригада</th>
-                                    <th>Место</th>
-                                    <th>Резерв</th>
-                                    <th>Статус</th>
-                                    <th>Срок (ДД)</th>
-                                    <th></th>
+                                    <th scope="col" class="nevz-select-cell"><input type="checkbox" id="selectAllOperationsPage" aria-label="Выбрать все операции на текущей странице"></th>
+                                    <th scope="col">ID</th>
+                                    <th scope="col">Пост</th>
+                                    <th scope="col">Номер</th>
+                                    <th scope="col">Предш.</th>
+                                    <th scope="col">Послед.</th>
+                                    <th scope="col">Название</th>
+                                    <th scope="col">Чертёж</th>
+                                    <th scope="col">Трудоём.</th>
+                                    <th scope="col">Люди</th>
+                                    <th scope="col">Время</th>
+                                    <th scope="col">Бригада</th>
+                                    <th scope="col">Место</th>
+                                    <th scope="col">Резерв</th>
+                                    <th scope="col">Статус</th>
+                                    <th scope="col">Срок (ДД)</th>
+                                    <th scope="col"></th>
                                 </tr>
                             </thead>
+                            <caption class="sr-only">Производственные операции с постами, трудоёмкостью, исполнителями, сроками и статусами.</caption>
                             <tbody id="operationsTableBody">
                                 <!-- Данные загружаются динамически -->
                                 <tr><td colspan="17" style="text-align: center; padding: 40px;">Загрузка операций...</td></tr>
