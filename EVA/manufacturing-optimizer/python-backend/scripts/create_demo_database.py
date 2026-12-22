@@ -26,6 +26,8 @@ DEMO_DIR = BASE_DIR / "data" / "demo"
 DEMO_DB = DEMO_DIR / "manufacturing_demo.db"
 DEMO_CALENDAR = DEMO_DIR / "production_calendar.json"
 REFERENCE_DAY = date.today()
+HISTORICAL_DAYS = 14
+PLANNING_HORIZON_DAYS = 90
 
 BRIGADES = [
     ("Бригада тележечного оборудования", "Монтаж и обслуживание тележечных узлов", 8, 0.94, "high"),
@@ -91,7 +93,7 @@ def build_demo_calendar_config() -> dict:
             {"resource_key": "brigade:4", "start": (datetime.combine(REFERENCE_DAY + timedelta(days=15), datetime.min.time()) + timedelta(hours=16)).isoformat(), "end": (datetime.combine(REFERENCE_DAY + timedelta(days=15), datetime.min.time()) + timedelta(hours=18)).isoformat()},
         ],
         "hours_per_day": None,
-        "planning_horizon_days": 365,
+        "planning_horizon_days": PLANNING_HORIZON_DAYS,
         "inherit_plant_calendar_for_brigades": False,
         "allow_brigade_reassignment": True,
         "operation_policies": {},
@@ -129,9 +131,9 @@ def main() -> int:
                 ("dataset_type", "synthetic_demo"),
                 ("generated_at", datetime.now().isoformat(timespec="seconds")),
                 ("reference_day", REFERENCE_DAY.isoformat()),
-                ("planning_horizon_days", "365"),
+                ("planning_horizon_days", str(PLANNING_HORIZON_DAYS)),
                 ("shift_count", "6"),
-                ("description", "Синтетический сценарий NEVZ: все 6 постов заняты на каждой из 6 смен; годовой горизонт; не является фактической производственной статистикой."),
+                ("description", f"Синтетический сценарий NEVZ: 6 постов × 6 смен; {HISTORICAL_DAYS} дней истории и {PLANNING_HORIZON_DAYS} дней плана; не является фактической производственной статистикой НЭВЗ."),
             ],
         )
 
@@ -170,15 +172,15 @@ def main() -> int:
                  status, 1 if index % 4 == 0 else 0),
             )
 
-        # Расширенная годовая модель: 6 постов, 6 смен, 365 дней.
+        # Расширенный тестовый план: шесть постов и шесть четырехчасовых смен.
+        # 14 дней истории дают 504 синтетических факта, 90 дней вперёд —
+        # 3 240 плановых операций. Это отдельная демо-БД, не производственный журнал.
         columns = {row[1] for row in conn.execute("PRAGMA table_info(operations)")}
         if "demo_shift_id" not in columns:
             conn.execute("ALTER TABLE operations ADD COLUMN demo_shift_id TEXT")
         operation_number = 200000
         previous_by_post = {post: None for post in range(1, 7)}
-        historical_days = 7
-        horizon_days = 365
-        for day_index in range(-historical_days, horizon_days):
+        for day_index in range(-HISTORICAL_DAYS, PLANNING_HORIZON_DAYS):
             work_date = REFERENCE_DAY + timedelta(days=day_index)
             for shift_index in range(6):
                 shift_start = datetime.combine(work_date, datetime.min.time()) + timedelta(hours=shift_index * 4)
@@ -187,15 +189,38 @@ def main() -> int:
                     operation_number += 1
                     previous_number = previous_by_post[post]
                     is_completed = day_index < 0
-                    actual_start = shift_start + timedelta(minutes=rng.choice([0, 5, 10])) if is_completed else None
-                    actual_end = actual_start + timedelta(hours=3, minutes=30) if is_completed else None
-                    status = "completed" if is_completed else "pending"
+
+                    # Вариативность нужна для проверки загрузки, очередей и аналитических графиков.
+                    people_count = rng.choice((2, 3, 4))
+                    duration_hours = round(rng.uniform(2.4, 3.8), 2)
+                    labor_hours = round(duration_hours * people_count, 2)
+                    time_reserve = round(rng.uniform(0.35, 1.8), 2)
+
+                    actual_start_offset = rng.choice((0, 5, 10, 15))
+                    actual_extra_minutes = rng.choice((0, 5, 10, 20, 30, 45))
+                    actual_start = (
+                        shift_start + timedelta(minutes=actual_start_offset)
+                        if is_completed else None
+                    )
+                    actual_end = (
+                        actual_start + timedelta(hours=duration_hours, minutes=actual_extra_minutes)
+                        if actual_start else None
+                    )
+
+                    # Заполняем обе стороны цепочки зависимостей.
+                    if previous_number is not None:
+                        conn.execute(
+                            "UPDATE operations SET next_ops = ? WHERE op_number = ?",
+                            (json.dumps([number]), previous_number),
+                        )
+
                     title = [
                         "Подготовка узла", "Механическая сборка", "Монтаж электрических систем",
                         "Монтаж пневматики", "Контроль качества", "Финишная сборка и приемка"
                     ][post - 1]
                     priority = "critical" if post in (3, 5) else "high" if post in (1, 2, 4) else "medium"
                     note = "СИНТЕТИЧЕСКИЕ ДЕМО-ДАННЫЕ. Не является фактической статистикой НЭВЗ."
+                    planned_end = shift_start + timedelta(hours=duration_hours)
                     conn.execute(
                         """INSERT INTO operations(
                             post, op_number, prev_ops, next_ops, name, drawing, labor_hours,
@@ -207,12 +232,13 @@ def main() -> int:
                             post, number,
                             json.dumps([previous_number] if previous_number is not None else []),
                             "[]", f"{title} · {work_date.isoformat()} · смена {shift_index + 1}",
-                            f"NEVZ-DEMO-POST-{post}", 7.0, 2, 3.5, post,
-                            f"Производственный сектор {post}", round(rng.uniform(0.5, 2.0), 1),
-                            status, priority, shift_start.isoformat(timespec="minutes"),
-                            (shift_start + timedelta(hours=3, minutes=30)).isoformat(timespec="minutes"),
-                            actual_start.isoformat(timespec="minutes") if actual_start else None,
-                            actual_end.isoformat(timespec="minutes") if actual_end else None,
+                            f"NEVZ-DEMO-POST-{post}", labor_hours, people_count, duration_hours, post,
+                            f"Производственный сектор {post}", time_reserve,
+                            "completed" if is_completed else "pending", priority,
+                            shift_start.isoformat(timespec="seconds"),
+                            planned_end.isoformat(timespec="seconds"),
+                            actual_start.isoformat(timespec="seconds") if actual_start else None,
+                            actual_end.isoformat(timespec="seconds") if actual_end else None,
                             "[]", note, f"S{shift_index + 1}",
                         ),
                     )
@@ -271,7 +297,7 @@ def main() -> int:
         for key, value in counts.items():
             print(f"     {key}: {value}")
         print(f"     calendar_config: {DEMO_CALENDAR}")
-        print("     Горизонт: 7 дней истории + 365 дней плана; 6 постов × 6 смен × 372 дня")
+        print(f"     Горизонт: {HISTORICAL_DAYS} дней истории + {PLANNING_HORIZON_DAYS} дней плана; 6 постов × 6 смен")
         print("     Тип данных: synthetic_demo (синтетические, не производственные факты)")
         print("     Рабочая manufacturing.db не затрагивалась.")
         return 0
