@@ -168,6 +168,10 @@ jobs:
           assert.match(polish, /priority-badge\.high/);
           assert.match(polish, /alert-danger/);
           assert.match(polish, /font-size: 12px !important/);
+          assert.match(polish, /@media \\(max-width: 1200px\\)/);
+          assert.match(polish, /@media \\(max-width: 760px\\)/);
+          assert.match(polish, /@media \\(max-width: 480px\\)/);
+          assert.match(polish, /position: sticky/);
           assert.match(polish, /prefers-reduced-motion/);
           assert.match(responsive, /normalizeEmojiIcons/);
           assert.match(responsive, /applyLegacyThemeCompatibility/);
