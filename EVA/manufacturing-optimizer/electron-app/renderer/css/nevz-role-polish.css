@@ -82,6 +82,38 @@
   font-size: 12px !important;
   line-height: 1.45;
 }
+/* Readability floor for legacy role widgets and compact status metadata. */
+.hub-layout :where(
+  .hub-sub,
+  .hub-user-mini-role,
+  .progress-label,
+  .progress-sub,
+  .info-label,
+  .kpi-label,
+  .ring-center small,
+  .queue-item-icon,
+  .op-badge,
+  .assign-divider,
+  .hub-footer,
+  .notif-dot
+) {
+  font-size: 12px !important;
+  line-height: 1.4;
+}
+.hub-layout .hub-user-mini-role,
+.hub-layout .hub-sub,
+.hub-layout .hub-footer,
+.hub-layout .progress-sub,
+.hub-layout .info-label,
+.hub-layout .queue-item-icon { color: var(--nevz-muted) !important; }
+.hub-layout .notif-dot {
+  min-width: 18px !important;
+  height: 18px !important;
+  padding: 0 5px !important;
+  border-radius: 9px !important;
+  line-height: 18px !important;
+}
+
 .hub-page label,
 .hub-page .form-group label,
 .hub-page .form-label { color: var(--nevz-text-soft) !important; font-size: 13px !important; }
