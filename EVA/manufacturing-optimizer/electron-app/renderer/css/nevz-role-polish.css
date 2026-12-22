@@ -1,0 +1,366 @@
+/*
+ * NEVZ role workspaces — worker and brigadier.
+ * Loaded after worker/brigadier legacy CSS and nevz-unified-dark.css.
+ */
+.hub-layout {
+  --role-page-gap: clamp(12px, 1.6vw, 22px);
+  --role-card-radius: 16px;
+  min-width: 0;
+  min-height: 0;
+  color: var(--nevz-text) !important;
+  background: var(--nevz-bg) !important;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+}
+.hub-layout *,
+.hub-layout *::before,
+.hub-layout *::after { box-sizing: border-box; }
+.hub-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--nevz-text);
+}
+.hub-topbar {
+  position: relative;
+  z-index: 20;
+  min-width: 0;
+  min-height: 58px;
+  padding: 8px clamp(12px, 1.7vw, 24px);
+  gap: 12px;
+}
+.hub-top-left,
+.hub-top-right,
+.hub-top-center { min-width: 0; }
+.hub-brand-text {
+  font-family: Manrope, Inter, "Segoe UI", sans-serif;
+  font-size: 14px;
+  font-weight: 750;
+}
+.hub-page-label { color: var(--nevz-text-soft) !important; font-size: 13px; font-weight: 650; }
+.hub-time { font-variant-numeric: tabular-nums; }
+.hub-page {
+  display: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--role-page-gap);
+  scrollbar-width: thin;
+  scrollbar-color: #3a526a transparent;
+}
+.hub-page.active { display: block; }
+.hub-page :where(h1,h2,h3,h4,h5,h6,.card-header h2,.card-header h3) {
+  font-family: Manrope, Inter, "Segoe UI", sans-serif;
+  color: var(--nevz-text) !important;
+}
+.hub-page h1 { font-size: clamp(21px, 2vw, 28px); line-height: 1.2; }
+.hub-page h2 { font-size: 18px; line-height: 1.3; }
+.hub-page h3 { font-size: 16px; line-height: 1.35; }
+.hub-page p { line-height: 1.55; }
+.hub-page small,
+.hub-page .muted,
+.hub-page .meta,
+.hub-page .page-sub,
+.hub-page .task-meta,
+.hub-page .task-hint,
+.hub-page .queue-item-meta,
+.hub-page .history-item .meta,
+.hub-page .report-item .r-meta,
+.hub-page .chat-thread-item .t-meta,
+.hub-page .chat-bubble .b-meta,
+.hub-page .user-brigade,
+.hub-page .connection-status,
+.hub-page .kpi-foot,
+.hub-page .stat-text {
+  color: var(--nevz-muted) !important;
+  font-size: 12px !important;
+  line-height: 1.45;
+}
+.hub-page label,
+.hub-page .form-group label,
+.hub-page .form-label { color: var(--nevz-text-soft) !important; font-size: 13px !important; }
+.hub-page .card,
+.hub-page .info-card,
+.hub-page .panel,
+.hub-page .settings-section,
+.hub-page .schedule-task-item,
+.hub-page .task-card,
+.hub-page .queue-card {
+  min-width: 0;
+  color: var(--nevz-text-soft) !important;
+  background: var(--nevz-panel) !important;
+  border: 1px solid var(--nevz-line) !important;
+  border-radius: var(--role-card-radius);
+  box-shadow: var(--nevz-shadow);
+}
+.hub-page .card-header {
+  min-width: 0;
+  padding: 13px 16px;
+  color: var(--nevz-text) !important;
+  background: linear-gradient(180deg, #1a2c40, #17283a) !important;
+  border-color: var(--nevz-line) !important;
+}
+.hub-page .card-body { min-width: 0; padding: 16px; color: var(--nevz-text-soft) !important; }
+.hub-page .card-body > :last-child { margin-bottom: 0; }
+.hub-page .input,
+.hub-page input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.hub-page select,
+.hub-page textarea {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--nevz-text) !important;
+  background: #0b1928 !important;
+  border: 1px solid var(--nevz-line-strong) !important;
+  border-radius: 9px;
+  font-size: 14px !important;
+}
+.hub-page input::placeholder,
+.hub-page textarea::placeholder { color: var(--nevz-faint) !important; }
+.hub-page select option { color: var(--nevz-text); background: var(--nevz-panel); }
+.hub-page :where(button,a,input,select,textarea,[tabindex]):focus-visible {
+  outline: 2px solid var(--nevz-cyan) !important;
+  outline-offset: 3px;
+}
+.hub-page .btn {
+  min-height: 38px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 13px !important;
+  font-weight: 650;
+}
+.hub-page .btn-outline,
+.hub-page .btn-icon,
+.hub-page .filter-btn,
+.hub-page .theme-btn {
+  color: var(--nevz-text-soft) !important;
+  background: #1a2c40 !important;
+  border: 1px solid var(--nevz-line) !important;
+}
+.hub-page .btn-outline:hover,
+.hub-page .btn-icon:hover,
+.hub-page .filter-btn:hover,
+.hub-page .theme-btn:hover { background: #25415c !important; border-color: var(--nevz-line-strong) !important; }
+.hub-page .badge,
+.hub-page .badge-role,
+.hub-page .badge-st,
+.hub-page .queue-item-status,
+.hub-page .status-pill {
+  min-height: 24px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 12px !important;
+  font-weight: 700;
+}
+.hub-page .data-table-wrap,
+.hub-page .table-wrap,
+.hub-page .table-container { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+.hub-page table,
+.hub-page .data-table { min-width: 640px; color: var(--nevz-text-soft); border-color: var(--nevz-line); }
+.hub-page table thead th,
+.hub-page .data-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  color: var(--nevz-text-soft) !important;
+  background: #192d42 !important;
+  border-color: var(--nevz-line) !important;
+  font-size: 12px !important;
+  font-weight: 750;
+}
+.hub-page table tbody td,
+.hub-page .data-table td {
+  color: var(--nevz-text-soft) !important;
+  background: #101e2d !important;
+  border-color: var(--nevz-line) !important;
+  font-size: 13px !important;
+}
+.hub-page table tbody tr:hover td,
+.hub-page .data-table tr:hover td { background: #1a3046 !important; }
+.hub-page .page-head,
+.hub-page .page-head.row-between,
+.hub-page .section-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  min-width: 0;
+  margin-bottom: 16px;
+}
+.hub-page .page-head > *,
+.hub-page .section-header > * { min-width: 0; }
+.hub-page .row-between { min-width: 0; flex-wrap: wrap; gap: 12px; }
+.hub-page .bento,
+.hub-page .assign-grid,
+.hub-page .schedule-layout,
+.hub-page .ai-layout,
+.hub-page .settings-grid,
+.hub-page .reports-grid,
+.hub-page .chat-layout { min-width: 0; max-width: 100%; }
+.hub-page .chat-layout {
+  min-height: 380px;
+  max-height: min(68vh, 760px);
+  border-color: var(--nevz-line) !important;
+  background: var(--nevz-panel) !important;
+}
+.hub-page .chat-compose {
+  grid-template-columns: minmax(0, 180px) minmax(0, 1fr) auto !important;
+  gap: 8px;
+  min-width: 0;
+  background: var(--nevz-panel) !important;
+  border-color: var(--nevz-line) !important;
+}
+.hub-page .chat-compose > * { min-width: 0; }
+.hub-page .chat-bubble { max-width: min(82%, 720px); font-size: 14px; overflow-wrap: anywhere; }
+.hub-page .chat-bubble.them {
+  color: var(--nevz-text-soft) !important;
+  background: #1b2c40 !important;
+  border-color: var(--nevz-line) !important;
+}
+.hub-page .chat-bubble .b-meta { font-size: 12px !important; }
+.hub-page .chat-thread-item,
+.hub-page .history-item,
+.hub-page .doc-item,
+.hub-page .member-chip,
+.hub-page .peer-item {
+  min-width: 0;
+  color: var(--nevz-text-soft) !important;
+  background: #17283a !important;
+  border-color: var(--nevz-line) !important;
+}
+.hub-page .chat-thread-item.active,
+.hub-page .peer-item.selected { color: #fff !important; background: #1c3a54 !important; }
+.hub-page .peer-item:hover,
+.hub-page .history-item:hover { background: #20394f !important; }
+.hub-page .peer-item .p-meta { color: var(--nevz-muted) !important; font-size: 12px !important; }
+.hub-page .empty-state,
+.hub-page .no-task,
+.hub-page .empty-queue,
+.hub-page .empty-history {
+  color: var(--nevz-muted) !important;
+  background: #142438 !important;
+  border: 1px dashed var(--nevz-line-strong) !important;
+}
+.hub-page .settings-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hub-page .settings-top,
+.hub-page .settings-mid { min-width: 0; }
+.hub-page .calendar-grid { min-width: 0; max-width: 100%; overflow-x: auto; }
+.hub-page .qr-frame { flex: 0 0 auto; background: #fff !important; }
+.hub-page .loading-overlay { color: var(--nevz-text); background: rgba(6, 14, 24, .82) !important; }
+.hub-page .notifications-container { max-width: calc(100vw - 24px); }
+.hub-sidebar.mobile-hidden { transform: translateX(-105%); }
+.hub-sidebar { transition: width .24s ease, transform .24s ease; }
+.nevz-mobile-menu-button {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  color: var(--nevz-text);
+  background: #1a2c40;
+  border: 1px solid var(--nevz-line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.nevz-mobile-menu-button svg { width: 19px; height: 19px; }
+.nevz-hub-backdrop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(2, 8, 15, .66);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .22s ease;
+}
+.nevz-hub-backdrop.is-visible { opacity: 1; pointer-events: auto; }
+body.nevz-hub-menu-open { overflow: hidden; }
+
+@media (max-width: 1100px) {
+  .hub-page { padding: 16px; }
+  .hub-page .bento,
+  .hub-page .assign-grid,
+  .hub-page .schedule-layout,
+  .hub-page .ai-layout { grid-template-columns: minmax(0, 1fr); }
+  .hub-page .settings-top,
+  .hub-page .settings-mid { grid-template-columns: minmax(0, 1fr); }
+  .hub-page .settings-ui-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 800px) {
+  .nevz-mobile-menu-button { display: inline-flex; flex: 0 0 40px; }
+  .hub-content { min-width: 0; }
+  .hub-sidebar {
+    position: fixed !important;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 110;
+    width: min(292px, calc(100vw - 48px)) !important;
+    max-width: calc(100vw - 48px);
+    height: 100dvh;
+    overflow-y: auto;
+    transform: translateX(0);
+    box-shadow: var(--nevz-shadow);
+  }
+  .hub-sidebar.nevz-mobile-open { transform: translateX(0) !important; }
+  .hub-sidebar.mobile-hidden { transform: translateX(-105%) !important; }
+  .hub-sidebar.nevz-mobile-open.collapsed { width: min(292px, calc(100vw - 48px)) !important; }
+  .hub-sidebar.nevz-mobile-open.collapsed .hub-brand-text-wrap,
+  .hub-sidebar.nevz-mobile-open.collapsed .hub-nav-label,
+  .hub-sidebar.nevz-mobile-open.collapsed .hub-user-mini-text {
+    opacity: 1;
+    width: auto;
+    overflow: visible;
+    pointer-events: auto;
+  }
+  .hub-sidebar.nevz-mobile-open.collapsed .hub-nav-item { justify-content: flex-start; padding: 11px 14px; gap: 12px; }
+  .hub-sidebar.nevz-mobile-open.collapsed .hub-logout { justify-content: flex-start; padding: 10px 12px; gap: 8px; }
+  .hub-sidebar.nevz-mobile-open.collapsed .hub-brand { justify-content: flex-start; padding: 18px 14px 16px; }
+  .hub-page { padding: 14px; }
+  .hub-topbar { min-height: 56px; padding: 8px 12px; gap: 8px; }
+  .hub-top-left { flex: 1 1 auto; gap: 8px; }
+  .hub-top-center { display: none; }
+  .hub-top-right { gap: 6px; }
+  .hub-page .chat-layout { max-height: none; min-height: 0; grid-template-columns: minmax(0, 1fr); }
+  .hub-page .chat-list-pane { max-height: 180px; }
+  .hub-page .chat-compose { grid-template-columns: minmax(0, 1fr) !important; }
+  .hub-page .chat-compose > * { width: 100%; }
+  .hub-page .chat-bubble { max-width: 94%; }
+  .hub-page .settings-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 0; }
+  .hub-page .reports-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .hub-topbar { min-height: 54px; }
+  .hub-brand-text { display: none; }
+  .hub-top-sep { display: none; }
+  .hub-top-right .user-details { display: none; }
+  .hub-page { padding: 12px; }
+  .hub-page .page-head { align-items: stretch; }
+  .hub-page .page-head > .btn,
+  .hub-page .page-head > button { width: 100%; }
+  .hub-page .settings-fields,
+  .hub-page .settings-ui-grid,
+  .hub-page .reports-grid,
+  .hub-page .bento-side { grid-template-columns: minmax(0, 1fr); }
+  .hub-page .settings-personal { gap: 16px; }
+  .hub-page .chat-list-pane { max-height: 150px; }
+  .hub-page .chat-compose { grid-template-columns: minmax(0, 1fr) !important; }
+  .hub-page .form-group input,
+  .hub-page .form-group select,
+  .hub-page .form-group textarea { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hub-layout *,
+  .hub-layout *::before,
+  .hub-layout *::after,
+  .nevz-hub-backdrop { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
