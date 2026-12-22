@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="css/admin.css">
     <link rel="stylesheet" href="css/components.css">
     <link rel="stylesheet" href="css/animations.css">
+    <link rel="stylesheet" href="css/nevz-workspace.css">
     <!-- Локальный Handsontable -->
     <link rel="stylesheet" href="js/libs/handsontable.full.min.css">
     <!-- Внешние библиотеки -->
@@ -49,6 +50,14 @@
             </div>
             
             <nav class="sidebar-nav">
+                <a href="#ai" class="nav-item" data-tab="ai">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
+                        <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="currentColor" stroke-width="2"/>
+                        <path d="M2 17L12 22L22 17" stroke="currentColor" stroke-width="2"/>
+                        <path d="M2 12L12 17L22 12" stroke="currentColor" stroke-width="2"/>
+                    </svg>
+                    <span>AI / ML</span>
+                </a>
                 <a href="#dashboard" class="nav-item active" data-tab="dashboard">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
                         <rect x="3" y="3" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/>
@@ -56,8 +65,20 @@
                         <rect x="3" y="14" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/>
                         <rect x="14" y="14" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/>
                     </svg>
-                    <span>Дашборд</span>
+                    <span>Аналитика</span>
                 </a>
+                <a href="#gantt" class="nav-item" data-tab="gantt">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
+                        <rect x="2" y="4" width="20" height="16" rx="2" stroke="currentColor" stroke-width="2"/>
+                        <path d="M6 8v8M10 8v5M14 8v10M18 8v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <span>Производственный план</span>
+                </a>
+                <a href="#drawings" class="nav-item" data-tab="drawings">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M8 16l3-4 2 2 3-5M8 8h.01"/></svg>
+                    <span>Чертежи</span>
+                </a>
+                
                 
                 <a href="#graph" class="nav-item" data-tab="graph">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
@@ -70,13 +91,7 @@
                     <span>Граф процессов</span>
                 </a>
 
-                <a href="#gantt" class="nav-item" data-tab="gantt">
-                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
-                        <rect x="2" y="4" width="20" height="16" rx="2" stroke="currentColor" stroke-width="2"/>
-                        <path d="M6 8v8M10 8v5M14 8v10M18 8v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                    </svg>
-                    <span>Диаграмма Ганта</span>
-                </a>
+                
                 
                 <a href="#simulation" class="nav-item" data-tab="simulation">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -132,14 +147,7 @@
                     <span>Рабочие</span>
                 </a>
                 
-                <a href="#ai" class="nav-item" data-tab="ai">
-                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
-                        <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="currentColor" stroke-width="2"/>
-                        <path d="M2 17L12 22L22 17" stroke="currentColor" stroke-width="2"/>
-                        <path d="M2 12L12 17L22 12" stroke="currentColor" stroke-width="2"/>
-                    </svg>
-                    <span>AI Оптимизация</span>
-                </a>
+                
                 
                 <a href="#reports" class="nav-item" data-tab="reports">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
@@ -1064,7 +1072,22 @@
                     </div>
                 </div>
 
-                <!-- ===== ВКЛАДКА AI ОПТИМИЗАЦИЯ ===== -->
+                <!-- ===== ДЕМОНСТРАЦИОННАЯ БИБЛИОТЕКА ЧЕРТЕЖЕЙ ===== -->
+<div id="drawings-tab" class="tab-pane nevz-drawings-tab">
+    <div class="nevz-page-heading">
+        <div><span class="nevz-eyebrow">ТЕХНИЧЕСКАЯ ДОКУМЕНТАЦИЯ</span><h2>Чертежи и конструкторские материалы</h2><p>Просмотр привязанных к операциям изображений и файлов.</p></div>
+        <label class="btn btn-primary nevz-upload-button">Добавить изображение<input id="nevzDrawingUpload" type="file" accept="image/*,.pdf" multiple hidden></label>
+    </div>
+    <div class="nevz-demo-notice"><strong>Демонстрационный режим.</strong> Эскизы ниже условные и предназначены только для проверки интерфейса. Они не являются конструкторской документацией и не могут использоваться для изготовления деталей.</div>
+    <div class="nevz-drawing-grid" id="nevzDrawingGrid">
+        <article class="nevz-drawing-card"><div class="nevz-drawing-preview"><svg viewBox="0 0 520 300" role="img" aria-label="Демонстрационный эскиз колёсной пары"><g fill="none" stroke="#75b9d8" stroke-width="2"><path d="M70 150H450M100 80V220M420 80V220M100 90H420M100 210H420"/><circle cx="130" cy="150" r="62"/><circle cx="390" cy="150" r="62"/><circle cx="130" cy="150" r="12"/><circle cx="390" cy="150" r="12"/><path d="M130 88V212M390 88V212M192 150H328M70 70H450M70 230H450M70 65v10M450 65v10M70 225v10M450 225v10"/></g><g fill="#9bd3ec" font-size="12" font-family="monospace"><text x="210" y="137">ОСЬ</text><text x="210" y="170">ЭСКИЗ · DEMO</text><text x="230" y="55">A — A</text><text x="230" y="255">КОЛЁСНАЯ ПАРА</text></g></svg></div><div class="nevz-drawing-meta"><div><strong>Колёсная пара</strong><span>ДЕМО-ЧР-001 · Общий вид</span></div><span class="nevz-file-type">SVG</span></div></article>
+        <article class="nevz-drawing-card"><div class="nevz-drawing-preview"><svg viewBox="0 0 520 300" role="img" aria-label="Демонстрационный эскиз тележки"><g fill="none" stroke="#75b9d8" stroke-width="2"><rect x="95" y="75" width="330" height="150" rx="8"/><path d="M125 110H395V190H125zM160 75V225M360 75V225M95 150H425M125 110L160 75M395 110L360 75M125 190L160 225M395 190L360 225"/><circle cx="145" cy="245" r="18"/><circle cx="375" cy="245" r="18"/><path d="M145 227V210M375 227V210M75 60H445M75 55v10M445 55v10"/></g><g fill="#9bd3ec" font-size="12" font-family="monospace"><text x="225" y="52">B — B</text><text x="210" y="145">РАМА</text><text x="205" y="165">ТЕЛЕЖКИ</text><text x="200" y="285">ЭСКИЗ · DEMO</text></g></svg></div><div class="nevz-drawing-meta"><div><strong>Рама тележки</strong><span>ДЕМО-ЧР-002 · Схема узла</span></div><span class="nevz-file-type">SVG</span></div></article>
+        <article class="nevz-drawing-card"><div class="nevz-drawing-preview"><svg viewBox="0 0 520 300" role="img" aria-label="Демонстрационный эскиз тормозного узла"><g fill="none" stroke="#75b9d8" stroke-width="2"><circle cx="260" cy="150" r="95"/><circle cx="260" cy="150" r="65"/><circle cx="260" cy="150" r="18"/><path d="M260 55V245M165 150H355M193 83L327 217M327 83L193 217"/><path d="M360 105h55v90h-55zM355 115h-25M355 185h-25M260 35v20M260 245v20"/></g><g fill="#9bd3ec" font-size="12" font-family="monospace"><text x="375" y="95">КОЛОДКА</text><text x="215" y="145">УЗЕЛ</text><text x="205" y="165">ТОРМОЗА</text><text x="200" y="285">ЭСКИЗ · DEMO</text></g></svg></div><div class="nevz-drawing-meta"><div><strong>Тормозной узел</strong><span>ДЕМО-ЧР-003 · Схема сборки</span></div><span class="nevz-file-type">SVG</span></div></article>
+    </div>
+    <div class="nevz-uploaded-drawings" id="nevzUploadedDrawings" aria-live="polite"></div>
+</div>
+
+<!-- ===== ВКЛАДКА AI ОПТИМИЗАЦИЯ ===== -->
                 <!-- AI Tab -->
 <div id="ai-tab" class="tab-pane">
     <section class="qwen-assistant-panel" id="qwenAssistantPanel">
@@ -1557,6 +1580,7 @@
 <script type="module" src="js/admin/admin-main.js"></script>
 <script type="module" src="js/admin/production-simulator.js"></script>
 <script type="module" src="js/admin/qwen-assistant.js"></script>
+<script type="module" src="js/admin/drawings-demo.js"></script>
 
 <script>
   document.addEventListener('DOMContentLoaded', () => {
