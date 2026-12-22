@@ -90,7 +90,7 @@ class AdminUiSettingsSafetyTests(unittest.TestCase):
         self.assertIn("applyAdminTheme()", init)
 
         save = self.function("saveAdminUiSettings", "function applyAvatarFromStorageAdmin")
-        self.assertIn("applyAdminTheme(entries.admin_theme)", save)
+        self.assertIn("applyAdminTheme()", save)
 
 
     def test_administrator_theme_selector_is_dark_only(self):
