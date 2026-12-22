@@ -227,6 +227,7 @@ hr { border: 0; border-top: 1px solid var(--nevz-line); }
 .admin-layout .control-group label { color: var(--nevz-text-soft); }
 
 /* Buttons */
+.admin-layout .btn { font-size: 14px; }
 .admin-layout .btn-outline {
   color: var(--nevz-text) !important;
   background: #15283b !important;
@@ -365,8 +366,10 @@ hr { border: 0; border-top: 1px solid var(--nevz-line); }
 .admin-layout .sim-resource-card,
 .admin-layout .sim-shift-card,
 .admin-layout .sim-event-row { color: var(--nevz-text-soft) !important; border-color: var(--nevz-line) !important; }
-.admin-layout .simulation-task-list,
+.admin-layout .admin-layout .simulation-task-list,
 .admin-layout .simulation-event-list { max-height: min(52vh, 560px); overflow: auto; overscroll-behavior: contain; }
+.hub-page .chat-messages { min-height: 120px; max-height: min(52vh, 620px); overflow: auto; overscroll-behavior: contain; }
+.hub-page .chat-thread-list { max-height: min(42vh, 460px); overflow: auto; overscroll-behavior: contain; }
 .admin-layout .simulation-resource-grid,
 .admin-layout .simulation-shift-grid { min-width: 0; }
 .admin-layout .simulation-progress-line { background: #24394d !important; }
@@ -422,6 +425,7 @@ hr { border: 0; border-top: 1px solid var(--nevz-line); }
   border-color: var(--nevz-line) !important;
   box-shadow: var(--nevz-shadow);
 }
+.hub-content .card-body { color: var(--nevz-text) !important; background: transparent !important; box-shadow: none !important; }
 .hub-content .card-header,
 .hub-content .modal-header,
 .hub-content .modal-footer {
@@ -439,6 +443,7 @@ hr { border: 0; border-top: 1px solid var(--nevz-line); }
 }
 .hub-content input::placeholder,
 .hub-content textarea::placeholder { color: #71879c !important; }
+.hub-content .btn { font-size: 13px; }
 .hub-content .btn-outline,
 .hub-content .btn-icon { color: var(--nevz-text) !important; background: #1a2c40 !important; border-color: var(--nevz-line) !important; }
 .hub-content .btn-outline:hover,
