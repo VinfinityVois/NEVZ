@@ -33,6 +33,7 @@
     '⏳': { name: 'clock', tone: 'warning', paths: ['M8 2h8', 'M8 22h8', 'M6 2c0 5 6 6 6 10s-6 5-6 10', 'M18 2c0 5-6 6-6 10s6 5 6 10'] },
     '🚫': { name: 'ban', tone: 'danger', paths: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z', 'm4.9 4.9 14.2 14.2'] },
     '📅': { name: 'calendar', tone: 'info', paths: ['M3 5h18v16H3Z', 'M16 3v4', 'M8 3v4', 'M3 10h18', 'M8 14h.01', 'M12 14h.01', 'M16 14h.01'] },
+    '🗓': { name: 'calendar', tone: 'info', paths: ['M3 5h18v16H3Z', 'M16 3v4', 'M8 3v4', 'M3 10h18', 'M8 14h.01', 'M12 14h.01', 'M16 14h.01'] },
     '💾': { name: 'save', tone: 'success', paths: ['M5 3h12l4 4v14H3V3Z', 'M7 3v6h10V3', 'M7 21v-8h10v8'] },
     '📤': { name: 'upload', tone: 'info', paths: ['M12 16V4', 'm7 9 5-5 5 5', 'M4 20h16'] },
     '⚠': { name: 'alert', tone: 'warning', paths: ['M12 3 2 21h20Z', 'M12 9v5', 'M12 17h.01'] },
