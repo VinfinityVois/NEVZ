@@ -2,8 +2,25 @@
 (function () {
   'use strict';
 
-  var reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var motionPreference = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  var reducedMotion = !!(motionPreference && motionPreference.matches);
   var lastAnimatedTab = null;
+
+  function syncMotionPreference(event) {
+    reducedMotion = !!(event ? event.matches : motionPreference && motionPreference.matches);
+    if (!reducedMotion || typeof document.getAnimations !== 'function') return;
+    document.getAnimations().forEach(function (animation) {
+      if (animation && typeof animation.cancel === 'function') animation.cancel();
+    });
+  }
+
+  if (motionPreference) {
+    if (typeof motionPreference.addEventListener === 'function') {
+      motionPreference.addEventListener('change', syncMotionPreference);
+    } else if (typeof motionPreference.addListener === 'function') {
+      motionPreference.addListener(syncMotionPreference);
+    }
+  }
 
   function activeTabElement() {
     return document.querySelector('.admin-layout .tab-pane.active, .admin-layout .tab-pane.show.active')
