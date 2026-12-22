@@ -165,7 +165,79 @@
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['placeholder', 'title', 'aria-label']
+      attributeFilter: ['placeholder', 'title', 'aria-label', 'style']
+    });
+  }
+
+  function colorLuminance(value) {
+    if (!value) return null;
+    var rgb;
+    var functional = String(value).match(/rgba?\\(([^)]+)\\)/i);
+    if (functional) {
+      var parts = functional[1].split(/[\\s,/]+/).filter(Boolean).map(Number);
+      if (parts.length < 3 || parts.slice(0, 3).some(function (part) { return !Number.isFinite(part); })) return null;
+      if (parts.length > 3 && parts[3] < 0.08) return null;
+      rgb = parts.slice(0, 3);
+    } else {
+      var hex = String(value).match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+      if (!hex) return null;
+      var raw = hex[1];
+      rgb = raw.length === 3
+        ? raw.split('').map(function (part) { return parseInt(part + part, 16); })
+        : [parseInt(raw.slice(0, 2), 16), parseInt(raw.slice(2, 4), 16), parseInt(raw.slice(4, 6), 16)];
+    }
+    var linear = rgb.map(function (channel) {
+      var normalized = channel / 255;
+      return normalized <= 0.04045 ? normalized / 12.92 : Math.pow((normalized + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  }
+
+  function isSemanticStatusElement(element) {
+    var className = typeof element.className === 'string' ? element.className : '';
+    return /(?:^|[-_\\s])(status|priority|critical|danger|success|warning|badge)(?:$|[-_\\s])/i.test(className)
+      || !!element.closest('.status-badge,.op-status,.priority-badge,.calendar-status,.badge,.status-pill,.alert');
+  }
+
+  function isLegacyBrightSurface(element) {
+    var computed = window.getComputedStyle(element);
+    var background = colorLuminance(computed.backgroundColor);
+    if (background !== null && background >= 0.80) return true;
+
+    var image = computed.backgroundImage;
+    if (!image || image === 'none') return false;
+    var colors = image.match(/rgba?\\([^)]+\\)|#[0-9a-f]{3,6}\\b/ig) || [];
+    if (!colors.length) return false;
+    var values = colors.map(colorLuminance).filter(function (value) { return value !== null; });
+    if (!values.length) return false;
+    var average = values.reduce(function (sum, value) { return sum + value; }, 0) / values.length;
+    return average >= 0.82;
+  }
+
+  function applyLegacyThemeCompatibility(root) {
+    var isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+    if (!root || !root.querySelectorAll) return;
+    var elements = [];
+    if (root.nodeType === 1 && root.matches('.admin-layout, .admin-layout *')) elements.push(root);
+    elements = elements.concat(Array.prototype.slice.call(root.querySelectorAll('.admin-layout, .admin-layout *')));
+
+    elements.forEach(function (element) {
+      if (/^(CANVAS|SVG|PATH|IMG|VIDEO|IFRAME|SCRIPT|STYLE)$/.test(element.tagName)) return;
+      var semantic = isSemanticStatusElement(element);
+      if (!isDark) {
+        element.classList.remove('nevz-legacy-bright-surface', 'nevz-legacy-dark-text');
+        return;
+      }
+
+      var bright = !semantic && isLegacyBrightSurface(element);
+      element.classList.toggle('nevz-legacy-bright-surface', bright);
+      var hasLegacySurface = bright || !!element.closest('.nevz-legacy-bright-surface');
+      if (hasLegacySurface && !semantic) {
+        var foreground = colorLuminance(window.getComputedStyle(element).color);
+        element.classList.toggle('nevz-legacy-dark-text', foreground !== null && foreground < 0.24);
+      } else {
+        element.classList.remove('nevz-legacy-dark-text');
+      }
     });
   }
 
