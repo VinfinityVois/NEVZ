@@ -20,6 +20,8 @@ const AdminState = {
     draggedWorkerId: null
 };
 
+const selectedOperationIds = new Set(); // Multi-select for bulk operation actions.
+
 const PeerPicker = {
   items: [],      // { key, type, id, name, meta }
   filter: 'all',
@@ -793,6 +795,7 @@ function setupEventListeners() {
   document.getElementById('searchOperations')?.addEventListener('input', filterOperations);
   document.getElementById('filterStatus')?.addEventListener('change', filterOperations);
   document.getElementById('filterBrigade')?.addEventListener('change', filterOperations);
+  initBulkOperationControls();
   
   // Сброс фильтров
   document.getElementById('resetFiltersBtn')?.addEventListener('click', resetFilters);
@@ -1878,7 +1881,7 @@ async function handleFileImport(event) {
 //                 <td>${op.location || '—'}</td>
 //                 <td>${op.time_reserve || 0} ч</td>
 //                 <td>
-//                     <span class="status-badge ${op.status}">${statusText[op.status] || op.status}</span>
+//                     <span class="status-badge ${op.status}"><span class="nevz-status-dot" aria-hidden="true"></span>${statusText[op.status] || op.status}</span>
 //                 </td>
 //                 <td style="font-size: 12px;" title="${op.end_date || 'Нет срока'}">
 //                     ${deadlineStatus}
@@ -1926,7 +1929,7 @@ function renderOperationsTable() {
           `;
       }
       
-      tbody.innerHTML = `<tr><td colspan="16" style="text-align: center; padding: 60px; color: #64748b;">
+      tbody.innerHTML = `<tr><td colspan="17" style="text-align: center; padding: 60px; color: #64748b;">
           ${emptyIcon}
           <br>${emptyMessage}
           ${hasFilters ? `<br><button class="btn btn-outline btn-sm" onclick="resetFilters()" style="margin-top: 16px;">Сбросить фильтры</button>` : ''}
@@ -1937,11 +1940,11 @@ function renderOperationsTable() {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   
-  const statusText = { 
-      pending: '⏳ Ожидает', 
-      in_progress: '🔄 В работе', 
-      completed: '✅ Завершено', 
-      blocked: '🚫 Заблокировано' 
+  const statusText = {
+      pending: 'Доступна',
+      in_progress: 'В работе',
+      completed: 'Завершена',
+      blocked: 'Заблокирована'
   };
   
   // Вычисляем глобальный индекс для правильной нумерации строк
@@ -1960,26 +1963,27 @@ function renderOperationsTable() {
           
           if (daysLeft < 0) {
               deadlineClass = 'deadline-critical';
-              deadlineText = `🔴 Просрочено (${Math.abs(daysLeft)} дн.)`;
+              deadlineText = `Просрочено · ${Math.abs(daysLeft)} дн.`;
           } else if (daysLeft <= 2) {
               deadlineClass = 'deadline-critical';
-              deadlineText = `🔴 ${daysLeft} дн.`;
+              deadlineText = `${daysLeft} дн.`;
           } else if (daysLeft <= 5) {
               deadlineClass = 'deadline-warning';
-              deadlineText = `🟡 ${daysLeft} дн.`;
+              deadlineText = `${daysLeft} дн.`;
           } else {
               deadlineClass = 'deadline-normal';
-              deadlineText = `⚪ ${daysLeft} дн.`;
+              deadlineText = `${daysLeft} дн.`;
           }
       } else if (op.status === 'completed') {
           deadlineClass = 'deadline-completed';
-          deadlineText = '✅ Выполнено';
+          deadlineText = 'Выполнено';
       }
       
       const brigadeName = getBrigadeName(op.brigade_id);
       
       return `
           <tr data-id="${op.id}" data-op-number="${op.op_number}" onclick="selectOperation(${op.id})" style="cursor: pointer;">
+              <td class="nevz-select-cell"><input type="checkbox" class="nevz-operation-select" value="${op.id}" aria-label="Выбрать операцию ${op.op_number}" onclick="event.stopPropagation()" ${selectedOperationIds.has(String(op.id)) ? 'checked' : ''}></td>
               <td><span style="color:#64748b;font-weight:500;">#${rowNumber}</span></td>
               <td>${op.post || '—'}</td>
               <td><strong style="color:#0961f6;">${op.op_number}</strong></td>
@@ -2017,13 +2021,142 @@ function renderOperationsTable() {
           </tr>
       `;
   }).join('');
+  updateBulkSelectionUI();
 }
 
+function initBulkOperationControls() {
+  const tbody = document.getElementById('operationsTableBody');
+  if (tbody && tbody.dataset.bulkSelectionReady !== '1') {
+    tbody.dataset.bulkSelectionReady = '1';
+    tbody.addEventListener('click', (event) => {
+      if (event.target.closest('.nevz-operation-select')) event.stopPropagation();
+    });
+    tbody.addEventListener('change', (event) => {
+      const checkbox = event.target.closest('.nevz-operation-select');
+      if (!checkbox) return;
+      const id = String(checkbox.value || '');
+      if (!id) return;
+      if (checkbox.checked) selectedOperationIds.add(id);
+      else selectedOperationIds.delete(id);
+      updateBulkSelectionUI();
+    });
+  }
 
+  const selectAll = document.getElementById('selectAllOperationsPage');
+  if (selectAll && selectAll.dataset.bound !== '1') {
+    selectAll.dataset.bound = '1';
+    selectAll.addEventListener('change', () => {
+      (AdminState.operations || []).forEach((operation) => {
+        const id = String(operation?.id ?? '');
+        if (!id) return;
+        if (selectAll.checked) selectedOperationIds.add(id);
+        else selectedOperationIds.delete(id);
+      });
+      updateBulkSelectionUI();
+    });
+  }
+
+  const clearButton = document.getElementById('bulkClearSelectionBtn');
+  if (clearButton && clearButton.dataset.bound !== '1') {
+    clearButton.dataset.bound = '1';
+    clearButton.addEventListener('click', clearOperationSelection);
+  }
+
+  const availableButton = document.getElementById('bulkSetAvailableBtn');
+  if (availableButton && availableButton.dataset.bound !== '1') {
+    availableButton.dataset.bound = '1';
+    availableButton.addEventListener('click', setSelectedOperationsAvailable);
+  }
+  updateBulkSelectionUI();
+}
+
+function updateBulkSelectionUI() {
+  const toolbar = document.getElementById('operationsBulkToolbar');
+  const countLabel = document.getElementById('bulkSelectionCount');
+  const selectAll = document.getElementById('selectAllOperationsPage');
+  const tbody = document.getElementById('operationsTableBody');
+  const actionButton = document.getElementById('bulkSetAvailableBtn');
+  const visibleRows = Array.from(tbody?.querySelectorAll('tr[data-id]') || []);
+  let selectedVisible = 0;
+
+  visibleRows.forEach((row) => {
+    const id = String(row.dataset.id || '');
+    const selected = selectedOperationIds.has(id);
+    row.classList.toggle('nevz-bulk-selected', selected);
+    const checkbox = row.querySelector('.nevz-operation-select');
+    if (checkbox) checkbox.checked = selected;
+    if (selected) selectedVisible += 1;
+  });
+
+  if (selectAll) {
+    selectAll.checked = visibleRows.length > 0 && selectedVisible === visibleRows.length;
+    selectAll.indeterminate = selectedVisible > 0 && selectedVisible < visibleRows.length;
+    selectAll.disabled = visibleRows.length === 0;
+  }
+  const count = selectedOperationIds.size;
+  if (toolbar) toolbar.hidden = count === 0;
+  if (countLabel) countLabel.textContent = count + ' выбрано';
+  if (actionButton) actionButton.disabled = count === 0 || count > 5000;
+}
+
+function clearOperationSelection() {
+  selectedOperationIds.clear();
+  updateBulkSelectionUI();
+}
+
+async function setSelectedOperationsAvailable() {
+  const ids = Array.from(selectedOperationIds).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0);
+  if (!ids.length) return;
+  if (ids.length > 5000) {
+    showNotification('Массовое изменение', 'За один запрос можно изменить не более 5000 операций.', 'warning');
+    return;
+  }
+  const confirmed = window.confirm(
+    'Сделать доступными ' + ids.length + ' операций?\n\n' +
+    'Статус изменится на «Доступна» (pending). Существующие фактические даты и история выполнения сохранятся.'
+  );
+  if (!confirmed) return;
+
+  const button = document.getElementById('bulkSetAvailableBtn');
+  const originalLabel = button?.innerHTML;
+  if (button) {
+    button.disabled = true;
+    button.classList.add('is-loading');
+    button.innerHTML = '<span class="nevz-button-spinner" aria-hidden="true"></span> Обновление…';
+  }
+  try {
+    const result = await api.post('/operations/batch-status', { ids: ids, status: 'pending' });
+    clearOperationSelection();
+    AdminState.selectedOperation = null;
+
+    const freshRaw = await api.getOperations();
+    const fresh = Array.isArray(freshRaw) ? freshRaw : (freshRaw?.items || freshRaw?.operations || []);
+    allOperationsCache = fresh.slice().sort((a, b) => (a.id || 0) - (b.id || 0));
+    window.allOperationsCache = allOperationsCache;
+    AdminState.operations = allOperationsCache;
+    applyFilters();
+    if (typeof updateDashboardCards === 'function') updateDashboardCards(allOperationsCache, AdminState.brigades || []);
+    if (typeof api.getStatistics === 'function' && typeof updateStats === 'function') {
+      try { updateStats(await api.getStatistics()); } catch (_) {}
+    }
+    if (typeof renderCharts === 'function') renderCharts();
+    showNotification('Статусы обновлены', 'Доступно операций: ' + (result.updated ?? ids.length), 'success');
+  } catch (error) {
+    showNotification('Не удалось изменить статусы', error.message || 'Ошибка массового обновления', 'error');
+  } finally {
+    if (button) {
+      button.classList.remove('is-loading');
+      button.innerHTML = originalLabel || 'Сделать доступными';
+      button.disabled = selectedOperationIds.size === 0;
+    }
+    updateBulkSelectionUI();
+  }
+}
 
 // function filterOperations() { renderOperationsTable(); }
 
 function filterOperations() {
+  clearOperationSelection();
   applyFilters();
   
   // Сбрасываем выделение
@@ -2036,6 +2169,7 @@ function filterOperations() {
 
 // Сброс фильтров
 function resetFilters() {
+  clearOperationSelection();
   const DOM = getDOM();
   
   console.log('🔄 Сброс фильтров');
