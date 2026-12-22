@@ -1273,3 +1273,320 @@ html[data-theme="light"] .modal-overlay { background: rgba(29, 48, 70, .28) !imp
     transition-duration: .01ms !important;
   }
 }
+
+
+/* Gantt — semantic theme tokens, restrained density and a responsive viewport. */
+.admin-layout .gantt-tab-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  min-width: 0;
+  margin-bottom: 16px;
+}
+.admin-layout .gantt-heading { flex: 1 1 250px; min-width: 0; }
+.admin-layout .gantt-schedule-info {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  margin-top: 7px;
+  padding: 4px 9px;
+  color: var(--nv-muted) !important;
+  background: var(--nv-surface-2);
+  border: 1px solid var(--nv-border);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.admin-layout .gantt-schedule-info.has-unscheduled {
+  color: var(--nv-warning) !important;
+  background: color-mix(in srgb, var(--nv-warning) 10%, var(--nv-surface));
+  border-color: color-mix(in srgb, var(--nv-warning) 30%, var(--nv-border));
+}
+.admin-layout .gantt-controls {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  flex: 1 1 520px;
+  flex-wrap: wrap;
+  gap: 9px;
+  min-width: 0;
+}
+.admin-layout .gantt-control {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 118px;
+  color: var(--nv-muted) !important;
+  font-size: 12px;
+  font-weight: 650;
+}
+.admin-layout .gantt-control select { min-width: 0; width: 100%; }
+.admin-layout .gantt-check-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 10px;
+  color: var(--nv-text-soft) !important;
+  background: var(--nv-surface-2);
+  border: 1px solid var(--nv-border);
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.admin-layout .gantt-viewport {
+  width: 100%;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--nv-surface);
+  border: 1px solid var(--nv-border);
+  border-radius: var(--nv-radius-md);
+  box-shadow: var(--nv-shadow-sm);
+}
+.admin-layout #ganttChart {
+  min-width: 760px;
+  min-height: 180px;
+  padding: 10px 8px;
+  color: var(--nv-text-soft);
+}
+.admin-layout #ganttChart .grid-background,
+.admin-layout #ganttChart .grid-row { fill: var(--nv-surface) !important; }
+.admin-layout #ganttChart .grid-header { fill: var(--nv-surface-2) !important; }
+.admin-layout #ganttChart .grid-row:nth-child(even) { fill: var(--nv-bg-elevated) !important; }
+.admin-layout #ganttChart .row-line,
+.admin-layout #ganttChart .tick { stroke: var(--nv-border) !important; }
+.admin-layout #ganttChart .lower-text,
+.admin-layout #ganttChart .upper-text { fill: var(--nv-muted) !important; }
+.admin-layout #ganttChart .bar-label { fill: var(--nv-text-soft) !important; font-size: 12px !important; }
+.admin-layout #ganttChart .today-highlight {
+  fill: color-mix(in srgb, var(--nv-brand) 9%, transparent) !important;
+}
+.admin-layout .gantt-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px 18px;
+  padding: 12px 4px 2px;
+  color: var(--nv-muted) !important;
+  font-size: 12px;
+}
+.admin-layout .gantt-legend span { display: inline-flex; align-items: center; gap: 7px; }
+.admin-layout .gantt-empty-state {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  min-height: 220px;
+  padding: 28px;
+  text-align: center;
+  color: var(--nv-muted);
+  background: var(--nv-surface-2);
+  border: 1px dashed var(--nv-border-strong);
+  border-radius: var(--nv-radius-md);
+}
+.admin-layout .gantt-empty-state strong { color: var(--nv-text); font: 750 17px/1.35 Manrope, sans-serif; }
+.admin-layout .gantt-empty-state span { max-width: 620px; color: var(--nv-muted); font-size: 13px; line-height: 1.6; }
+
+/* The task editor is appended to body, so it must consume root theme tokens directly. */
+.nevz-gantt-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 12050;
+  display: grid;
+  place-items: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: rgba(3, 10, 20, .74);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+}
+.nevz-gantt-modal {
+  width: min(540px, 100%);
+  max-height: min(92dvh, 760px);
+  overflow: auto;
+  padding: clamp(18px, 3vw, 26px);
+  color: var(--nv-text);
+  background: var(--nv-surface);
+  border: 1px solid var(--nv-border-strong);
+  border-radius: var(--nv-radius-lg);
+  box-shadow: var(--nv-shadow-lg);
+  animation: nevz-panel-enter .2s ease both;
+}
+.nevz-gantt-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.nevz-gantt-modal-heading { min-width: 0; }
+.nevz-gantt-modal-eyebrow {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--nv-brand);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .12em;
+}
+.nevz-gantt-modal-header h3 {
+  margin: 0;
+  color: var(--nv-text);
+  font: 800 clamp(18px, 3vw, 22px)/1.25 Manrope, Inter, sans-serif;
+  overflow-wrap: anywhere;
+}
+.nevz-gantt-modal-close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--nv-muted);
+  background: var(--nv-surface-2);
+  border: 1px solid var(--nv-border);
+  border-radius: 10px;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.nevz-gantt-modal-close:hover { color: var(--nv-text); border-color: var(--nv-brand); }
+.nevz-gantt-modal-description {
+  margin: 12px 0 20px;
+  padding: 11px 13px;
+  color: var(--nv-text-soft);
+  background: var(--nv-surface-2);
+  border: 1px solid var(--nv-border);
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.nevz-gantt-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(112px, .7fr);
+  gap: 12px;
+  align-items: end;
+}
+.nevz-gantt-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.nevz-gantt-field > span {
+  color: var(--nv-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.nevz-gantt-modal input {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 10px;
+  color: var(--nv-text) !important;
+  background: var(--nv-bg-elevated) !important;
+  border: 1px solid var(--nv-border-strong) !important;
+  border-radius: 10px;
+  font: 14px Inter, sans-serif;
+}
+.nevz-gantt-modal input:focus-visible {
+  outline: 2px solid var(--nv-brand);
+  outline-offset: 2px;
+  box-shadow: var(--nv-focus);
+}
+.nevz-gantt-modal-reorder {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 12px 0;
+  color: var(--nv-muted);
+  border-top: 1px solid var(--nv-border);
+  border-bottom: 1px solid var(--nv-border);
+  font-size: 12px;
+  font-weight: 650;
+}
+.nevz-gantt-reorder-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.nevz-gantt-modal .btn {
+  min-height: 38px;
+  padding: 8px 13px;
+  border-radius: 10px;
+  font: 650 13px Inter, sans-serif;
+  cursor: pointer;
+}
+.nevz-gantt-modal .btn:disabled { opacity: .42; cursor: not-allowed; }
+.nevz-gantt-modal .btn-outline {
+  color: var(--nv-text-soft);
+  background: var(--nv-surface-2);
+  border: 1px solid var(--nv-border-strong);
+}
+.nevz-gantt-modal .btn-outline:hover { background: var(--nv-surface-3); border-color: var(--nv-brand); }
+.nevz-gantt-modal .btn-primary {
+  color: #fff;
+  background: linear-gradient(135deg, var(--nv-brand), var(--nv-brand-strong));
+  border: 1px solid transparent;
+  box-shadow: 0 5px 15px color-mix(in srgb, var(--nv-brand) 22%, transparent);
+}
+.nevz-gantt-form-error {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  color: var(--nv-danger);
+  background: color-mix(in srgb, var(--nv-danger) 9%, var(--nv-surface));
+  border: 1px solid color-mix(in srgb, var(--nv-danger) 25%, var(--nv-border));
+  border-radius: 9px;
+  font-size: 12px;
+}
+.nevz-gantt-form-error[hidden] { display: none !important; }
+.nevz-gantt-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 18px;
+}
+.nevz-gantt-popup {
+  min-width: 260px;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 13px 15px;
+  color: var(--nv-text);
+  background: var(--nv-surface);
+  border: 1px solid var(--nv-border-strong);
+  border-radius: 12px;
+  box-shadow: var(--nv-shadow-lg);
+  font: 12px/1.55 Inter, sans-serif;
+}
+.nevz-gantt-popup-title { margin-bottom: 7px; color: var(--nv-text); font-weight: 750; overflow-wrap: anywhere; }
+.nevz-gantt-popup-details { color: var(--nv-muted); display: grid; gap: 3px; overflow-wrap: anywhere; }
+.nevz-gantt-popup-segments { display: grid; gap: 3px; margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--nv-border); color: var(--nv-text-soft); }
+.nevz-gantt-popup-action {
+  width: 100%;
+  min-height: 36px;
+  margin-top: 11px;
+  padding: 7px 10px;
+  color: #fff;
+  background: linear-gradient(135deg, var(--nv-brand), var(--nv-brand-strong));
+  border: 0;
+  border-radius: 9px;
+  font: 650 12px Inter, sans-serif;
+  cursor: pointer;
+}
+.nevz-gantt-popup-action:disabled { opacity: .45; cursor: not-allowed; }
+
+@media (max-width: 760px) {
+  .admin-layout .gantt-tab-header { align-items: stretch; flex-direction: column; }
+  .admin-layout .gantt-controls { justify-content: flex-start; }
+  .admin-layout .gantt-control { flex: 1 1 125px; }
+  .admin-layout .gantt-viewport { max-height: 66vh; }
+  .nevz-gantt-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nevz-gantt-field-duration { grid-column: 1 / -1; }
+  .nevz-gantt-modal-reorder { align-items: flex-start; flex-direction: column; }
+}
+@media (max-width: 480px) {
+  .admin-layout .gantt-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-layout .gantt-check-control { justify-content: flex-start; }
+  .nevz-gantt-modal-backdrop { padding: 10px; }
+  .nevz-gantt-modal { max-height: 96dvh; border-radius: 15px; }
+  .nevz-gantt-fields { grid-template-columns: minmax(0, 1fr); }
+  .nevz-gantt-field-duration { grid-column: auto; }
+  .nevz-gantt-modal-footer { flex-direction: column-reverse; }
+  .nevz-gantt-modal-footer .btn { width: 100%; justify-content: center; }
+}

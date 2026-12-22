@@ -8084,23 +8084,48 @@ function daysBetween(startStr, endStr) {
   return Math.max(1, Math.round((b - a) / 86400000));
 }
 
-async function persistGanttDates(opNumber, startStr, endStr) {
+async function persistGanttDates(opNumber, startStr, endStr, durationHours = null) {
   const cache = window.allOperationsCache || AdminState.operations || [];
-  const op = cache.find(o => o.op_number === opNumber);
-  if (!op || !op.id) return;
-  const durationHours = Math.max(1, daysBetween(startStr, endStr) * 8);
-  op.start_date = startStr;
-  op.end_date = endStr;
-  op.duration = durationHours;
+  const op = cache.find((item) => String(item.op_number) === String(opNumber));
+  if (!op || !op.id) {
+    showNotification('Гантт', `Операция #${opNumber} не найдена в данных для сохранения`, 'error');
+    return false;
+  }
+
+  const isDate = (value) => {
+    const normalized = String(value || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) return false;
+    const date = new Date(normalized + 'T00:00:00Z');
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === normalized;
+  };
+  if (!isDate(startStr) || !isDate(endStr) || endStr < startStr) {
+    showNotification('Проверьте даты', 'Дата окончания должна быть не раньше даты начала.', 'warning');
+    return false;
+  }
+
+  const calculatedHours = Math.max(1, daysBetween(startStr, endStr) * 8);
+  const nextDuration = durationHours == null ? calculatedHours : Number(durationHours);
+  if (!Number.isFinite(nextDuration) || nextDuration < 0.5) {
+    showNotification('Проверьте длительность', 'Укажите длительность не менее 0,5 часа.', 'warning');
+    return false;
+  }
+
   try {
     await api.updateOperation(op.id, {
       start_date: startStr,
       end_date: endStr,
-      duration: durationHours
+      duration: nextDuration
     });
-    showNotification('Сохранено', `#${opNumber}: ${startStr} → ${endStr}`, 'success');
+    Object.assign(op, {
+      start_date: startStr,
+      end_date: endStr,
+      duration: nextDuration
+    });
+    showNotification('Сохранено', `#${opNumber}: ${startStr} → ${endStr} · ${nextDuration} ч`, 'success');
+    return true;
   } catch (e) {
-    showNotification('Ошибка', e.message || 'Не сохранено', 'error');
+    showNotification('Ошибка сохранения', e.message || 'Изменения не сохранены', 'error');
+    return false;
   }
 }
 
@@ -8111,62 +8136,170 @@ function openGanttTaskModal(opNumber) {
     showNotification('Гантт', `Операция #${opNumber} не найдена`, 'warning');
     return;
   }
+
   const planTask = (window.aiPanel?.lastPlan?.tasks || []).find(
     (task) => String(task.op_number ?? task.id) === String(opNumber)
   );
-  let start = (op.start_date || planTask?.start || new Date().toISOString()).toString().slice(0, 10);
-  let end = (op.end_date || planTask?.end) ? String(op.end_date || planTask.end).slice(0, 10) : null;
-  if (!end) {
-    const d = new Date(start);
-    d.setDate(d.getDate() + Math.max(1, Math.ceil((op.duration || 8) / 8)));
-    end = d.toISOString().slice(0, 10);
+  const isDate = (value) => {
+    const normalized = String(value || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) return false;
+    const date = new Date(normalized + 'T00:00:00Z');
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === normalized;
+  };
+  const today = new Date().toISOString().slice(0, 10);
+  let start = String(op.start_date || planTask?.start || today).slice(0, 10);
+  if (!isDate(start)) start = today;
+
+  let end = String(op.end_date || planTask?.end || '').slice(0, 10);
+  if (!isDate(end) || end < start) {
+    const fallbackEnd = new Date(start + 'T00:00:00Z');
+    fallbackEnd.setUTCDate(fallbackEnd.getUTCDate() + Math.max(1, Math.ceil(Number(op.duration || 8) / 8)));
+    end = fallbackEnd.toISOString().slice(0, 10);
   }
 
+  const initialDuration = Number(
+    op.duration ?? planTask?.duration_hours ?? ((planTask?.duration_days || 0) * 8)
+  );
+  const durationValue = Number.isFinite(initialDuration) && initialDuration > 0
+    ? initialDuration : 8;
+  const previousFocus = document.activeElement;
   document.getElementById('ganttTaskModal')?.remove();
-  const overlay = document.getElementById('modalOverlay');
-  if (overlay) overlay.style.display = 'flex';
 
   const modal = document.createElement('div');
   modal.id = 'ganttTaskModal';
-  modal.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff;border-radius:14px;padding:22px;width:min(420px,94vw);z-index:10002;box-shadow:0 20px 50px rgba(0,0,0,.25);';
+  modal.className = 'nevz-gantt-modal-backdrop';
+  modal.setAttribute('role', 'presentation');
   modal.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-      <h3 style="margin:0;font-size:16px;">#${op.op_number} · правка</h3>
-      <button type="button" id="ganttModalClose" style="border:0;background:none;font-size:22px;cursor:pointer;">×</button>
-    </div>
-    <p style="margin:0 0 12px;font-size:13px;color:#64748b;">${op.name || '—'}</p>
-    <label style="font-size:12px;color:#64748b;">Начало</label>
-    <input type="date" id="ganttStart" class="input" value="${start}" style="width:100%;margin:4px 0 10px;">
-    <label style="font-size:12px;color:#64748b;">Окончание</label>
-    <input type="date" id="ganttEnd" class="input" value="${end}" style="width:100%;margin:4px 0 10px;">
-    <label style="font-size:12px;color:#64748b;">Длительность (ч)</label>
-    <input type="number" id="ganttDur" class="input" min="1" step="0.5" value="${op.duration || (planTask?.duration_days ? planTask.duration_days * 8 : 8)}" style="width:100%;margin:4px 0 14px;">
-    <div style="display:flex;gap:8px;margin-bottom:14px;">
-      <button type="button" class="btn btn-outline btn-sm" id="ganttMoveUp">↑ Выше</button>
-      <button type="button" class="btn btn-outline btn-sm" id="ganttMoveDown">↓ Ниже</button>
-    </div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;">
-      <button type="button" class="btn btn-outline" id="ganttModalCancel">Отмена</button>
-      <button type="button" class="btn btn-primary" id="ganttModalSave">Сохранить</button>
-    </div>`;
+    <section class="nevz-gantt-modal" role="dialog" aria-modal="true"
+      aria-labelledby="ganttModalTitle" aria-describedby="ganttModalDescription" tabindex="-1">
+      <header class="nevz-gantt-modal-header">
+        <div class="nevz-gantt-modal-heading">
+          <span class="nevz-gantt-modal-eyebrow">ПЛАН ОПЕРАЦИИ</span>
+          <h3 id="ganttModalTitle">#${escapeHtml(op.op_number)} · Редактирование</h3>
+        </div>
+        <button type="button" class="nevz-gantt-modal-close" id="ganttModalClose" aria-label="Закрыть окно">×</button>
+      </header>
+      <p class="nevz-gantt-modal-description" id="ganttModalDescription">${escapeHtml(op.name || 'Операция без названия')}</p>
+
+      <form class="nevz-gantt-modal-form" id="ganttTaskForm">
+        <div class="nevz-gantt-fields">
+          <label class="nevz-gantt-field" for="ganttStart">
+            <span>Начало</span>
+            <input type="date" id="ganttStart" class="input" value="${escapeHtml(start)}" required>
+          </label>
+          <label class="nevz-gantt-field" for="ganttEnd">
+            <span>Окончание</span>
+            <input type="date" id="ganttEnd" class="input" value="${escapeHtml(end)}" required>
+          </label>
+          <label class="nevz-gantt-field nevz-gantt-field-duration" for="ganttDur">
+            <span>Длительность, ч</span>
+            <input type="number" id="ganttDur" class="input" min="0.5" step="0.5"
+              value="${escapeHtml(durationValue)}" inputmode="decimal" required>
+          </label>
+        </div>
+
+        <div class="nevz-gantt-modal-reorder">
+          <span>Положение в списке</span>
+          <div class="nevz-gantt-reorder-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="ganttMoveUp" ${ganttEditMode ? '' : 'disabled'}>↑ Выше</button>
+            <button type="button" class="btn btn-outline btn-sm" id="ganttMoveDown" ${ganttEditMode ? '' : 'disabled'}>↓ Ниже</button>
+          </div>
+        </div>
+
+        <p class="nevz-gantt-form-error" id="ganttFormError" role="alert" hidden></p>
+        <footer class="nevz-gantt-modal-footer">
+          <button type="button" class="btn btn-outline" id="ganttModalCancel">Отмена</button>
+          <button type="submit" class="btn btn-primary" id="ganttModalSave">Сохранить изменения</button>
+        </footer>
+      </form>
+    </section>`;
   document.body.appendChild(modal);
+
+  const panel = modal.querySelector('.nevz-gantt-modal');
+  const form = modal.querySelector('#ganttTaskForm');
+  const startInput = modal.querySelector('#ganttStart');
+  const endInput = modal.querySelector('#ganttEnd');
+  const durationInput = modal.querySelector('#ganttDur');
+  const saveButton = modal.querySelector('#ganttModalSave');
+  const errorMessage = modal.querySelector('#ganttFormError');
 
   const close = () => {
     modal.remove();
-    if (overlay) overlay.style.display = 'none';
+    if (previousFocus && typeof previousFocus.focus === 'function' && previousFocus.isConnected) {
+      previousFocus.focus();
+    }
   };
-  document.getElementById('ganttModalClose').onclick = close;
-  document.getElementById('ganttModalCancel').onclick = close;
-  document.getElementById('ganttModalSave').onclick = async () => {
-    const s = document.getElementById('ganttStart').value;
-    const e = document.getElementById('ganttEnd').value;
-    op.duration = Number(document.getElementById('ganttDur').value) || 8;
-    await persistGanttDates(op.op_number, s, e);
+
+  const updateDateConstraint = () => {
+    endInput.min = startInput.value || '';
+    endInput.setCustomValidity('');
+  };
+  startInput.addEventListener('change', updateDateConstraint);
+  endInput.addEventListener('change', () => endInput.setCustomValidity(''));
+
+  modal.addEventListener('click', (event) => {
+    if (event.target === modal) close();
+  });
+  modal.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      close();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = Array.from(modal.querySelectorAll(
+      'button:not([disabled]), input:not([disabled])'
+    ));
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  modal.querySelector('#ganttModalClose').addEventListener('click', close);
+  modal.querySelector('#ganttModalCancel').addEventListener('click', close);
+  modal.querySelector('#ganttMoveUp').addEventListener('click', () => moveGanttRow(op.op_number, -1));
+  modal.querySelector('#ganttMoveDown').addEventListener('click', () => moveGanttRow(op.op_number, 1));
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    errorMessage.hidden = true;
+    updateDateConstraint();
+
+    if (endInput.value < startInput.value) {
+      endInput.setCustomValidity('Окончание должно быть не раньше начала.');
+    }
+    if (!form.reportValidity()) return;
+
+    const durationHours = Number(durationInput.value);
+    if (!Number.isFinite(durationHours) || durationHours < 0.5) {
+      errorMessage.textContent = 'Укажите длительность не менее 0,5 часа.';
+      errorMessage.hidden = false;
+      durationInput.focus();
+      return;
+    }
+
+    saveButton.disabled = true;
+    saveButton.textContent = 'Сохранение…';
+    const saved = await persistGanttDates(op.op_number, startInput.value, endInput.value, durationHours);
+    if (!saved) {
+      saveButton.disabled = false;
+      saveButton.textContent = 'Сохранить изменения';
+      errorMessage.textContent = 'Не удалось сохранить изменения. Проверьте соединение и повторите попытку.';
+      errorMessage.hidden = false;
+      return;
+    }
     close();
     renderGantt();
-  };
-  document.getElementById('ganttMoveUp').onclick = () => { moveGanttRow(op.op_number, -1); };
-  document.getElementById('ganttMoveDown').onclick = () => { moveGanttRow(op.op_number, +1); };
+  });
+
+  requestAnimationFrame(() => startInput.focus());
 }
 window.openGanttTaskModal = openGanttTaskModal;
 
@@ -8578,26 +8711,30 @@ function renderGantt() {
       custom_popup_html: function (task) {
         const cache = window.allOperationsCache || [];
         const op = cache.find(o => String(o.op_number) === String(task._op_number));
+        const safe = (value) => escapeHtml(value == null || value === '' ? '—' : value);
         const start = (task.start || op?.start_date || '').toString();
         const end = (task.end || op?.end_date || '').toString();
-        const dur = task._duration;
+        const duration = Number(task._duration);
+        const progress = Number(task.progress);
+        const operationNumber = Number(task._op_number);
         const segments = (task._segments || []).map((segment, index) =>
-          `<div>Интервал ${index + 1}: ${segment.start} → ${segment.end}</div>`
+          `<div>Интервал ${index + 1}: ${safe(segment.start)} → ${safe(segment.end)}</div>`
         ).join('');
         return `
-          <div style="padding:12px 14px;background:#1e293b;color:#fff;border-radius:10px;font-size:12px;min-width:260px;max-width:360px;">
-            <div style="font-weight:700;margin-bottom:4px;">#${task._op_number} · ${task.name}</div>
-            <div style="color:#94a3b8;line-height:1.55;">
-              <div>Период: ${start} → ${end}</div>
-              <div>Пост: ${task._post == null ? 'Не назначен' : task._post}</div>
-              <div>Бригада: ${task._brigade}</div>
-              <div>Рабочее время: ${dur} ч · Выполнение: ${task.progress}%</div>
-              ${task._labor_hours == null ? '' : `<div>Трудоёмкость: ${task._labor_hours} чел·ч</div>`}
-              ${segments ? `<div style="margin-top:6px;color:#cbd5e1;">${segments}</div>` : ''}
+          <div class="nevz-gantt-popup">
+            <div class="nevz-gantt-popup-title">#${safe(task._op_number)} · ${safe(task.name)}</div>
+            <div class="nevz-gantt-popup-details">
+              <div>Период: ${safe(start)} → ${safe(end)}</div>
+              <div>Пост: ${safe(task._post == null ? 'Не назначен' : task._post)}</div>
+              <div>Бригада: ${safe(task._brigade)}</div>
+              <div>Рабочее время: ${Number.isFinite(duration) ? duration : '—'} ч · Выполнение: ${Number.isFinite(progress) ? progress : 0}%</div>
+              ${task._labor_hours == null ? '' : `<div>Трудоёмкость: ${safe(task._labor_hours)} чел·ч</div>`}
+              ${segments ? `<div class="nevz-gantt-popup-segments">${segments}</div>` : ''}
             </div>
-            <button type="button" onclick="openGanttTaskModal(${task._op_number})"
-              style="margin-top:10px;width:100%;padding:6px;border:0;border-radius:6px;background:#0961f6;color:#fff;cursor:pointer;font-size:12px;">
-              ✎ Точная правка
+            <button type="button" class="nevz-gantt-popup-action"
+              onclick="openGanttTaskModal(${Number.isFinite(operationNumber) ? operationNumber : 0})"
+              ${Number.isFinite(operationNumber) ? '' : 'disabled'}>
+              Изменить операцию
             </button>
           </div>`;
       },
@@ -8622,7 +8759,7 @@ function renderGantt() {
         }
         const s = start instanceof Date ? start.toISOString().slice(0, 10) : String(start).slice(0, 10);
         const e = end instanceof Date ? end.toISOString().slice(0, 10) : String(end).slice(0, 10);
-        persistGanttDates(task._op_number, s, e); // внутри уже renderGantt()
+        persistGanttDates(task._op_number, s, e).then((saved) => { if (saved) renderGantt(); });
       },
       on_progress_change: function (task, progress) {
         if (!ganttEditMode || window.aiPanel?.lastPlan?.calendar_aware) return;
@@ -8734,9 +8871,9 @@ function injectGanttStyles() {
       .gantt .bar-wrapper.gantt-in_progress .bar { fill: #3b82f6 !important; }
       .gantt .bar-wrapper.gantt-pending .bar { fill: #94a3b8 !important; }
       .gantt .bar-wrapper.gantt-blocked .bar { fill: #f59e0b !important; }
-      .gantt .bar-label { font-size: 11px; font-weight: 600; fill: #334155; }
+      .gantt .bar-label { font-size: 12px; font-weight: 650; fill: var(--nv-text-soft, #dce8f4); }
   
-      .gantt .arrow { stroke: #94a3b8; stroke-width: 1.4; opacity: 0.45; fill: none; pointer-events: none; }
+      .gantt .arrow { stroke: var(--nv-muted, #94a3b8); stroke-width: 1.4; opacity: 0.55; fill: none; pointer-events: none; }
   
       #ganttChart.gantt-readonly .bar-wrapper { pointer-events: auto !important; cursor: pointer !important; }
       #ganttChart.gantt-readonly .handle-group,

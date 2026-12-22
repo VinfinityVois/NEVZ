@@ -222,6 +222,18 @@ jobs:
           assert.match(polish, /#reports-tab \.reports-compare-wrap/);
           assert.match(polish, /#settings-tab \.settings-ui-grid/);
           assert.match(polish, /#simulation-tab \.simulation-control-actions/);
+          assert.match(adminMain, /async function persistGanttDates\(opNumber, startStr, endStr, durationHours = null\)/);
+          assert.match(adminMain, /persistGanttDates\(op\.op_number, startInput\.value, endInput\.value, durationHours\)/);
+          assert.equal((adminMain.match(/const isDate = \(value\) => \{/g) || []).length, 2);
+          assert.match(adminMain, /className = 'nevz-gantt-modal-backdrop'/);
+          assert.match(adminMain, /aria-modal="true"/);
+          assert.match(adminMain, /class="nevz-gantt-popup"/);
+          assert.match(polish, /\.nevz-gantt-modal-backdrop/);
+          assert.match(polish, /\.nevz-gantt-popup/);
+          assert.match(polish, /#ganttChart \.grid-background/);
+          assert.match(polish, /--nv-surface/);
+          assert.doesNotMatch(adminMain, /background:#fff;border-radius:14px;padding:22px;width:min\(420px,94vw\)/);
+
           assert.match(workerHtml, /css\/nevz-role-polish\.css/);
           assert.match(brigadierHtml, /css\/nevz-role-polish\.css/);
           assert.match(workerHtml, /fonts\.googleapis\.com/);
