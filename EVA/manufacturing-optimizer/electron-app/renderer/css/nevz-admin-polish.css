@@ -537,23 +537,23 @@ html[data-theme="light"] .admin-layout .modal-overlay { background: rgba(29, 48,
   border-color: color-mix(in srgb, var(--nv-danger) 28%, var(--nv-border)) !important;
 }
 .admin-layout .alert-success {
-  color: var(--nv-success) !important;
+  color: var(--nv-text-soft) !important;
   background: color-mix(in srgb, var(--nv-success) 12%, var(--nv-surface)) !important;
   border-color: color-mix(in srgb, var(--nv-success) 34%, var(--nv-border)) !important;
 }
 .admin-layout .alert-warning {
-  color: var(--nv-warning) !important;
+  color: var(--nv-text-soft) !important;
   background: color-mix(in srgb, var(--nv-warning) 12%, var(--nv-surface)) !important;
   border-color: color-mix(in srgb, var(--nv-warning) 34%, var(--nv-border)) !important;
 }
 .admin-layout .alert-danger,
 .admin-layout .alert-error {
-  color: var(--nv-danger) !important;
+  color: var(--nv-text-soft) !important;
   background: color-mix(in srgb, var(--nv-danger) 12%, var(--nv-surface)) !important;
   border-color: color-mix(in srgb, var(--nv-danger) 34%, var(--nv-border)) !important;
 }
 .admin-layout .alert-info {
-  color: var(--nv-brand) !important;
+  color: var(--nv-text-soft) !important;
   background: color-mix(in srgb, var(--nv-brand) 12%, var(--nv-surface)) !important;
   border-color: color-mix(in srgb, var(--nv-brand) 34%, var(--nv-border)) !important;
 }
