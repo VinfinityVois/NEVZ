@@ -937,3 +937,56 @@ body :disabled { opacity: .58; }
 .login-wrapper h1,
 .login-wrapper h2,
 .login-wrapper h3 { color: var(--nevz-text-soft) !important; }
+
+
+/* Small dashboard widgets and popovers that use legacy one-off selectors. */
+.admin-layout .peer-picker-drop,
+.admin-layout #chatPeerSelectedLabel,
+.admin-layout .calendar-result-panel,
+.admin-layout .calendar-result-heading,
+.admin-layout .calendar-plan-history,
+.admin-layout .calendar-plan-history-row,
+.admin-layout #dashboard-tab #statusMiniBars > div:hover,
+.admin-layout #dashboard-tab #progressLegend > div:hover {
+  color: var(--nevz-text-soft) !important;
+  background: #142438 !important;
+  border-color: var(--nevz-line) !important;
+}
+.admin-layout .stat-number,
+.admin-layout .stat-content,
+.admin-layout .brigade-name,
+.admin-layout .workers-count,
+.admin-layout .capacity-label,
+.admin-layout .section-header h4,
+.admin-layout .summary-value,
+.admin-layout .calendar-result-heading { color: var(--nevz-text-soft) !important; }
+.admin-layout .stat-text,
+.admin-layout .brigade-meta,
+.admin-layout .workers-count,
+.admin-layout .recommendation-info p { color: var(--nevz-muted) !important; }
+.admin-layout .stat-icon.brigades { color: #a9d8ff !important; background: rgba(68, 145, 210, .16) !important; }
+.admin-layout .stat-icon.workers { color: #91e2ba !important; background: rgba(66, 201, 149, .14) !important; }
+.admin-layout .stat-icon.capacity { color: #f2cf89 !important; background: rgba(240, 188, 104, .15) !important; }
+.admin-layout .group-capacity-bar,
+.admin-layout .brigade-progress-mini { background: #293f55 !important; }
+.admin-layout .capacity-label { color: #f1f6fc !important; text-shadow: 0 1px 3px rgba(0,0,0,.65) !important; }
+.admin-layout .peer-picker-filters .chip { color: var(--nevz-text-soft) !important; background: #1b3045 !important; border-color: var(--nevz-line) !important; }
+.admin-layout .peer-picker-filters .chip.active,
+.admin-layout .peer-item.selected { color: #fff !important; background: #1c4058 !important; }
+.admin-layout .peer-item { color: var(--nevz-text-soft) !important; background: transparent !important; }
+.admin-layout .peer-item:hover { background: #20394f !important; }
+.admin-layout .peer-item .p-meta { color: var(--nevz-muted) !important; }
+.admin-layout .ai-layout,
+.admin-layout .ai-controls,
+.admin-layout .ai-results { min-width: 0; max-width: 100%; }
+.admin-layout .summary-stats,
+.admin-layout .recommendation-stats { flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .admin-layout .ai-controls,
+  .admin-layout .ai-results,
+  .admin-layout .report-card { padding: 16px !important; }
+  .admin-layout .summary-stats { gap: 16px; }
+  .admin-layout .recommendation-item { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .admin-layout .recommendation-stats { justify-content: flex-start; text-align: left; }
+  .hub-content .notif-panel { width: min(88vw, 360px); right: -54px; }
+}
