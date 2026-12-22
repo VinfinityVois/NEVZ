@@ -1395,8 +1395,10 @@ export class AIPanel {
         const postExtensionDays = Number(postLeveling.extension_days || 0);
         const postExtensionHours = Number.isFinite(postExtensionDays) ? postExtensionDays * 8 : 0;
         const comparison = source.optimizationComparison || null;
-        const baselineHours = Number(comparison?.baseline_duration_hours);
-        const optimizedHours = Number(comparison?.optimized_duration_hours);
+        const baselineHours = comparison?.baseline_duration_hours == null || comparison.baseline_duration_hours === ''
+            ? NaN : Number(comparison.baseline_duration_hours);
+        const optimizedHours = comparison?.optimized_duration_hours == null || comparison.optimized_duration_hours === ''
+            ? NaN : Number(comparison.optimized_duration_hours);
         const hasComparison = comparison?.available === true
             && Number.isFinite(baselineHours) && baselineHours > 0
             && Number.isFinite(optimizedHours) && optimizedHours >= 0;
@@ -1413,11 +1415,13 @@ export class AIPanel {
             ? 'по ресурсному расписанию'
             : (hasProjectDuration ? 'эквивалент CPM · 8 ч на рабочий день' : 'расчётная длительность недоступна');
 
-        const savedHoursValue = Number(comparison?.saved_duration_hours);
+        const savedHoursValue = comparison?.saved_duration_hours == null || comparison.saved_duration_hours === ''
+            ? NaN : Number(comparison.saved_duration_hours);
         const savedHours = hasComparison
             ? (Number.isFinite(savedHoursValue) ? savedHoursValue : baselineHours - optimizedHours)
             : NaN;
-        const savedPercentValue = Number(comparison?.saved_percent);
+        const savedPercentValue = comparison?.saved_percent == null || comparison.saved_percent === ''
+            ? NaN : Number(comparison.saved_percent);
         const savedPercent = hasComparison
             ? (Number.isFinite(savedPercentValue) ? savedPercentValue : (savedHours / baselineHours) * 100)
             : NaN;
