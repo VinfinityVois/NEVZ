@@ -150,9 +150,11 @@ print("QA worker and brigadier accounts seeded with PBKDF2 password hashes.")
 '@
 
 Write-Section 'Seed temporary QA accounts'
+$SeedScriptPath = Join-Path $QaRoot 'seed-qa-users.py'
+Set-Content -Path $SeedScriptPath -Value $SeedScript -Encoding utf8
 Push-Location $BackendRoot
 try {
-    $SeedScript | & $PythonExe - $QaDb $WorkerPassword $BrigadierPassword
+    & $PythonExe $SeedScriptPath $QaDb $WorkerPassword $BrigadierPassword
     if ($LASTEXITCODE -ne 0) {
         throw 'Could not seed the temporary QA accounts.'
     }
