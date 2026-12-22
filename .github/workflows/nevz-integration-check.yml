@@ -206,6 +206,18 @@ jobs:
           assert.match(responsive, /localStorage\.setItem\(storageKey, theme\)/);
           assert.match(responsive, /workerTheme/);
           assert.match(responsive, /brigTheme/);
+          assert.match(workerMain, /getElementById\('bgQrRefreshBtn'\)/);
+          assert.match(workerMain, /getElementById\('saveUiPrefsBtn'\)/);
+          assert.match(workerMain, /getElementById\('wChangePassBtn'\)/);
+          assert.match(workerMain, /getElementById\('wSendReportBtn'\)/);
+          assert.match(workerMain, /getElementById\('wOldPass'\)/);
+          assert.match(workerMain, /getElementById\('wNewPass'\)/);
+          assert.match(workerMain, /Authorization: 'Bearer ' \+ auth\.token/);
+          assert.match(workerMain, /localStorage\.setItem\('workerDensity'/);
+          assert.match(workerMain, /getElementById\('rptBody'\)/);
+          assert.match(rolePolish, /\.hub-layout\[data-density="compact"\] #page-tasks \.card-body/);
+          assert.doesNotMatch(workerMain, /Тёмная \(флаг сохранён\)/);
+
           assert.doesNotMatch(workerMain, /Тёмная \(флаг сохранён\)/);
           assert.match(brigadierHtml, /id="roleThemeSelect"/);
           assert.match(rolePolish, /\.hub-sidebar\.nevz-mobile-open/);
