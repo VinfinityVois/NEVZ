@@ -238,12 +238,14 @@
         return;
       }
 
-      var bright = !semantic && isLegacyBrightSurface(element);
+      var wasBright = element.classList.contains('nevz-legacy-bright-surface');
+      var bright = !semantic && (wasBright || isLegacyBrightSurface(element));
       element.classList.toggle('nevz-legacy-bright-surface', bright);
       var hasLegacySurface = bright || !!element.closest('.nevz-legacy-bright-surface');
       if (hasLegacySurface && !semantic) {
+        var wasDarkText = element.classList.contains('nevz-legacy-dark-text');
         var foreground = colorLuminance(window.getComputedStyle(element).color);
-        element.classList.toggle('nevz-legacy-dark-text', foreground !== null && foreground < 0.24);
+        element.classList.toggle('nevz-legacy-dark-text', wasDarkText || (foreground !== null && foreground < 0.24));
       } else {
         element.classList.remove('nevz-legacy-dark-text');
       }
