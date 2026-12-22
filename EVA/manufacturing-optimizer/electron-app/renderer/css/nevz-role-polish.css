@@ -644,6 +644,55 @@ html[data-theme="light"] .loading-overlay {
   background: rgba(243,246,251,.9) !important;
 }
 
+/* Local request history and admin-request templates. */
+.hub-page .report-history {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid var(--nevz-line);
+}
+.hub-page .report-history h3 {
+  margin: 0;
+  color: var(--nevz-text) !important;
+  font-size: 14px !important;
+}
+.hub-page .report-list {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.hub-page .report-item {
+  min-width: 0;
+  padding: 10px 12px;
+  color: var(--nevz-text-soft) !important;
+  background: #17283a !important;
+  border: 1px solid var(--nevz-line) !important;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.hub-page .report-item > div:first-child {
+  color: var(--nevz-text-soft) !important;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.hub-page .report-item .r-meta {
+  margin-top: 6px;
+  color: var(--nevz-muted) !important;
+  font-size: 12px !important;
+}
+html[data-theme="light"] .hub-page .report-item {
+  color: #334155 !important;
+  background: #f8fafc !important;
+  border-color: #dce4ee !important;
+}
+html[data-theme="light"] .hub-page .report-item > div:first-child { color: #334155 !important; }
+html[data-theme="light"] .hub-page .report-history { border-color: #e0e7ef; }
+
 /* Worker density preference applies to the task dashboard only. */
 .hub-layout[data-density="compact"] #page-tasks .card-header {
   padding: 10px 14px;
