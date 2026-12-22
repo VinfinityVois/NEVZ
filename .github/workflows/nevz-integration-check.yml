@@ -136,3 +136,36 @@ jobs:
       - name: Validate package metadata
         working-directory: EVA/manufacturing-optimizer/electron-app
         run: npm ls --depth=0
+      - name: Validate admin design system wiring
+        working-directory: EVA/manufacturing-optimizer
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+
+          const renderer = 'electron-app/renderer';
+          const html = fs.readFileSync(`${renderer}/admin.html`, 'utf8');
+          const polish = fs.readFileSync(`${renderer}/css/nevz-admin-polish.css`, 'utf8');
+          const tokens = fs.readFileSync(`${renderer}/css/nevz-admin-design-system.css`, 'utf8');
+          const responsive = fs.readFileSync(`${renderer}/js/admin/nevz-responsive-ui.js`, 'utf8');
+
+          assert.match(html, /css\/nevz-admin-design-system\.css/);
+          assert.match(html, /css\/nevz-admin-polish\.css/);
+          assert.match(html, /js\/admin\/nevz-responsive-ui\.js/);
+          assert.match(html, /<caption class="sr-only">/);
+          assert.match(html, /<option value="light">Светлая<\/option>/);
+          assert.match(tokens, /html\[data-theme="light"\]/);
+          assert.match(polish, /#dashboard-tab \.stats-grid/);
+          assert.match(polish, /#operations-tab table\.table/);
+          assert.match(polish, /prefers-reduced-motion/);
+          assert.match(responsive, /normalizeEmojiIcons/);
+          assert.match(responsive, /applyLegacyThemeCompatibility/);
+          assert.match(responsive, /applyChartPalette/);
+          assert.match(responsive, /aria-expanded/);
+
+          const braces = (polish.match(/{/g) || []).length;
+          const closing = (polish.match(/}/g) || []).length;
+          assert.equal(braces, closing, 'Admin polish CSS has unbalanced blocks');
+          console.log('Admin design system wiring, themes, responsive layer and accessibility hooks validated.');
+          NODE
