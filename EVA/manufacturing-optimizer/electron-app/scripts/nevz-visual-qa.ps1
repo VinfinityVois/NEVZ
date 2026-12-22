@@ -175,7 +175,7 @@ $env:NEVZ_TEST_ADMIN_PASSWORD = $AdminPassword
 Write-Section 'Start isolated Electron instance'
 $StdoutLog = Join-Path $QaRoot 'electron.stdout.log'
 $StderrLog = Join-Path $QaRoot 'electron.stderr.log'
-$Arguments = '".\" --user-data-dir="' + $UserDataRoot + '"'
+$Arguments = '"." --user-data-dir="' + $UserDataRoot + '"'
 $ElectronProcess = Start-Process -FilePath $ElectronExe -ArgumentList $Arguments -WorkingDirectory $AppRoot -RedirectStandardOutput $StdoutLog -RedirectStandardError $StderrLog -PassThru
 
 Write-Host "Electron PID: $($ElectronProcess.Id)"
