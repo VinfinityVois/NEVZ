@@ -193,6 +193,10 @@ jobs:
           assert.match(brigadierHtml, /fonts\.gstatic\.com/);
           assert.match(rolePolish, /\.hub-sidebar\.nevz-mobile-open/);
           assert.match(rolePolish, /\.nevz-hub-backdrop\.is-visible/);
+          assert.match(rolePolish, /html\[data-theme="dark"\] \.nevz-legacy-bright-surface/);
+          assert.match(rolePolish, /font-size: 12px !important/);
+          assert.match(workerHtml, /js\/admin\/nevz-responsive-ui\.js/);
+          assert.match(brigadierHtml, /js\/admin\/nevz-responsive-ui\.js/);
           assert.match(rolePolish, /\.hub-page \.chat-compose/);
           assert.match(rolePolish, /prefers-reduced-motion/);
           const roleCssBraces = (rolePolish.match(/{/g) || []).length;
