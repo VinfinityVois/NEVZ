@@ -320,3 +320,31 @@ jobs:
           assert.equal(braces, closing, 'Admin polish CSS has unbalanced blocks');
           console.log('Admin design system wiring, themes, responsive layer, accessibility hooks and isolated Electron UI QA launcher validated.');
           NODE
+
+  windows-qa-script-check:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Windows visual QA script syntax
+        shell: pwsh
+        run: |
+          $scriptPath = "EVA/manufacturing-optimizer/electron-app/scripts/nevz-visual-qa.ps1"
+          if (-not (Test-Path $scriptPath)) {
+            throw "Visual QA script not found: $scriptPath"
+          }
+
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            $scriptPath,
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+
+          if ($errors.Count -gt 0) {
+            $errors | Format-List *
+            throw "PowerShell parser reported $($errors.Count) syntax error(s)."
+          }
+
+          Write-Host "Windows visual QA launcher syntax is valid."
