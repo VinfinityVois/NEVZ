@@ -480,7 +480,7 @@ let graphFilters = {
 };
 
 async function initAdmin() {
-  applyAdminTheme(readAdminUiSetting('admin_theme', 'light'));
+  applyAdminTheme(readAdminUiSetting('admin_theme', 'dark'));
   applyAdminDashboardDensity(readAdminUiSetting('admin_dash_density', 'comfortable'));
   document.getElementById('settingsSaveUiBtn')?.addEventListener('click', saveAdminUiSettings);
 
@@ -9225,7 +9225,7 @@ function applyAdminDashboardDensity(density) {
 }
 
 function applyAdminTheme(theme) {
-  const normalizedTheme = theme === 'dark' ? 'dark' : 'light';
+  const normalizedTheme = 'dark';
   const root = document.documentElement;
   const stylesheet = document.getElementById('theme-stylesheet');
   if (!root || !stylesheet) {
@@ -9244,7 +9244,7 @@ const ADMIN_UI_SETTING_OPTIONS = Object.freeze({
   admin_lang: ['ru', 'en'],
   sidebarMode: ['click', 'hover', 'both'],
   admin_dash_density: ['comfortable', 'compact'],
-  admin_theme: ['light', 'dark']
+  admin_theme: ['dark']
 });
 
 function readAdminUiSetting(key, fallback) {
@@ -9296,7 +9296,7 @@ function fillAdminSettings() {
     ['settingsLang', 'admin_lang', 'ru'],
     ['settingsSidebarMode', 'sidebarMode', 'click'],
     ['settingsDashDensity', 'admin_dash_density', 'comfortable'],
-    ['themeSelect', 'admin_theme', 'light']
+    ['themeSelect', 'admin_theme', 'dark']
   ];
   selectValues.forEach(([id, key, fallback]) => {
     const element = document.getElementById(id);
@@ -9333,7 +9333,7 @@ function saveAdminUiSettings() {
       admin_lang: readSelect('settingsLang', 'admin_lang', 'ru'),
       sidebarMode: readSelect('settingsSidebarMode', 'sidebarMode', 'click'),
       admin_dash_density: readSelect('settingsDashDensity', 'admin_dash_density', 'comfortable'),
-      admin_theme: readSelect('themeSelect', 'admin_theme', 'light'),
+      admin_theme: readSelect('themeSelect', 'admin_theme', 'dark'),
       sidebarCollapsed: document.getElementById('settingSidebarStartCollapsed')?.checked ? '1' : '0',
       admin_auto_save: document.getElementById('autoSave')?.checked === false ? '0' : '1'
     };
