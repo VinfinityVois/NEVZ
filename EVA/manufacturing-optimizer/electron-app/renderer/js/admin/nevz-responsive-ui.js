@@ -29,7 +29,7 @@
       backdrop = document.createElement('div');
       backdrop.className = 'nevz-sidebar-backdrop';
       backdrop.setAttribute('aria-hidden', 'true');
-      layout.appendChild(backdrop);
+      document.body.appendChild(backdrop);
     }
 
     function closeMenu() {
