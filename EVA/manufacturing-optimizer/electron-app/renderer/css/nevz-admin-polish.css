@@ -2152,3 +2152,53 @@ html[data-theme="light"] .modal-overlay { background: rgba(29, 48, 70, .28) !imp
   #ai-tab .nevz-ai-gaps-summary { gap: 6px 12px; }
   #ai-tab .nevz-ai-bottleneck-filter { flex: 1 1 auto; justify-content: center; }
 }
+
+
+/* Recommendations — accessible accordions, semantic tones and live theme tokens. */
+#ai-tab .nevz-ai-recommendations { display: grid; gap: 10px; min-width: 0; }
+#ai-tab .nevz-ai-recommendations-summary { display: flex; align-items: baseline; gap: 7px; color: var(--nv-muted); font-size: 11px; }
+#ai-tab .nevz-ai-recommendations-summary strong { color: var(--nv-text); font: 800 17px Manrope, Inter, sans-serif; font-variant-numeric: tabular-nums; }
+#ai-tab .nevz-ai-recommendations-groups { display: grid; gap: 8px; min-width: 0; }
+#ai-tab .nevz-ai-rec-group { min-width: 0; overflow: hidden; background: var(--nv-surface); border: 1px solid var(--nv-border); border-radius: 11px; }
+#ai-tab .nevz-ai-rec-group-header {
+  display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0;
+  padding: 11px 13px; color: var(--nv-text-soft); background: var(--nv-surface-2);
+  border: 0; text-align: left; cursor: pointer;
+}
+#ai-tab .nevz-ai-rec-group-header:hover { background: var(--nv-surface-3); }
+#ai-tab .nevz-ai-rec-group-header:focus-visible { outline: 2px solid var(--nv-brand); outline-offset: -2px; }
+#ai-tab .nevz-ai-rec-group-icon { display: grid; place-items: center; width: 27px; height: 27px; flex: 0 0 27px; background: var(--nv-surface); border: 1px solid var(--nv-border); border-radius: 8px; }
+#ai-tab .nevz-ai-rec-group-title { min-width: 0; flex: 1; color: var(--nv-text); font-size: 12px; font-weight: 750; overflow-wrap: anywhere; }
+#ai-tab .nevz-ai-rec-group-count {
+  display: grid; place-items: center; min-width: 23px; height: 23px; padding: 0 6px;
+  color: var(--nv-muted); background: var(--nv-surface); border: 1px solid var(--nv-border);
+  border-radius: 999px; font: 750 10px "JetBrains Mono", Consolas, monospace;
+}
+#ai-tab .nevz-ai-rec-group.is-danger .nevz-ai-rec-group-count { color: var(--nv-danger); }
+#ai-tab .nevz-ai-rec-group.is-warning .nevz-ai-rec-group-count { color: var(--nv-warning); }
+#ai-tab .nevz-ai-rec-group.is-info .nevz-ai-rec-group-count { color: var(--nv-brand); }
+#ai-tab .nevz-ai-rec-group-header .rec-chevron { width: 15px; height: 15px; flex: 0 0 15px; color: var(--nv-muted); transition: transform .18s ease; }
+#ai-tab .nevz-ai-rec-group-header[aria-expanded="false"] .rec-chevron { transform: rotate(-90deg); }
+#ai-tab .nevz-ai-rec-group-body { display: grid; gap: 6px; padding: 9px; }
+#ai-tab .nevz-ai-rec-group-body[hidden] { display: none !important; }
+#ai-tab .nevz-ai-rec-item {
+  min-width: 0; padding: 10px 12px; color: var(--nv-text-soft); background: var(--nv-bg-elevated);
+  border: 1px solid var(--nv-border); border-left: 3px solid var(--nv-border-strong);
+  border-radius: 9px; font-size: 12px; line-height: 1.5; cursor: pointer; transition: background .15s, border-color .15s;
+}
+#ai-tab .nevz-ai-rec-group.is-danger .nevz-ai-rec-item { border-left-color: var(--nv-danger); }
+#ai-tab .nevz-ai-rec-group.is-warning .nevz-ai-rec-item { border-left-color: var(--nv-warning); }
+#ai-tab .nevz-ai-rec-group.is-info .nevz-ai-rec-item { border-left-color: var(--nv-brand); }
+#ai-tab .nevz-ai-rec-item:hover { background: var(--nv-surface-2); border-color: var(--nv-border-strong); }
+#ai-tab .nevz-ai-rec-item:focus-visible { outline: 2px solid var(--nv-brand); outline-offset: 2px; }
+#ai-tab .nevz-ai-rec-copy { display: grid; gap: 4px; min-width: 0; }
+#ai-tab .nevz-ai-rec-copy strong { color: var(--nv-text); font-size: 12px; overflow-wrap: anywhere; }
+#ai-tab .nevz-ai-rec-copy > span { color: var(--nv-text-soft); font-size: 11px; overflow-wrap: anywhere; }
+#ai-tab .nevz-ai-rec-message { color: var(--nv-text-soft); font-weight: 650; overflow-wrap: anywhere; }
+#ai-tab .nevz-ai-rec-suggestion { color: var(--nv-brand); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
+#ai-tab .nevz-ai-rec-meta { color: var(--nv-muted); font-size: 10px; font-weight: 600; }
+@media (max-width: 480px) {
+  #ai-tab .nevz-ai-rec-group-header { padding: 10px; }
+  #ai-tab .nevz-ai-rec-group-body { padding: 7px; }
+  #ai-tab .nevz-ai-rec-item { padding: 9px 10px; }
+}

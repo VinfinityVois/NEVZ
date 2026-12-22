@@ -209,6 +209,11 @@ jobs:
           assert.match(aiPanel, /escapeHtml\(comparison\.baseline_label/);
           assert.match(aiPanel, /class="nevz-ai-resource-alert/);
           assert.match(aiPanel, /data-bottleneck=/);
+          assert.match(aiPanel, /class="nevz-ai-recommendations"/);
+          assert.match(aiPanel, /escapeHtml\(message\)/);
+          assert.match(aiPanel, /aria-expanded="true"/);
+          assert.match(polish, /#ai-tab \.nevz-ai-rec-group/);
+          assert.match(polish, /#ai-tab \.nevz-ai-rec-item/);
           assert.match(aiPanel, /data-proposal-payload=/);
           assert.match(aiPanel, /decodeURIComponent\(row\.dataset\.bottleneck/);
           assert.match(aiPanel, /window\.applyBridgeLink\(proposal\)/);

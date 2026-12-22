@@ -1645,130 +1645,155 @@ export class AIPanel {
  */
     formatRecommendation(rec) {
         if (!rec) return '';
-        if (rec.message || rec.suggestion) {
-            let html = '';
-            if (rec.message) html += `<div style="font-weight:600;margin-bottom:2px;">${rec.message}</div>`;
-            if (rec.suggestion) html += `<div style="color:#64748b;">💡 ${rec.suggestion}</div>`;
-            if (rec.task_id || rec.op_number) html += `<div style="font-size:11px;color:#94a3b8;">Задача: ${rec.task_id || rec.op_number}</div>`;
-            return html;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const message = rec.message || rec.reason || '';
+        const suggestion = rec.suggestion || '';
+        const taskId = rec.task_id || rec.op_number || '';
+        const taskName = rec.task_name || rec.operation_name || rec.brigade_name || taskId || 'Задача';
+        const duration = rec.duration == null || rec.duration === ''
+            ? '' : Number.isFinite(Number(rec.duration))
+                ? ` · ${Number(rec.duration).toLocaleString('ru-RU', { maximumFractionDigits: 2 })} дн.`
+                : '';
+
+        if (message || suggestion) {
+            return `
+                <div class="nevz-ai-rec-copy">
+                    ${message ? `<div class="nevz-ai-rec-message">${escapeHtml(message)}</div>` : ''}
+                    ${suggestion ? `<div class="nevz-ai-rec-suggestion">${escapeHtml(suggestion)}</div>` : ''}
+                    ${taskId ? `<div class="nevz-ai-rec-meta">Операция: ${escapeHtml(taskId)}</div>` : ''}
+                </div>`;
         }
+
         switch (rec.type) {
             case 'critical_path_task':
-                return `<strong>🔥 ${rec.task_name || rec.op_number || rec.task_id || 'Задача'}</strong>
-                        <div style="color:#64748b;">Критический путь${rec.duration != null ? ' · ' + Number(rec.duration).toFixed(2) + ' дн.' : ''}</div>`;
+                return `
+                    <div class="nevz-ai-rec-copy">
+                        <strong>${escapeHtml(taskName)}</strong>
+                        <span class="nevz-ai-rec-meta">Критический путь${duration}</span>
+                    </div>`;
             case 'assign_operation':
-                return `<strong>🎯 ${rec.operation_name || rec.op_number || ''}</strong>
-                        <div>Назначить: <b>${rec.to_brigade_name || rec.to_brigade_id}</b></div>`;
+                return `
+                    <div class="nevz-ai-rec-copy">
+                        <strong>${escapeHtml(rec.operation_name || rec.op_number || 'Операция')}</strong>
+                        <span>Назначить: <b>${escapeHtml(rec.to_brigade_name || rec.to_brigade_id || 'бригаду')}</b></span>
+                    </div>`;
             default:
-                return `<strong>${rec.task_name || rec.brigade_name || rec.task_id || 'Пункт'}</strong>
-                        <div>${rec.message || rec.reason || ''}</div>
-                        ${rec.suggestion ? `<div style="color:#0961f6;">💡 ${rec.suggestion}</div>` : ''}`;
+                return `
+                    <div class="nevz-ai-rec-copy">
+                        <strong>${escapeHtml(taskName)}</strong>
+                        <span>${escapeHtml(message || 'Подробности рекомендации доступны по нажатию.')}</span>
+                        ${suggestion ? `<span class="nevz-ai-rec-suggestion">${escapeHtml(suggestion)}</span>` : ''}
+                    </div>`;
         }
     }
 
-    /**
-     * Рендер рекомендаций
-     */
     renderRecommendations(containerId, recommendations) {
         const container = document.getElementById(containerId);
         if (!container) return;
-    
-        if (!recommendations || recommendations.length === 0) {
-            container.innerHTML = `
-                <div style="text-align:center;padding:24px;color:#6b7280;font-size:13px;">
-                    <p>Нет рекомендаций. Запустите оптимизацию.</p>
-                </div>`;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        if (!Array.isArray(recommendations) || recommendations.length === 0) {
+            container.innerHTML = '<div class="nevz-ai-empty-state">Нет рекомендаций. Запустите оптимизацию, чтобы получить предложения.</div>';
             return;
         }
-    
+
         const typeConfig = {
-            assign_operation: { color: '#0961f6', icon: '🎯', label: 'Назначения' },
-            critical_path_task: { color: '#dc2626', icon: '🔥', label: 'Критический путь' },
-            bottleneck: { color: '#ef4444', icon: '⚠️', label: 'Узкие места' },
-            dependency_bottleneck: { color: '#f97316', icon: '🔗', label: 'Зависимости' },
-            near_critical: { color: '#f59e0b', icon: '⚡', label: 'Почти критические' },
-            brigade_overload: { color: '#ea580c', icon: '👥', label: 'Перегрузка бригад' },
-            overload: { color: '#ea580c', icon: '👥', label: 'Перегрузка' },
-            reorder: { color: '#f59e0b', icon: '🔄', label: 'Изменение порядка' },
-            parallelize: { color: '#06b6d4', icon: '⚡', label: 'Параллелизация' },
-            delay_risk: { color: '#f97316', icon: '⚠️', label: 'Риски задержки' }
+            assign_operation: { tone: 'info', icon: '🎯', label: 'Назначения' },
+            critical_path_task: { tone: 'danger', icon: '🔥', label: 'Критический путь' },
+            bottleneck: { tone: 'danger', icon: '⚠️', label: 'Узкие места' },
+            dependency_bottleneck: { tone: 'warning', icon: '🔗', label: 'Зависимости' },
+            near_critical: { tone: 'warning', icon: '⚡', label: 'Почти критические' },
+            brigade_overload: { tone: 'warning', icon: '👥', label: 'Перегрузка бригад' },
+            overload: { tone: 'warning', icon: '👥', label: 'Перегрузка' },
+            reorder: { tone: 'info', icon: '🔄', label: 'Изменение порядка' },
+            parallelize: { tone: 'info', icon: '⚡', label: 'Параллелизация' },
+            delay_risk: { tone: 'warning', icon: '⚠️', label: 'Риски задержки' }
         };
-    
-        const groups = {};
-        recommendations.forEach(rec => {
-            const type = rec.type || 'recommendation';
-            if (!groups[type]) groups[type] = [];
-            groups[type].push(rec);
+        const groups = new Map();
+        recommendations.forEach((recommendation) => {
+            const type = String(recommendation?.type || 'recommendation').slice(0, 100);
+            if (!groups.has(type)) groups.set(type, []);
+            groups.get(type).push(recommendation);
         });
-    
-        container.innerHTML = Object.keys(groups).map((type, gi) => {
-            const cfg = typeConfig[type] || { color: '#0961f6', icon: '📌', label: type.replace(/_/g, ' ') };
-            const items = groups[type];
-            const groupId = `rec-group-${containerId}-${type}-${gi}`;
-    
-            const itemsHtml = items.map((rec, i) => {
-                const formatted = this.formatRecommendation(rec);
-                const payload = encodeURIComponent(JSON.stringify(rec));
+        const safeContainerId = String(containerId).replace(/[^a-zA-Z0-9_-]/g, '-');
+
+        const groupsHtml = Array.from(groups.entries()).map(([type, items], groupIndex) => {
+            const config = typeConfig[type] || { tone: 'muted', icon: '📌', label: type.replace(/_/g, ' ') };
+            const groupId = `nevz-ai-rec-${safeContainerId}-${groupIndex}`;
+            const itemsHtml = items.map((recommendation) => {
+                const payload = escapeHtml(encodeURIComponent(JSON.stringify(recommendation)));
+                const formatted = this.formatRecommendation(recommendation);
+                const title = recommendation?.message || recommendation?.suggestion
+                    || recommendation?.task_name || recommendation?.operation_name || config.label;
                 return `
-                    <div class="rec-item"
-                         data-payload="${payload}"
-                         style="padding:8px 10px;background:#f8f9fa;border-radius:6px;margin-bottom:5px;border-left:3px solid ${cfg.color};font-size:12px;line-height:1.4;cursor:pointer;"
-                         title="Нажмите для подробностей">
-                        ${formatted}
-                    </div>`;
+                    <div class="rec-item nevz-ai-rec-item" data-payload="${payload}"
+                        role="button" tabindex="0" aria-label="Открыть рекомендацию: ${escapeHtml(title)}"
+                        title="Открыть подробности">${formatted}</div>`;
             }).join('');
-    
+
             return `
-                <div style="margin-bottom:8px;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
-                    <div class="rec-group-header"
-                         data-group="${groupId}"
-                         style="padding:8px 12px;background:#f8fafc;cursor:pointer;display:flex;align-items:center;gap:8px;user-select:none;">
-                        <span style="font-size:14px;">${cfg.icon}</span>
-                        <span style="font-weight:600;font-size:12px;color:#374151;flex:1;">${cfg.label}</span>
-                        <span style="background:${cfg.color}15;color:${cfg.color};padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600;">${items.length}</span>
-                        <svg class="rec-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" style="transition:transform 0.2s;">
-                            <polyline points="6 9 12 15 18 9"/>
+                <section class="nevz-ai-rec-group is-${config.tone}">
+                    <button type="button" class="rec-group-header nevz-ai-rec-group-header"
+                        data-rec-group-toggle="${groupIndex}" aria-expanded="true" aria-controls="${groupId}">
+                        <span class="nevz-ai-rec-group-icon" aria-hidden="true">${config.icon}</span>
+                        <span class="nevz-ai-rec-group-title">${escapeHtml(config.label)}</span>
+                        <span class="nevz-ai-rec-group-count">${items.length.toLocaleString('ru-RU')}</span>
+                        <svg class="rec-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="m6 9 6 6 6-6"/>
                         </svg>
-                    </div>
-                    <div id="${groupId}" class="rec-group-body" style="padding:8px;display:block;">
-                        ${itemsHtml}
-                    </div>
-                </div>`;
+                    </button>
+                    <div id="${groupId}" class="rec-group-body nevz-ai-rec-group-body"
+                        data-rec-group-panel="${groupIndex}">${itemsHtml}</div>
+                </section>`;
         }).join('');
-    
-        // Свернуть / развернуть группу
-        container.querySelectorAll('.rec-group-header').forEach(header => {
-            header.addEventListener('click', () => {
-                const id = header.getAttribute('data-group');
-                const body = document.getElementById(id);
-                const chevron = header.querySelector('.rec-chevron');
-                if (!body) return;
-                const open = body.style.display !== 'none';
-                body.style.display = open ? 'none' : 'block';
-                if (chevron) chevron.style.transform = open ? 'rotate(-90deg)' : 'rotate(0deg)';
+
+        container.innerHTML = `
+            <div class="nevz-ai-recommendations">
+                <div class="nevz-ai-recommendations-summary">
+                    <strong>${recommendations.length.toLocaleString('ru-RU')}</strong>
+                    <span>рекомендаций в ${groups.size.toLocaleString('ru-RU')} группах</span>
+                </div>
+                <div class="nevz-ai-recommendations-groups">${groupsHtml}</div>
+            </div>`;
+
+        container.querySelectorAll('[data-rec-group-toggle]').forEach((button) => {
+            button.addEventListener('click', () => {
+                const index = button.dataset.recGroupToggle;
+                const panel = Array.from(container.querySelectorAll('[data-rec-group-panel]'))
+                    .find((element) => element.dataset.recGroupPanel === index);
+                if (!panel) return;
+                const expanded = button.getAttribute('aria-expanded') === 'true';
+                button.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+                panel.hidden = expanded;
             });
         });
-    
-        // Клик по рекомендации → модалка
-        container.querySelectorAll('.rec-item').forEach(el => {
-            el.addEventListener('click', (e) => {
-                e.stopPropagation();
-                try {
-                    const raw = decodeURIComponent(el.getAttribute('data-payload') || '{}');
-                    const rec = JSON.parse(raw);
-                    if (window.showRecommendationDetail) {
-                        window.showRecommendationDetail(rec);
-                    }
-                } catch (err) {
-                    console.warn('rec detail', err);
+
+        const openRecommendation = (element) => {
+            try {
+                const payload = decodeURIComponent(element.getAttribute('data-payload') || '');
+                const recommendation = JSON.parse(payload);
+                if (typeof window.showRecommendationDetail === 'function') {
+                    window.showRecommendationDetail(recommendation);
+                }
+            } catch (error) {
+                console.warn('Не удалось открыть рекомендацию:', error);
+            }
+        };
+        container.querySelectorAll('.nevz-ai-rec-item').forEach((element) => {
+            element.addEventListener('click', () => openRecommendation(element));
+            element.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    openRecommendation(element);
                 }
             });
         });
     }
 
-    /**
-     * Рендер статуса моделей
-     */
     renderModelStatus(containerId, status) {
         const container = document.getElementById(containerId);
         if (!container) return;
