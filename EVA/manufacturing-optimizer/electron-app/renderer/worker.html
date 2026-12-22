@@ -386,7 +386,7 @@
       <div class="card" style="margin-top:16px;">
         <div class="card-header"><h2>Интерфейс и дашборд</h2></div>
         <div class="card-body">
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+          <div class="role-settings-grid">
             <div class="form-group">
               <label>Язык</label>
               <select class="input" id="settingsLang"><option value="ru">Русский</option></select>
@@ -403,6 +403,13 @@
               <select class="input" id="settingsDensity">
                 <option value="normal">Обычная</option>
                 <option value="compact">Компактная</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="roleThemeSelect">Тема интерфейса</label>
+              <select class="input" id="roleThemeSelect">
+                <option value="dark">Тёмная</option>
+                <option value="light">Светлая</option>
               </select>
             </div>
           </div>
