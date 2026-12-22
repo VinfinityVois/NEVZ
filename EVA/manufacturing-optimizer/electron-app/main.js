@@ -12,6 +12,7 @@ app.commandLine.appendSwitch('high-dpi-support', '1');
 app.commandLine.appendSwitch('force-device-scale-factor', '1'); // опционально: жёстко 100%
 
 const APP_VERSION = '2.0.0';
+const UI_QA_MODE = process.env.NEVZ_UI_QA === '1';
 Menu.setApplicationMenu(null);   // убирает File Edit View…
 const PYTHON_API_URL = 'http://127.0.0.1:8000';
 const APP_ICON = path.join(__dirname, 'renderer', 'assets', 'icons', 'app-icon.ico');
@@ -289,11 +290,29 @@ function ensureUserDatabase() {
 
 async function startPythonBackend() {
     if (await isPortInUse(8000)) {
+        if (UI_QA_MODE) {
+            const message = 'Порт 8000 уже занят. Закройте другой экземпляр NEVZ/API перед запуском изолированной UI-проверки.';
+            log('ERROR', message);
+            dialog.showErrorBox('NEVZ · UI QA', message);
+            app.quit();
+            return false;
+        }
         log('INFO', 'Port 8000 already in use, using existing Python API');
         return;
     }
 
-    const dbPath = ensureUserDatabase();
+    let dbPath = ensureUserDatabase();
+    if (UI_QA_MODE) {
+        const qaDbPath = (process.env.NEVZ_UI_QA_DB_PATH || '').trim();
+        if (!qaDbPath || !fs.existsSync(path.resolve(qaDbPath))) {
+            const message = 'Для UI QA требуется существующая изолированная БД. Задайте NEVZ_UI_QA_DB_PATH.';
+            log('ERROR', message);
+            dialog.showErrorBox('NEVZ · UI QA', message);
+            app.quit();
+            return false;
+        }
+        dbPath = path.resolve(qaDbPath);
+    }
     const env = {
         ...process.env,
         PYTHONUNBUFFERED: '1',
@@ -494,7 +513,8 @@ function registerIpcHandlers() {
 app.whenReady().then(async () => {
     log('INFO', 'Starting Manufacturing Optimizer v' + APP_VERSION);
   
-    await startPythonBackend();
+    const backendStartAllowed = await startPythonBackend();
+    if (backendStartAllowed === false) return;
     const apiOk = await waitForPythonApi();
   
     registerIpcHandlers();
@@ -537,7 +557,7 @@ app.on('before-quit', () => {
 });
 
 function blockDevShortcuts(win) {
-  if (!win || !win.webContents) return;
+  if (!win || !win.webContents || UI_QA_MODE) return;
   win.webContents.on('before-input-event', (event, input) => {
     if (input.key === 'F12') {
       event.preventDefault();
@@ -557,12 +577,15 @@ function blockDevShortcuts(win) {
 // 1.0 = как системные 100%; 1.1 = чуть крупнее (как нужно)
 const UI_ZOOM = 1.1;
 const UI_ZOOM_ADMIN = 0.95; // меньше = мельче; попробуйте 0.9 … 1.0
+const UI_QA_WINDOW_OPTIONS = UI_QA_MODE
+  ? { fullscreen: false, frame: true, width: 1366, height: 900, minWidth: 390, minHeight: 640, resizable: true }
+  : { fullscreen: true };
 
 function applyWindowScale(win, factor = UI_ZOOM) {
   if (!win || !win.webContents) return;
   const apply = () => {
     try {
-      win.webContents.setZoomFactor(factor);
+      win.webContents.setZoomFactor(UI_QA_MODE ? 1 : factor);
       win.webContents.setVisualZoomLevelLimits(1, 1);
     } catch (_) {}
   };
@@ -572,15 +595,15 @@ function applyWindowScale(win, factor = UI_ZOOM) {
 
   function createSplashWindow() {
     const splash = new BrowserWindow({
-      fullscreen: true,
-      frame: false,
+      ...UI_QA_WINDOW_OPTIONS,
+      frame: UI_QA_MODE,
       autoHideMenuBar: true,
       icon: APP_ICON,
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
         contextIsolation: true,
         nodeIntegration: false,
-        devTools: false
+        devTools: UI_QA_MODE
       }
     });
     splash.loadFile(path.join(__dirname, 'renderer', 'splash.html'));
@@ -592,17 +615,17 @@ function applyWindowScale(win, factor = UI_ZOOM) {
   
   function createLoginWindow() {
     loginWindow = new BrowserWindow({
-      width: 1280,
-      height: 800,
-      fullscreen: true,
-      frame: false,
+      ...UI_QA_WINDOW_OPTIONS,
+      width: UI_QA_MODE ? 1366 : 1280,
+      height: UI_QA_MODE ? 900 : 800,
+      frame: UI_QA_MODE,
       autoHideMenuBar: true,
       icon: APP_ICON,
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
         preload: path.join(__dirname, 'preload.js'),
-        devTools: false
+        devTools: UI_QA_MODE
       }
     });
     loginWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
@@ -618,14 +641,14 @@ function applyWindowScale(win, factor = UI_ZOOM) {
       return;
     }
     adminWindow = new BrowserWindow({
-      fullscreen: true,
+      ...UI_QA_WINDOW_OPTIONS,
       autoHideMenuBar: true,
       icon: APP_ICON,
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
         preload: path.join(__dirname, 'preload.js'),
-        devTools: false,
+        devTools: UI_QA_MODE,
       },
     });
     adminWindow.loadFile(path.join(__dirname, 'renderer', 'admin.html'));
@@ -643,14 +666,14 @@ function applyWindowScale(win, factor = UI_ZOOM) {
       return;
     }
     workerWindow = new BrowserWindow({
-      fullscreen: true,
+      ...UI_QA_WINDOW_OPTIONS,
       autoHideMenuBar: true,
       icon: APP_ICON,
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
         preload: path.join(__dirname, 'preload.js'),
-        devTools: false
+        devTools: UI_QA_MODE
       }
     });
     const q = new URLSearchParams({
@@ -680,14 +703,14 @@ function applyWindowScale(win, factor = UI_ZOOM) {
     }
   
     brigadierWindow = new BrowserWindow({
-      fullscreen: true,
+      ...UI_QA_WINDOW_OPTIONS,
       autoHideMenuBar: true,
       icon: APP_ICON,
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
         preload: path.join(__dirname, 'preload.js'),
-        devTools: false,
+        devTools: UI_QA_MODE,
       },
     });
   
