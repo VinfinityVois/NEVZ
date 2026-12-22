@@ -125,7 +125,7 @@
   }
 
   function setupCollapsiblePanels() {
-    var panels = document.querySelectorAll('.simulation-panel, .card, .chart-card, .info-card');
+    var panels = document.querySelectorAll('.simulation-panel, .card, .chart-card, .info-card, .qwen-assistant-panel');
     panels.forEach(function (panel, index) {
       if (panel.dataset.nevzCollapseReady === '1') return;
       if (panel.closest('.modal, .modal-overlay, .chat-new-overlay')) return;
