@@ -500,79 +500,112 @@ export class AIPanel {
     renderMlRisk(containerId, risk) {
         const container = document.getElementById(containerId);
         if (!container) return;
-
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const format = (value, digits = 1) => {
+            if (value == null || value === '') return '—';
+            const numeric = Number(value);
+            return Number.isFinite(numeric) ? numeric.toLocaleString('ru-RU', { maximumFractionDigits: digits }) : '—';
+        };
         if (!risk || risk.success === false) {
-            container.innerHTML = `<p style="color:#6b7280;">${risk?.message || 'Прогноз риска недоступен'}</p>`;
+            container.innerHTML = `<div class="nevz-ai-empty-state is-warning" role="status">${escapeHtml(risk?.message || 'Прогноз риска недоступен')}</div>`;
             return;
         }
-
-        const colors = {
-            high: { bg: '#fef2f2', fg: '#ef4444' },
-            medium: { bg: '#fffbeb', fg: '#f59e0b' },
-            low: { bg: '#f0fdf4', fg: '#22c55e' }
-        };
-        const c = colors[risk.level] || colors.low;
-
+        const level = ['high', 'medium', 'low'].includes(String(risk.level || '').toLowerCase())
+            ? String(risk.level).toLowerCase() : 'unknown';
+        const levelLabels = { high: 'Высокий риск', medium: 'Средний риск', low: 'Низкий риск', unknown: 'Уровень не определён' };
+        const score = Number(risk.risk_score);
+        const scoreWidth = Number.isFinite(score) ? Math.max(0, Math.min(100, score <= 1 ? score * 100 : score)) : 0;
+        container.classList.add('nevz-ai-risk-panel');
         container.innerHTML = `
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-            <div style="flex:1;min-width:120px;background:${c.bg};border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:${c.fg};">${risk.message || risk.level}</div>
-              <div style="font-size:11px;color:#6b7280;">риск-скор: ${risk.risk_score ?? '—'}</div>
+            <div class="nevz-ai-risk-overview">
+                <article class="nevz-ai-risk-card is-${level}">
+                    <span class="nevz-ai-risk-label">Оценка риска</span>
+                    <strong>${escapeHtml(risk.message || levelLabels[level])}</strong>
+                    <span class="nevz-ai-risk-subtitle">${levelLabels[level]}</span>
+                    <div class="nevz-ai-risk-track" role="progressbar" aria-label="Риск срыва срока"
+                        aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(scoreWidth)}">
+                        <span style="width:${scoreWidth.toFixed(1)}%"></span>
+                    </div>
+                    <small>Риск-скор: ${format(risk.risk_score, 2)}</small>
+                </article>
+                <article class="nevz-ai-risk-metric"><span>Критических работ</span><strong>${format(risk.critical_tasks_count, 0)}</strong><small>По текущему расчёту CPM</small></article>
+                <article class="nevz-ai-risk-metric"><span>Ожидаемая задержка</span><strong>${format(risk.expected_total_delay_days, 2)} дн.</strong><small>Единица значения из ответа API</small></article>
             </div>
-            <div style="flex:1;min-width:100px;background:#f8fafc;border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:#374151;">${risk.critical_tasks_count ?? 0}</div>
-              <div style="font-size:11px;color:#6b7280;">крит. работ</div>
-            </div>
-            <div style="flex:1;min-width:100px;background:#f8fafc;border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:#374151;">${risk.expected_total_delay_days ?? 0} дн</div>
-              <div style="font-size:11px;color:#6b7280;">ожид. суммарная задержка</div>
-            </div>
-          </div>
-          <div style="font-size:11px;color:#94a3b8;margin-bottom:10px;">
-            Прогноз построен по критическим работам моделью прогноза задержек
-            (обучается через кнопку «Обучить модель» на реальных завершённых операциях).
-          </div>
-          ${this._renderTopRiskDriver(risk.top_risk_driver)}
+            <p class="nevz-ai-risk-disclaimer">Прогноз строится по критическим работам моделью задержек. Если обученная модель недоступна, backend может использовать резервную эвристику.</p>
+            ${this._renderTopRiskDriver(risk.top_risk_driver)}
         `;
     }
 
-    /**
-     * Показывает, ПОЧЕМУ модель считает проект рискованным — конкретная
-     * работа с наибольшим прогнозным сроком опоздания плюс факторы,
-     * на которые модель опиралась (feature_importances_ обученной
-     * GradientBoostingRegressor, а не выдуманное текстовое объяснение).
-     */
     _renderTopRiskDriver(driver) {
-        if (!driver || !driver.explanation || !driver.explanation.top_factors || driver.explanation.top_factors.length === 0) {
-            return '';
-        }
-
-        const factorsHtml = driver.explanation.top_factors.map(f => `
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #f1f5f9;">
-            <span style="font-size:12px;color:#374151;">${f.label}</span>
-            <span style="font-size:12px;color:#6b7280;">
-              значение: <b>${f.value}</b>
-              &nbsp;·&nbsp;
-              вес модели: <b>${(f.importance * 100).toFixed(0)}%</b>
-            </span>
-          </div>
-        `).join('');
-
+        if (!driver || !driver.explanation || !Array.isArray(driver.explanation.top_factors)
+            || driver.explanation.top_factors.length === 0) return '';
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const factorsHtml = driver.explanation.top_factors.slice(0, 8).map((factor) => {
+            const importance = Number(factor.importance);
+            const share = Number.isFinite(importance) ? Math.max(0, Math.min(100, importance * 100)) : 0;
+            return `
+                <div class="nevz-ai-risk-factor">
+                    <div class="nevz-ai-risk-factor-line">
+                        <span>${escapeHtml(factor.label)}</span>
+                        <span>Значение: <b>${escapeHtml(factor.value)}</b> · Вес: <b>${share.toFixed(0)}%</b></span>
+                    </div>
+                    <div class="nevz-ai-risk-factor-track" role="progressbar" aria-label="Важность признака"
+                        aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(share)}">
+                        <span style="width:${share.toFixed(1)}%"></span>
+                    </div>
+                </div>`;
+        }).join('');
+        const expectedDelay = driver.expected_delay_days == null ? '—' : escapeHtml(driver.expected_delay_days);
         return `
-          <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:12px;">
-            <div style="font-weight:600;font-size:13px;color:#9a3412;margin-bottom:4px;">
-              🎯 Главный фактор риска: ${driver.name}
-            </div>
-            <div style="font-size:12px;color:#9a3412;margin-bottom:8px;">
-              Прогнозная задержка: ${driver.expected_delay_days} дн — на эту работу модель обращает больше всего внимания
-            </div>
-            ${factorsHtml}
-            <div style="font-size:10px;color:#c2410c;margin-top:8px;">
-              Веса — это глобальная важность признаков обученной модели (feature_importances_),
-              применённая к значениям именно этой задачи. Это не точная SHAP-атрибуция,
-              а честная приближённая оценка "на что модель смотрит сильнее всего".
-            </div>
-          </div>
+            <section class="nevz-ai-risk-driver">
+                <div class="nevz-ai-risk-driver-heading">
+                    <div><span>ГЛАВНЫЙ ФАКТОР</span><strong>${escapeHtml(driver.name)}</strong></div>
+                    <b>Прогноз задержки: ${expectedDelay} дн.</b>
+                </div>
+                <div class="nevz-ai-risk-factors">${factorsHtml}</div>
+                <p>Показана глобальная важность признаков обученной модели применительно к этой задаче. Это ориентир, а не точная SHAP-атрибуция.</p>
+            </section>`;
+    }
+
+    renderAnomalies(containerId, data) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const formatScore = (value) => {
+            if (value == null || value === '') return '—';
+            const numeric = Number(value);
+            return Number.isFinite(numeric) ? numeric.toFixed(2) : '—';
+        };
+        if (!data || data.success === false) {
+            container.innerHTML = `<div class="nevz-ai-empty-state is-warning" role="status">${escapeHtml(data?.message || 'Проверка аномалий недоступна')}</div>`;
+            return;
+        }
+        const anomalies = Array.isArray(data.anomalies) ? data.anomalies : [];
+        if (anomalies.length === 0) {
+            container.innerHTML = `
+                <div class="nevz-ai-anomaly-empty">
+                    <strong>Аномалий не найдено</strong>
+                    <span>${escapeHtml(data.message || 'Проверенные данные не содержат отмеченных отклонений.')}</span>
+                </div>`;
+            return;
+        }
+        const rows = anomalies.map((item) => `
+            <article class="nevz-ai-anomaly-item">
+                <div class="nevz-ai-anomaly-copy">
+                    <strong>Операция №${escapeHtml(item.op_number ?? item.task_id ?? '—')}${item.name ? ' · ' + escapeHtml(item.name) : ''}</strong>
+                    <span>${escapeHtml(item.message || 'Описание аномалии отсутствует')}</span>
+                </div>
+                <span class="nevz-ai-anomaly-score">Score ${formatScore(item.anomaly_score)}</span>
+            </article>`).join('');
+        container.innerHTML = `
+            <div class="nevz-ai-anomaly-list">${rows}</div>
+            ${data.message ? `<p class="nevz-ai-anomaly-footer">${escapeHtml(data.message)}</p>` : ''}
         `;
     }
 
@@ -943,34 +976,51 @@ export class AIPanel {
     renderDataQuality(containerId, data) {
         const el = document.getElementById(containerId);
         if (!el) return;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const numeric = (value, digits = 0) => {
+            if (value == null || value === '') return '—';
+            const number = Number(value);
+            return Number.isFinite(number) ? number.toLocaleString('ru-RU', { maximumFractionDigits: digits }) : '—';
+        };
         if (!data || data.status === 'error') {
-            el.innerHTML = `<div style="padding:12px;color:#b91c1c;font-size:13px;">
-                ${data?.message || data?.detail || 'Нет данных'}</div>`;
+            el.innerHTML = `<div class="nevz-ai-empty-state is-error" role="alert">${escapeHtml(data?.message || data?.detail || 'Нет данных')}</div>`;
             return;
         }
-        const ready = data.ready_to_train;
-        const color = ready ? '#16a34a' : '#b45309';
+        const ready = data.ready_to_train === true;
         const skipped = data.skipped || {};
-        const ds = data.delay_stats || {};
+        const delayStats = data.delay_stats || {};
+        const skippedHtml = Object.entries(skipped).map(([key, value]) => `
+            <span class="nevz-ai-quality-skip"><b>${escapeHtml(key)}</b><span>${numeric(value)}</span></span>`).join('');
+        const hasDelayStats = delayStats.mean != null || delayStats.median != null;
         el.innerHTML = `
-          <div style="padding:12px 14px;font-size:13px;line-height:1.45;">
-            <div style="font-weight:600;margin-bottom:8px;color:${color}">
-              ${ready ? '✓ Можно обучать модель' : '⚠ Мало фактов для обучения'}
-            </div>
-            <div>Всего операций: <b>${data.total_operations ?? '—'}</b></div>
-            <div>Completed: <b>${data.completed ?? '—'}</b>
-                · с actual_end: <b>${data.completed_with_actual_end ?? '—'}</b></div>
-            <div>Образцов для ML: <b>${data.trainable_samples ?? 0}</b>
-                (нужно ≥ ${data.min_samples_recommended ?? 20})</div>
-            ${ds.mean != null ? `<div>Задержка: mean=${ds.mean} · median=${ds.median}
-                · &gt;0: ${ds.positive_delay_count} · ≤0: ${ds.zero_or_early_count}</div>` : ''}
-            <div style="margin-top:6px;color:#64748b;font-size:12px;">
-              Пропуски: ${Object.entries(skipped).map(([k,v]) => k+'='+v).join(', ') || '—'}
-            </div>
-            <div style="margin-top:8px;color:#475569;font-size:12px;">${data.message || ''}</div>
-          </div>`;
+            <div class="nevz-ai-quality-panel ${ready ? 'is-ready' : 'is-not-ready'}">
+                <div class="nevz-ai-quality-heading">
+                    <div><span class="nevz-ai-quality-eyebrow">ПРОВЕРКА ДАННЫХ</span>
+                        <strong>${ready ? 'Можно обучать модель' : 'Недостаточно подтверждённых фактов'}</strong></div>
+                    <span class="nevz-ai-quality-state">${ready ? 'Готово' : 'Ожидание данных'}</span>
+                </div>
+                <div class="nevz-ai-quality-grid">
+                    <article><span>Всего операций</span><strong>${numeric(data.total_operations)}</strong></article>
+                    <article><span>Завершено</span><strong>${numeric(data.completed)}</strong></article>
+                    <article><span>С actual_end</span><strong>${numeric(data.completed_with_actual_end)}</strong></article>
+                    <article><span>Образцов для ML</span><strong>${numeric(data.trainable_samples)}</strong><small>Нужно ≥ ${numeric(data.min_samples_recommended ?? 20)}</small></article>
+                </div>
+                ${hasDelayStats ? `
+                    <div class="nevz-ai-quality-delay">
+                        <span>Задержка: mean <b>${numeric(delayStats.mean, 2)}</b></span>
+                        <span>median <b>${numeric(delayStats.median, 2)}</b></span>
+                        <span>Позже срока <b>${numeric(delayStats.positive_delay_count)}</b></span>
+                        <span>В срок / раньше <b>${numeric(delayStats.zero_or_early_count)}</b></span>
+                    </div>` : ''}
+                <div class="nevz-ai-quality-skipped">
+                    <span class="nevz-ai-quality-caption">Причины исключения записей</span>
+                    <div>${skippedHtml || '<span class="nevz-ai-quality-skip">Пропусков нет</span>'}</div>
+                </div>
+                ${data.message ? `<p class="nevz-ai-quality-message">${escapeHtml(data.message)}</p>` : ''}
+            </div>`;
     }
-
 
     async trainDelayModel() {
         if (this.trainingInProgress) {
@@ -1108,31 +1158,27 @@ export class AIPanel {
     renderSystemStatus(containerId, engineStatus, modelStatus) {
         const container = document.getElementById(containerId);
         if (!container) return;
-
-        const engineOk = engineStatus?.status === 'ok';
-        const engineColor = engineOk ? '#22c55e' : '#ef4444';
-        const predictorOk = modelStatus?.predictor_available;
-        const predictorColor = predictorOk ? '#22c55e' : '#f59e0b';
-        const planDays = engineStatus?.engine?.project_duration_days;
-
+        const engineReady = engineStatus?.status === 'ok';
+        const predictorReady = modelStatus?.predictor_available === true;
+        const planDuration = engineStatus?.engine?.project_duration_days;
+        const formattedDuration = planDuration == null || !Number.isFinite(Number(planDuration))
+            ? null : Number(planDuration).toLocaleString('ru-RU', { maximumFractionDigits: 1 });
         container.innerHTML = `
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <div style="flex:1;min-width:100px;background:${engineColor}08;border:1px solid ${engineColor}30;border-radius:8px;padding:8px 10px;text-align:center;">
-                    <div style="font-size:11px;color:#64748b;margin-bottom:2px;">🤖 AI Engine</div>
-                    <div style="font-size:13px;font-weight:700;color:${engineColor};">${engineOk ? 'Работает' : 'Нет'}</div>
-                </div>
-                <div style="flex:1;min-width:100px;background:${predictorColor}08;border:1px solid ${predictorColor}30;border-radius:8px;padding:8px 10px;text-align:center;">
-                    <div style="font-size:11px;color:#64748b;margin-bottom:2px;">🧠 ML</div>
-                    <div style="font-size:13px;font-weight:700;color:${predictorColor};">${predictorOk ? 'Готовы' : 'Нет'}</div>
-                </div>
-                ${planDays != null ? `
-                <div style="flex:1;min-width:100px;background:#eff6ff;border:1px solid #0961f630;border-radius:8px;padding:8px 10px;text-align:center;">
-                    <div style="font-size:11px;color:#64748b;margin-bottom:2px;">📅 План</div>
-                    <div style="font-size:13px;font-weight:700;color:#0961f6;">${planDays.toFixed(1)} дн</div>
-                </div>
-                ` : ''}
-            </div>
-        `;
+            <div class="nevz-ai-system-status">
+                <article class="nevz-ai-system-status-card ${engineReady ? 'is-online' : 'is-offline'}">
+                    <span class="nevz-ai-system-status-icon" aria-hidden="true">◉</span>
+                    <div><span>AI Engine</span><strong>${engineReady ? 'Работает' : 'Недоступен'}</strong></div>
+                </article>
+                <article class="nevz-ai-system-status-card ${predictorReady ? 'is-online' : 'is-idle'}">
+                    <span class="nevz-ai-system-status-icon" aria-hidden="true">◎</span>
+                    <div><span>ML Predictor</span><strong>${predictorReady ? 'Готов к прогнозу' : 'Не загружен'}</strong></div>
+                </article>
+                ${formattedDuration != null ? `
+                    <article class="nevz-ai-system-status-card is-plan">
+                        <span class="nevz-ai-system-status-icon" aria-hidden="true">◷</span>
+                        <div><span>Длительность CPM</span><strong>${formattedDuration} дн.</strong></div>
+                    </article>` : ''}
+            </div>`;
     }
 
     renderCriticalPathChart(containerId, plan) {
@@ -2019,48 +2065,53 @@ export class AIPanel {
     renderFeatureImportance(containerId, explanation) {
         const el = document.getElementById(containerId);
         if (!el) {
-            console.warn('[AI] #aiExplainPanel не найден в DOM');
+            console.warn('[AI] feature importance host not found:', containerId);
             return;
         }
-
-        const feats = explanation?.features || explanation?.feature_importances || [];
-        const available = explanation?.available !== false && feats.length > 0;
-
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const features = Array.isArray(explanation?.features)
+            ? explanation.features
+            : Array.isArray(explanation?.feature_importances) ? explanation.feature_importances : [];
+        const available = explanation?.available !== false && features.length > 0;
         if (!available) {
-            el.innerHTML = `<p style="color:#6b7280;font-size:13px;margin:0;">
-                ${explanation?.message
-                    || explanation?.detail
-                    || 'Обучите модель задержек — здесь появится важность признаков (feature_importances_).'}
-            </p>`;
+            el.innerHTML = `<div class="nevz-ai-empty-state">${escapeHtml(
+                explanation?.message || explanation?.detail
+                || 'Обучите модель задержек — здесь появится важность признаков.'
+            )}</div>`;
             return;
         }
-
-        const maxPct = Math.max(...feats.map((f) => Number(f.pct ?? (f.importance || 0) * 100) || 0), 1);
-
-        el.innerHTML = `
-          <div style="margin-bottom:10px;font-size:13px;color:#334155;line-height:1.45;">
-            ${explanation.summary_ru
-                || 'Вклад признаков в прогноз задержки (feature_importances_).'}
-          </div>
-          <div style="font-size:11px;color:#94a3b8;margin-bottom:12px;">
-            R²: <b>${explanation.r2_train ?? '—'}</b>
-            · n=<b>${explanation.samples ?? '—'}</b>
-          </div>
-          ${feats.map((f) => {
-            const pct = Number(f.pct ?? (f.importance || 0) * 100);
+        const normalized = features.map((feature) => {
+            const rawValue = Number(feature.pct ?? (feature.importance || 0) * 100);
+            const percentage = Number.isFinite(rawValue) ? Math.max(0, Math.min(100, rawValue)) : 0;
+            return { label: feature.label || feature.feature || 'Признак', percentage };
+        }).sort((a,b) => b.percentage-a.percentage);
+        const maxPercentage = Math.max(...normalized.map((item) => item.percentage), 1);
+        const rows = normalized.map((item) => {
+            const width = Math.max(0, Math.min(100, item.percentage / maxPercentage * 100));
             return `
-            <div style="margin-bottom:10px;">
-              <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
-                <span style="color:#1e293b;font-weight:500;">${f.label || f.feature}</span>
-                <span style="color:#64748b;">${pct.toFixed(1)}%</span>
-              </div>
-              <div style="height:8px;background:#e2e8f0;border-radius:4px;overflow:hidden;">
-                <div style="height:100%;width:${(pct / maxPct) * 100}%;
-                  background:linear-gradient(90deg,#0961f6,#38bdf8);border-radius:4px;"></div>
-              </div>
+                <div class="nevz-ai-feature-row">
+                    <div class="nevz-ai-feature-label">
+                        <span>${escapeHtml(item.label)}</span>
+                        <b>${item.percentage.toLocaleString('ru-RU', { maximumFractionDigits: 1 })}%</b>
+                    </div>
+                    <div class="nevz-ai-feature-track" role="progressbar" aria-label="${escapeHtml(item.label)}"
+                        aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(item.percentage)}">
+                        <span style="width:${width.toFixed(1)}%"></span>
+                    </div>
+                </div>`;
+        }).join('');
+        el.innerHTML = `
+            <div class="nevz-ai-feature-importance">
+                <div class="nevz-ai-feature-summary">
+                    <span>${escapeHtml(explanation.summary_ru || 'Вклад признаков в прогноз задержки (feature_importances_).')}</span>
+                    <div><span>R²</span><strong>${escapeHtml(explanation.r2_train)}</strong><span>Выборка</span><strong>${escapeHtml(explanation.samples)}</strong></div>
+                </div>
+                <div class="nevz-ai-feature-list">${rows}</div>
+                <p>Проценты показывают глобальную важность признаков модели, а не точный вклад каждого признака в отдельный прогноз.</p>
             </div>`;
-          }).join('')}
-        `;
     }
+
 
 }

@@ -210,6 +210,13 @@ jobs:
           assert.match(aiPanel, /class="nevz-ai-resource-alert/);
           assert.match(aiPanel, /data-bottleneck=/);
           assert.match(aiPanel, /class="nevz-ai-recommendations"/);
+          assert.match(aiPanel, /class="nevz-ai-risk-overview"/);
+          assert.match(aiPanel, /class="nevz-ai-anomaly-item"/);
+          assert.match(aiPanel, /nevz-ai-quality-panel/);
+          assert.match(aiPanel, /class="nevz-ai-system-status"/);
+          assert.match(aiPanel, /class="nevz-ai-feature-importance"/);
+          assert.match(polish, /#ai-tab \.nevz-ai-risk-overview/);
+          assert.match(polish, /#ai-tab \.nevz-ai-feature-track/);
           assert.match(aiPanel, /escapeHtml\(message\)/);
           assert.match(aiPanel, /aria-expanded="true"/);
           assert.match(polish, /#ai-tab \.nevz-ai-rec-group/);
