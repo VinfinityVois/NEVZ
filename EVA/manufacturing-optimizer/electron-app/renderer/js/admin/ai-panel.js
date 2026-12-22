@@ -626,44 +626,6 @@ export class AIPanel {
         }
     }
 
-    renderAnomalies(containerId, data) {
-        const container = document.getElementById(containerId);
-        if (!container) return;
-
-        if (!data || data.success === false) {
-            container.innerHTML = `<p style="color:#6b7280;">${data?.message || 'Проверка аномалий недоступна'}</p>`;
-            return;
-        }
-
-        const anomalies = data.anomalies || [];
-        if (anomalies.length === 0) {
-            container.innerHTML = `
-              <p style="color:#22c55e;font-weight:600;">✓ Аномалий не найдено</p>
-              <p style="font-size:11px;color:#94a3b8;">${data.message || ''}</p>
-            `;
-            return;
-        }
-
-        const rows = anomalies.map(a => `
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:8px;background:#fef2f2;margin-bottom:6px;">
-            <div>
-              <div style="font-weight:600;color:#991b1b;font-size:13px;">
-                Операция №${a.op_number ?? a.task_id}${a.name ? ' — ' + a.name : ''}
-              </div>
-              <div style="font-size:12px;color:#7f1d1d;margin-top:2px;">${a.message}</div>
-            </div>
-            <div style="font-size:11px;color:#991b1b;white-space:nowrap;margin-left:10px;">
-              score: ${a.anomaly_score.toFixed(2)}
-            </div>
-          </div>
-        `).join('');
-
-        container.innerHTML = `
-          ${rows}
-          <div style="font-size:11px;color:#94a3b8;margin-top:6px;">${data.message || ''}</div>
-        `;
-    }
-
     async fallbackOptimize() {
         const res = await authFetch(`${this.API_BASE}/optimize`, { method: 'POST' });
         const payload = await res.json().catch(() => ({}));

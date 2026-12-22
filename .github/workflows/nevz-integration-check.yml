@@ -212,6 +212,7 @@ jobs:
           assert.match(aiPanel, /class="nevz-ai-recommendations"/);
           assert.match(aiPanel, /class="nevz-ai-risk-overview"/);
           assert.match(aiPanel, /class="nevz-ai-anomaly-item"/);
+          assert.equal((aiPanel.match(/renderAnomalies\(containerId, data\)/g) || []).length, 1);
           assert.match(aiPanel, /nevz-ai-quality-panel/);
           assert.match(aiPanel, /class="nevz-ai-system-status"/);
           assert.match(aiPanel, /class="nevz-ai-feature-importance"/);
