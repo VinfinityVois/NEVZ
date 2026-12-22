@@ -236,10 +236,15 @@
   function applyLegacyThemeCompatibility(root) {
     if (!root || !root.querySelectorAll) return;
     var isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+    var scope = '.admin-layout, .modal, .modal-overlay, .chat-new-overlay, .notifications-container';
     var elements;
+
     if (root === document.body || root === document.documentElement) {
-      elements = Array.prototype.slice.call(document.querySelectorAll('.admin-layout, .admin-layout *'));
-    } else if (root.nodeType === 1 && (root.matches('.admin-layout') || root.closest('.admin-layout'))) {
+      elements = Array.prototype.slice.call(document.querySelectorAll(
+        '.admin-layout, .admin-layout *, .modal, .modal *, .modal-overlay, .modal-overlay *, ' +
+        '.chat-new-overlay, .chat-new-overlay *, .notifications-container, .notifications-container *'
+      ));
+    } else if (root.nodeType === 1 && (root.matches(scope) || root.closest(scope))) {
       elements = [root].concat(Array.prototype.slice.call(root.querySelectorAll('*')));
     } else {
       return;
