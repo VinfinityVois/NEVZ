@@ -2383,3 +2383,275 @@ html[data-theme="light"] .modal-overlay { background: rgba(29, 48, 70, .28) !imp
   #ai-tab .nevz-ai-config-actions > button { width: 100%; }
   #ai-tab .nevz-ai-calendar-fields { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+/* Reports compare — tokenized tables, utilization bars and compact report hierarchy. */
+#reports-tab .reports-compare-wrap {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+#reports-tab .reports-compare-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: clamp(13px, 1.8vw, 17px);
+  color: var(--nv-text-soft);
+  background: var(--nv-surface) !important;
+  border: 1px solid var(--nv-border) !important;
+  border-radius: var(--nv-radius-md);
+  box-shadow: var(--nv-shadow-sm);
+  overflow: hidden;
+}
+#reports-tab .reports-compare-title {
+  margin: 0 0 12px;
+  color: var(--nv-text);
+  font: 750 14px/1.35 Manrope, Inter, sans-serif;
+}
+#reports-tab .report-compare-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--nv-border);
+  border-radius: 9px;
+}
+#reports-tab .report-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--nv-text-soft);
+  background: var(--nv-surface);
+  font-size: 12px;
+  line-height: 1.45;
+}
+#reports-tab .report-period-table { min-width: 460px; }
+#reports-tab .report-metric-table { min-width: 520px; }
+#reports-tab .report-post-table { min-width: 600px; }
+#reports-tab .report-table .report-table-head th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 9px 10px;
+  color: var(--nv-muted);
+  background: var(--nv-surface-2);
+  border-bottom: 1px solid var(--nv-border-strong);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .035em;
+  text-align: left;
+  white-space: nowrap;
+}
+#reports-tab .report-table-row td {
+  padding: 8px 10px;
+  color: var(--nv-text-soft);
+  background: var(--nv-surface);
+  border-bottom: 1px solid var(--nv-border);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#reports-tab .report-table-row:nth-child(even) td { background: var(--nv-bg-elevated); }
+#reports-tab .report-table-row:hover td {
+  background: color-mix(in srgb, var(--nv-brand) 7%, var(--nv-surface));
+}
+#reports-tab .report-table-row:last-child td { border-bottom: 0; }
+#reports-tab .report-table-primary { color: var(--nv-text) !important; font-weight: 750; }
+#reports-tab .report-table-empty {
+  padding: 13px !important;
+  color: var(--nv-muted) !important;
+  text-align: center;
+}
+#reports-tab .report-table-note {
+  margin: 9px 0 0;
+  color: var(--nv-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+#reports-tab .report-compare-empty {
+  margin: 0;
+  padding: 12px 13px;
+  color: var(--nv-muted);
+  background: var(--nv-surface-2);
+  border: 1px dashed var(--nv-border-strong);
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+#reports-tab .report-compare-meta {
+  margin-bottom: 7px;
+  color: var(--nv-muted);
+  font-size: 10px;
+  line-height: 1.45;
+}
+#reports-tab .report-compare-summary {
+  margin: 0 0 12px;
+  color: var(--nv-text);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+#reports-tab .report-compare-section { margin-top: 13px; min-width: 0; }
+#reports-tab .report-compare-section-title {
+  margin: 0 0 7px;
+  color: var(--nv-text);
+  font: 750 12px/1.4 Manrope, Inter, sans-serif;
+}
+#reports-tab .report-utilization {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 106px;
+}
+#reports-tab .report-utilization-track {
+  flex: 1;
+  height: 7px;
+  min-width: 42px;
+  overflow: hidden;
+  background: var(--nv-surface-3);
+  border-radius: 99px;
+}
+#reports-tab .report-utilization-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--nv-brand), var(--nv-cyan));
+  border-radius: inherit;
+}
+#reports-tab .report-utilization-value {
+  min-width: 40px;
+  color: var(--nv-text-soft);
+  font: 750 10px "JetBrains Mono", Consolas, monospace;
+  text-align: right;
+}
+#reports-tab .report-changed-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--nv-text-soft);
+  font-size: 11px;
+  line-height: 1.5;
+}
+#reports-tab .report-changed-list li::marker { color: var(--nv-brand); }
+
+#settings-tab .settings-page-header { margin-bottom: 16px; }
+#settings-tab .settings-page-title {
+  margin: 0;
+  color: var(--nv-text);
+  font: 800 22px/1.3 Manrope, Inter, sans-serif;
+}
+#settings-tab .settings-page-description {
+  margin: 5px 0 0;
+  color: var(--nv-muted) !important;
+  font-size: 12px;
+}
+#settings-tab .settings-local-hint { display: block; margin-top: 6px; font-size: 11px; }
+#settings-tab .settings-about-body { align-items: flex-start; }
+#settings-tab .settings-about-copy { margin: 0; color: var(--nv-text-soft); text-align: left; line-height: 1.55; }
+#settings-tab .settings-build-info { margin: 8px 0 0; color: var(--nv-muted); font-size: 11px; }
+#settings-tab .settings-save-row { grid-column: 1 / -1; }
+#settings-tab .settings-save-row .btn { width: 100%; }
+#settings-tab .settings-password-card { min-width: 0; }
+#settings-tab .settings-password-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+#settings-tab .settings-security-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  color: var(--nv-brand);
+  background: color-mix(in srgb, var(--nv-brand) 11%, var(--nv-surface));
+  border: 1px solid color-mix(in srgb, var(--nv-brand) 26%, var(--nv-border));
+  border-radius: 10px;
+  font-size: 18px;
+}
+#settings-tab .settings-password-copy { display: grid; gap: 8px; min-width: 0; }
+#settings-tab .settings-password-copy > strong { color: var(--nv-text); font-size: 12px; }
+#settings-tab .settings-password-copy p { margin: 0; color: var(--nv-muted); font-size: 11px; line-height: 1.55; }
+#settings-tab .settings-password-copy code {
+  color: var(--nv-brand);
+  background: var(--nv-surface-3);
+  border: 1px solid var(--nv-border);
+  border-radius: 5px;
+  padding: 1px 5px;
+  overflow-wrap: anywhere;
+}
+#settings-tab .settings-password-command {
+  max-width: 100%;
+  margin: 0;
+  padding: 10px 11px;
+  color: var(--nv-text-soft);
+  background: var(--nv-bg-elevated);
+  border: 1px solid var(--nv-border);
+  border-radius: 9px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 10px/1.55 "JetBrains Mono", Consolas, monospace;
+}
+#settings-tab .settings-password-command code {
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+}
+#settings-tab .settings-security-footnote {
+  padding-left: 10px;
+  border-left: 2px solid var(--nv-warning);
+}
+.nevz-peer-picker-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, 94vw);
+  max-height: 88vh;
+  padding: 0;
+  overflow: hidden;
+  color: var(--nv-text-soft);
+  background: var(--nv-surface) !important;
+  border: 1px solid var(--nv-border) !important;
+  border-radius: 16px;
+  box-shadow: var(--nv-shadow-lg);
+}
+.nevz-peer-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  color: var(--nv-text);
+  background: var(--nv-surface-2);
+  border-bottom: 1px solid var(--nv-border);
+}
+.nevz-peer-picker-header strong { font: 750 14px Manrope, Inter, sans-serif; }
+.nevz-peer-picker-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 9px;
+  min-height: 0;
+  padding: 12px 16px;
+}
+.nevz-peer-picker-selected { margin: 0; font-size: 11px; }
+.nevz-peer-picker-list {
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid var(--nv-border);
+  border-radius: 10px;
+  background: var(--nv-bg-elevated);
+}
+@media (max-width: 900px) {
+  #reports-tab .reports-compare-wrap { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  #settings-tab .settings-ui-grid { grid-template-columns: minmax(0, 1fr); }
+  #settings-tab .settings-fields { grid-template-columns: minmax(0, 1fr); }
+  #settings-tab .settings-mid { grid-template-columns: minmax(0, 1fr); }
+  #settings-tab .settings-password-note { flex-direction: column; }
+  .nevz-peer-picker-modal { width: min(640px, 96vw); max-height: 90dvh; }
+  .nevz-peer-picker-body { padding: 10px; }
+}

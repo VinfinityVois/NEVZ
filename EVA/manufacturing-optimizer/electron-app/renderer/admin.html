@@ -1372,17 +1372,17 @@
                 
                 <!-- ===== ВКЛАДКА ОТЧЁТЫ ===== -->
                 <div class="tab-pane" id="reports-tab">
-                    <div class="reports-compare-wrap" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px;">
-                        <div class="report-card" style="padding:16px;background:#fff;border-radius:12px;border:1px solid #e2e8f0;">
-                            <h3 style="margin:0 0 12px;font-size:15px;">Сравнение по периодам</h3>
+                    <div class="reports-compare-wrap">
+                        <div class="report-card reports-compare-card">
+                            <h3 class="reports-compare-title">Сравнение по периодам</h3>
                             <div id="reportPeriodTable">
-                                <p style="color:#64748b;font-size:13px;">Откройте вкладку или обновите дашборд</p>
+                                <p class="report-compare-empty">Откройте вкладку или обновите дашборд</p>
                             </div>
                         </div>
-                        <div class="report-card" style="padding:16px;background:#fff;border-radius:12px;border:1px solid #e2e8f0;">
-                            <h3 style="margin:0 0 12px;font-size:15px;">До и после AI-оптимизации</h3>
+                        <div class="report-card reports-compare-card">
+                            <h3 class="reports-compare-title">До и после AI-оптимизации</h3>
                             <div id="reportOptimizeTable">
-                                <p style="color:#64748b;font-size:13px;">Запустите AI оптимизацию</p>
+                                <p class="report-compare-empty">Запустите AI оптимизацию</p>
                             </div>
                         </div>
                     </div>
@@ -1413,9 +1413,9 @@
                 
                 <!-- ===== ВКЛАДКА НАСТРОЙКИ ===== -->
                 <div class="tab-pane" id="settings-tab">
-                    <div class="page-head" style="margin-bottom:16px;">
-                      <h1 style="margin:0;font-size:22px;">Настройки</h1>
-                      <p class="page-sub" style="margin:4px 0 0;color:#64748b;">
+                    <div class="page-head settings-page-header">
+                      <h1 class="settings-page-title">Настройки</h1>
+                      <p class="page-sub settings-page-description">
                         Профиль · интерфейс · безопасность
                       </p>
                     </div>
@@ -1436,41 +1436,44 @@
                               <button type="button" class="btn btn-outline" id="avatarChangeBtn">Сменить фото</button>
                               <button type="button" class="btn btn-outline" id="avatarDeleteBtn">Удалить фото</button>
                             </div>
-                            <span class="muted" style="margin-top:6px;font-size:11px;">Хранится на этом ПК</span>
+                            <span class="muted settings-local-hint">Хранится на этом ПК</span>
                           </div>
                           <div class="settings-fields full-readonly">
-                            <div class="form-group"><label>ФИО / имя</label><input class="input" id="settingsName" readonly></div>
-                            <div class="form-group"><label>Логин</label><input class="input" id="settingsLogin" readonly></div>
-                            <div class="form-group"><label>Роль</label><input class="input" id="settingsRole" readonly value="admin"></div>
-                            <div class="form-group"><label>Email</label><input class="input" id="settingsEmail" readonly></div>
-                            <div class="form-group"><label>Статус</label><input class="input" id="settingsOnlineStatus" readonly value="В сети"></div>
+                            <div class="form-group"><label for="settingsName">ФИО / имя</label><input class="input" id="settingsName" readonly></div>
+                            <div class="form-group"><label for="settingsLogin">Логин</label><input class="input" id="settingsLogin" readonly></div>
+                            <div class="form-group"><label for="settingsRole">Роль</label><input class="input" id="settingsRole" readonly value="admin"></div>
+                            <div class="form-group"><label for="settingsEmail">Email</label><input class="input" id="settingsEmail" readonly></div>
+                            <div class="form-group"><label for="settingsOnlineStatus">Статус</label><input class="input" id="settingsOnlineStatus" readonly value="В сети"></div>
                           </div>
                         </div>
                       </div>
                   
                       <div class="card settings-qr">
                         <div class="card-header"><h2>О системе</h2></div>
-                        <div class="card-body qr-body" style="align-items:flex-start;">
-                          <p class="qr-note" style="text-align:left;">
+                        <div class="card-body qr-body settings-about-body">
+                          <p class="qr-note settings-about-copy">
                             Manufacturing Optimizer · НЭВЗ<br>
                             API: <code id="settingsApiUrl">http://127.0.0.1:8000</code>
                           </p>
-                          <p class="muted" id="settingsBuildInfo" style="font-size:12px;margin:0;">v2.x · admin</p>
+                          <p class="muted settings-build-info" id="settingsBuildInfo">v2.x · admin</p>
                         </div>
                       </div>
                     </div>
                   
                     <!-- Ряд 2: пароль + уведомления -->
                     <div class="settings-mid">
-                      <div class="card">
-                        <div class="card-header"><h2>Смена пароля</h2></div>
-                        <div class="card-body form-stack">
-                          <div class="form-group"><label>Текущий пароль</label><input class="input" id="admOldPass" type="password"></div>
-                          <div class="form-group"><label>Новый пароль</label><input class="input" id="admNewPass" type="password"></div>
-                          <div class="form-group"><label>Повтор</label><input class="input" id="admNewPass2" type="password"></div>
-                          <button type="button" class="btn btn-primary" id="admChangePassBtn">Сменить пароль</button>
+                      <section class="card settings-password-card">
+                        <div class="card-header"><h2>Пароль администратора</h2><span class="badge">Backend</span></div>
+                        <div class="card-body settings-password-note">
+                          <div class="settings-security-icon" aria-hidden="true">⌑</div>
+                          <div class="settings-password-copy">
+                            <strong>Управляется через защищённую конфигурацию backend</strong>
+                            <p>Пароль администратора не хранится в SQLite и не меняется из этого окна. Для его обновления сформируйте новый хеш на доверенном компьютере, задайте <code>NEVZ_ADMIN_PASSWORD_HASH</code> в окружении backend и перезапустите службу.</p>
+                            <pre class="settings-password-command"><code>python -c "from password_security import hash_password; print(hash_password(input('New password: ')))"</code></pre>
+                            <p class="settings-security-footnote">Не добавляйте пароль, хеш или файл окружения в Git. После изменения проверьте вход в приложение.</p>
+                          </div>
                         </div>
-                      </div>
+                      </section>
                       <div class="card">
                         <div class="card-header"><h2>Уведомления</h2></div>
                         <div class="card-body form-stack check-row">
@@ -1487,14 +1490,14 @@
                       <div class="card-header"><h2>Интерфейс и дашборд</h2></div>
                       <div class="card-body settings-ui-grid">
                         <div class="form-group">
-                          <label>Язык</label>
+                          <label for="settingsLang">Язык</label>
                           <select class="input" id="settingsLang">
                             <option value="ru" selected>Русский</option>
                             <option value="en">English</option>
                           </select>
                         </div>
                         <div class="form-group">
-                          <label>Боковое меню</label>
+                          <label for="settingsSidebarMode">Боковое меню</label>
                           <select class="input" id="settingsSidebarMode">
                             <option value="click">По клику</option>
                             <option value="hover">При наведении</option>
@@ -1502,14 +1505,14 @@
                           </select>
                         </div>
                         <div class="form-group">
-                          <label>Плотность дашборда</label>
+                          <label for="settingsDashDensity">Плотность дашборда</label>
                           <select class="input" id="settingsDashDensity">
                             <option value="comfortable">Обычная</option>
                             <option value="compact">Компактная</option>
                           </select>
                         </div>
                         <div class="form-group">
-                          <label>Тема</label>
+                          <label for="themeSelect">Тема</label>
                           <select class="input" id="themeSelect">
                             <option value="dark" selected>Тёмная</option>
                             <option value="light">Светлая</option>
@@ -1519,7 +1522,7 @@
                           <label><input type="checkbox" id="settingSidebarStartCollapsed"> При старте меню свёрнуто</label>
                           <label><input type="checkbox" id="autoSave" checked> Автосохранение</label>
                         </div>
-                        <div class="form-group" style="grid-column:1/-1">
+                        <div class="form-group settings-save-row">
                           <button type="button" class="btn btn-primary" id="settingsSaveUiBtn">Сохранить настройки интерфейса</button>
                         </div>
                       </div>
@@ -1560,12 +1563,12 @@
     </div>
     
     <div id="chatNewModal" class="chat-new-overlay" style="display:none;">
-        <div class="card" style="width:min(640px,94vw); max-height:88vh; display:flex; flex-direction:column; background:#fff; border-radius:16px; padding:0; overflow:hidden;">
-              <div style="padding:14px 16px; border-bottom:1px solid #e0e3e6; display:flex; justify-content:space-between; align-items:center;">
+        <div class="card nevz-peer-picker-modal">
+              <div class="nevz-peer-picker-header">
                 <strong>Новый диалог</strong>
                 <button type="button" class="btn-text" id="chatNewClose">✕</button>
               </div>
-              <div style="padding:12px 16px; display:flex; flex-direction:column; gap:8px; min-height:0; flex:1;">
+              <div class="nevz-peer-picker-body">
                 <input type="search" class="input" id="chatPeerSearch" placeholder="Поиск по имени, ID, бригаде…">
                 <div class="peer-picker-filters" id="chatPeerFilters">
                   <button type="button" class="chip active" data-peer-filter="all">Все</button>
@@ -1574,8 +1577,8 @@
                   <button type="button" class="chip" data-peer-filter="worker">Сотрудники</button>
                   <button type="button" class="chip" data-peer-filter="brigade">Бригады</button>
                 </div>
-                <p id="chatPeerSelectedLabel" class="muted" style="margin:0; font-size:13px;">Никто не выбран</p>
-                <div class="peer-picker-list" id="chatPeerList" style="overflow:auto; max-height:280px; border:1px solid #e0e3e6; border-radius:10px;"></div>
+                <p id="chatPeerSelectedLabel" class="muted nevz-peer-picker-selected">Никто не выбран</p>
+                <div class="peer-picker-list nevz-peer-picker-list" id="chatPeerList"></div>
                 <!-- <textarea class="input textarea" id="chatNewBody" rows="3" placeholder="Первое сообщение…"></textarea> -->
                 <button type="button" class="btn btn-primary" id="chatNewSend">Написать</button>
               </div>

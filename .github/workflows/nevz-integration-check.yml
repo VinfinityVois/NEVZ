@@ -257,6 +257,16 @@ jobs:
           assert.match(polish, /\.chat-new-overlay \.card/);
           assert.match(polish, /#graph-tab \.graph-rpg-container/);
           assert.match(polish, /#reports-tab \.reports-compare-wrap/);
+          assert.match(adminMain, /class="report-utilization-fill"/);
+          assert.match(adminMain, /escapeHtml\(value\.before/);
+          assert.match(adminMain, /escapeHtml\(value\.after/);
+          assert.match(polish, /#reports-tab \.report-utilization-track/);
+          assert.match(html, /settings-password-card/);
+          assert.doesNotMatch(html, /id="admChangePassBtn"|id="admOldPass"|id="admNewPass"/);
+          assert.match(html, /NEVZ_ADMIN_PASSWORD_HASH/);
+          assert.match(polish, /#settings-tab \.settings-password-note/);
+          assert.match(html, /nevz-peer-picker-modal/);
+          assert.match(polish, /\.nevz-peer-picker-modal/);
           assert.match(polish, /#settings-tab \.settings-ui-grid/);
           assert.match(polish, /#simulation-tab \.simulation-control-actions/);
           assert.match(adminMain, /async function persistGanttDates\(opNumber, startStr, endStr, durationHours = null\)/);

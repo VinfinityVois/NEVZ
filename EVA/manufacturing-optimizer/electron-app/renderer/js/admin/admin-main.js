@@ -551,28 +551,7 @@ document.getElementById('avatarDeleteBtn')?.addEventListener('click', () => {
   if (letter) letter.style.display = '';
 });
 
-document.getElementById('admChangePassBtn')?.addEventListener('click', () => {
-  const newP = document.getElementById('admNewPass')?.value || '';
-  const newP2 = document.getElementById('admNewPass2')?.value || '';
-  if (newP.length < 8 || newP.length > 1024) {
-    return alert('Пароль должен содержать от 8 до 1024 символов');
-  }
-  if (newP !== newP2) return alert('Пароли не совпадают');
-
-  alert(
-    'Пароль администратора задаётся в окружении backend, а не в SQLite. ' +
-    'Сформируйте хеш в каталоге python-backend командой:\n\n' +
-    'python -c "from password_security import hash_password; print(hash_password(input(\'New password: \')))"\n\n' +
-    'Установите результат в NEVZ_ADMIN_PASSWORD_HASH и перезапустите backend. ' +
-    'Не записывайте пароль или хеш в Git.'
-  );
-  const oldInput = document.getElementById('admOldPass');
-  const newInput = document.getElementById('admNewPass');
-  const confirmInput = document.getElementById('admNewPass2');
-  if (oldInput) oldInput.value = '';
-  if (newInput) newInput.value = '';
-  if (confirmInput) confirmInput.value = '';
-});
+// Admin password is configured through NEVZ_ADMIN_PASSWORD_HASH; the UI presents the documented secure procedure.
   document.getElementById('btnChatDelete')?.addEventListener('click', () => {
     const id = (typeof ChatState !== 'undefined' && ChatState.activeId) || null;
     if (id) deleteChatThread(id);
@@ -7290,16 +7269,22 @@ function renderReportsCompare() {
 
     if (periodBox) {
         const rows = buildPeriodReportRows();
-        periodBox.innerHTML = '<table class="report-table" style="width:100%;border-collapse:collapse;font-size:13px;">' +
-            '<thead><tr style="text-align:left;color:#64748b;border-bottom:1px solid #e2e8f0;">' +
-            '<th style="padding:8px 6px;">Период</th><th style="padding:8px 6px;">Δ Завершено</th>' +
-            '<th style="padding:8px 6px;">Δ В работе</th><th style="padding:8px 6px;">% сейчас</th><th style="padding:8px 6px;">% тогда</th></tr></thead><tbody>' +
-            rows.map(r => '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:8px 6px;font-weight:600;">' +
-                escapeHtml(r.label) + '</td><td>' + escapeHtml(r.completed) + '</td><td>' +
-                escapeHtml(r.inProgress) + '</td><td>' + escapeHtml(r.pctNow) + '%</td><td>' +
-                escapeHtml(r.pctThen) + (r.pctThen !== '—' ? '%' : '') + '</td></tr>').join('') +
-            '</tbody></table><p style="font-size:11px;color:#94a3b8;margin-top:8px;">' +
-            'Снимки дня пишутся при обновлении дашборда. Пока нет снимка за период — «нет данных».</p>';
+        periodBox.innerHTML =
+            '<div class="report-compare-table-wrap">' +
+            '<table class="report-table report-period-table">' +
+            '<thead><tr class="report-table-head">' +
+            '<th scope="col">Период</th><th scope="col">Δ Завершено</th>' +
+            '<th scope="col">Δ В работе</th><th scope="col">% сейчас</th><th scope="col">% тогда</th>' +
+            '</tr></thead><tbody>' +
+            rows.map(row => '<tr class="report-table-row">' +
+                '<td class="report-table-primary">' + escapeHtml(row.label) + '</td>' +
+                '<td>' + escapeHtml(row.completed) + '</td>' +
+                '<td>' + escapeHtml(row.inProgress) + '</td>' +
+                '<td>' + escapeHtml(row.pctNow) + '%</td>' +
+                '<td>' + escapeHtml(row.pctThen) + (row.pctThen !== '—' ? '%' : '') + '</td>' +
+                '</tr>').join('') +
+            '</tbody></table></div>' +
+            '<p class="report-table-note">Снимки дня пишутся при обновлении дашборда. Пока нет снимка за период — «нет данных».</p>';
     }
 
     if (!optBox) return;
@@ -7309,42 +7294,48 @@ function renderReportsCompare() {
         const message = saved && saved.comparisonError
             ? 'Сравнение плана недоступно: ' + escapeHtml(saved.comparisonError)
             : 'Сравнение появится после успешного запуска оптимизации.';
-        optBox.innerHTML = '<p style="color:#64748b;font-size:13px;">' + message + '</p>';
+        optBox.innerHTML = '<p class="report-compare-empty">' + message + '</p>';
         return;
     }
 
-    const fmt = (value, suffix) => value == null || !Number.isFinite(Number(value))
-        ? '—' : Number(value).toFixed(2) + (suffix || '');
+    const fmt = (value, suffix = '') => value == null || !Number.isFinite(Number(value))
+        ? '—' : Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + suffix;
     const metricRows = (cmp.comparison || []).map(row =>
-        '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:8px 6px;">' +
-        escapeHtml(row.label_ru || row.metric) + '</td><td style="padding:8px 6px;">' +
-        fmt(row.before) + '</td><td style="padding:8px 6px;">' + fmt(row.after) +
-        '</td><td style="padding:8px 6px;">' + fmt(row.delta) + '</td><td style="padding:8px 6px;">' +
-        fmt(row.pct_change, '%') + '</td></tr>'
+        '<tr class="report-table-row">' +
+        '<td class="report-table-primary">' + escapeHtml(row.label_ru || row.metric) + '</td>' +
+        '<td>' + fmt(row.before) + '</td>' +
+        '<td>' + fmt(row.after) + '</td>' +
+        '<td>' + fmt(row.delta) + '</td>' +
+        '<td>' + fmt(row.pct_change, '%') + '</td></tr>'
     ).join('');
 
     const utilizationBar = value => {
         if (value == null || !Number.isFinite(Number(value))) return '—';
         const number = Math.max(0, Math.min(100, Number(value)));
-        return '<div style="display:flex;align-items:center;gap:7px;min-width:100px;">' +
-            '<div style="height:7px;flex:1;background:#e2e8f0;border-radius:8px;overflow:hidden;">' +
-            '<span style="display:block;height:100%;width:' + number + '%;background:#2563eb;border-radius:8px;"></span></div>' +
-            '<b style="font-size:11px;min-width:42px;">' + number.toFixed(1) + '%</b></div>';
+        return '<div class="report-utilization">' +
+            '<div class="report-utilization-track">' +
+            '<span class="report-utilization-fill" style="width:' + number.toFixed(1) + '%"></span>' +
+            '</div><b class="report-utilization-value">' + number.toFixed(1) + '%</b></div>';
     };
     const postRows = (cmp.posts_comparison || []).map(row =>
-        '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:7px 6px;font-weight:600;">Пост ' +
-        escapeHtml(row.post) + '</td><td style="padding:7px 6px;">' + utilizationBar(row.before && row.before.utilization_pct) +
-        '</td><td style="padding:7px 6px;">' + utilizationBar(row.after && row.after.utilization_pct) +
-        '</td><td style="padding:7px 6px;">' + fmt(row.before && row.before.idle_days, ' дн') +
-        '</td><td style="padding:7px 6px;">' + fmt(row.after && row.after.idle_days, ' дн') + '</td></tr>'
+        '<tr class="report-table-row">' +
+        '<td class="report-table-primary">Пост ' + escapeHtml(row.post) + '</td>' +
+        '<td>' + utilizationBar(row.before && row.before.utilization_pct) + '</td>' +
+        '<td>' + utilizationBar(row.after && row.after.utilization_pct) + '</td>' +
+        '<td>' + fmt(row.before && row.before.idle_days, ' дн') + '</td>' +
+        '<td>' + fmt(row.after && row.after.idle_days, ' дн') + '</td></tr>'
     ).join('');
 
     const changed = (cmp.changed_operations || []).slice(0, 20).map(item => {
-        const labels = { post: 'пост', brigade_id: 'бригада', start: 'начало', end: 'окончание', start_day: 'начало (день)', end_day: 'окончание (день)' };
-        const fields = Object.entries(item.changes || {}).map(entry => {
-            const key = entry[0], value = entry[1];
-            return (labels[key] || key) + ': ' + String(value.before == null ? '—' : value.before) +
-                ' → ' + String(value.after == null ? '—' : value.after);
+        const labels = {
+            post: 'пост', brigade_id: 'бригада', start: 'начало', end: 'окончание',
+            start_day: 'начало (день)', end_day: 'окончание (день)'
+        };
+        const fields = Object.entries(item.changes || {}).map(([key, value]) => {
+            const label = labels[key] || key;
+            return escapeHtml(label) + ': ' +
+                escapeHtml(value.before == null ? '—' : value.before) +
+                ' → ' + escapeHtml(value.after == null ? '—' : value.after);
         });
         const title = item.change_type === 'added' ? 'добавлена' :
             item.change_type === 'removed' ? 'удалена' : fields.join('; ');
@@ -7352,27 +7343,36 @@ function renderReportsCompare() {
     }).join('');
 
     const changedCount = (cmp.changed_operations || []).length;
+    const savedAt = saved.date ? new Date(saved.date) : null;
+    const savedAtLabel = savedAt && !Number.isNaN(savedAt.getTime())
+        ? savedAt.toLocaleString('ru-RU') : '—';
+
     optBox.innerHTML =
-        '<div style="font-size:12px;color:#64748b;margin-bottom:8px;">Сравнение сформировано: ' +
-        (saved.date ? new Date(saved.date).toLocaleString('ru-RU') : '—') + '</div>' +
-        '<p style="font-size:13px;font-weight:600;margin:0 0 12px;">' + escapeHtml(cmp.summary_ru || 'Сравнение выполнено') + '</p>' +
-        '<h4 style="font-size:13px;margin:12px 0 6px;">Основные показатели</h4>' +
-        '<div style="overflow-x:auto;"><table class="report-table" style="width:100%;border-collapse:collapse;font-size:12px;">' +
-        '<thead><tr style="text-align:left;color:#64748b;border-bottom:1px solid #e2e8f0;">' +
-        '<th style="padding:8px 6px;">Метрика</th><th style="padding:8px 6px;">До</th><th style="padding:8px 6px;">После</th>' +
-        '<th style="padding:8px 6px;">Δ</th><th style="padding:8px 6px;">Δ %</th></tr></thead><tbody>' +
-        (metricRows || '<tr><td colspan="5" style="padding:8px;">Нет сопоставимых метрик</td></tr>') +
-        '</tbody></table></div>' +
-        '<h4 style="font-size:13px;margin:16px 0 6px;">Загрузка и простой постов</h4>' +
-        '<div style="overflow-x:auto;"><table class="report-table" style="width:100%;border-collapse:collapse;font-size:12px;">' +
-        '<thead><tr style="text-align:left;color:#64748b;border-bottom:1px solid #e2e8f0;">' +
-        '<th style="padding:7px 6px;">Пост</th><th style="padding:7px 6px;">Загрузка до</th><th style="padding:7px 6px;">Загрузка после</th>' +
-        '<th style="padding:7px 6px;">Простой до</th><th style="padding:7px 6px;">Простой после</th></tr></thead><tbody>' +
-        postRows + '</tbody></table></div>' +
-        '<h4 style="font-size:13px;margin:16px 0 6px;">Изменённые операции (' + changedCount + ')</h4>' +
-        (changed ? '<ul style="font-size:12px;padding-left:18px;margin:0;">' + changed + '</ul>' :
-            '<p style="font-size:12px;color:#64748b;">Назначения и интервалы не изменились либо исходные данные отсутствуют.</p>') +
-        '<p style="font-size:11px;color:#94a3b8;margin-top:10px;">Загрузка и простой рассчитываются только при наличии временных интервалов. Неизвестные значения отображаются как «—».</p>';
+        '<div class="report-compare-meta">Сравнение сформировано: ' + escapeHtml(savedAtLabel) + '</div>' +
+        '<p class="report-compare-summary">' + escapeHtml(cmp.summary_ru || 'Сравнение выполнено') + '</p>' +
+        '<section class="report-compare-section">' +
+        '<h4 class="report-compare-section-title">Основные показатели</h4>' +
+        '<div class="report-compare-table-wrap"><table class="report-table report-metric-table">' +
+        '<thead><tr class="report-table-head">' +
+        '<th scope="col">Метрика</th><th scope="col">До</th><th scope="col">После</th>' +
+        '<th scope="col">Δ</th><th scope="col">Δ %</th></tr></thead><tbody>' +
+        (metricRows || '<tr><td class="report-table-empty" colspan="5">Нет сопоставимых метрик</td></tr>') +
+        '</tbody></table></div></section>' +
+        '<section class="report-compare-section">' +
+        '<h4 class="report-compare-section-title">Загрузка и простой постов</h4>' +
+        '<div class="report-compare-table-wrap"><table class="report-table report-post-table">' +
+        '<thead><tr class="report-table-head">' +
+        '<th scope="col">Пост</th><th scope="col">Загрузка до</th><th scope="col">Загрузка после</th>' +
+        '<th scope="col">Простой до</th><th scope="col">Простой после</th></tr></thead><tbody>' +
+        (postRows || '<tr><td class="report-table-empty" colspan="5">Нет данных по загрузке постов</td></tr>') +
+        '</tbody></table></div></section>' +
+        '<section class="report-compare-section">' +
+        '<h4 class="report-compare-section-title">Изменённые операции (' + changedCount + ')</h4>' +
+        (changed
+            ? '<ul class="report-changed-list">' + changed + '</ul>'
+            : '<p class="report-compare-empty">Назначения и интервалы не изменились либо исходные данные отсутствуют.</p>') +
+        '</section>' +
+        '<p class="report-table-note">Загрузка и простой рассчитываются только при наличии временных интервалов. Неизвестные значения отображаются как «—».</p>';
 }
 
 window.renderReportsCompare = renderReportsCompare;
