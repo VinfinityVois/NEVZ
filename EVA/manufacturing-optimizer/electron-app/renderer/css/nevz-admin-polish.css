@@ -464,6 +464,100 @@ html[data-theme="light"] .admin-layout .modal-overlay { background: rgba(29, 48,
 }
 .admin-layout .nevz-collapse-toggle svg { display: block; }
 
+/* Status, priority and alert colors use the same accessible semantic palette in both themes. */
+.admin-layout .priority-badge,
+.admin-layout .schedule-task-priority,
+.admin-layout .task-priority,
+.admin-layout .task-type-badge,
+.admin-layout .schedule-task-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 4px 9px;
+  border: 1px solid var(--nv-border) !important;
+  border-radius: 999px;
+  font-size: 12px !important;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.admin-layout .task-type-badge {
+  color: var(--nv-text-soft) !important;
+  background: var(--nv-surface-3) !important;
+}
+.admin-layout .priority-badge.critical,
+.admin-layout .priority-critical,
+.admin-layout .task-priority.critical,
+.admin-layout .schedule-task-priority.priority-critical {
+  color: var(--nv-danger) !important;
+  background: color-mix(in srgb, var(--nv-danger) 13%, var(--nv-surface)) !important;
+  border-color: color-mix(in srgb, var(--nv-danger) 30%, var(--nv-border)) !important;
+}
+.admin-layout .priority-badge.high,
+.admin-layout .priority-high,
+.admin-layout .task-priority.high,
+.admin-layout .schedule-task-priority.priority-high {
+  color: var(--nv-warning) !important;
+  background: color-mix(in srgb, var(--nv-warning) 13%, var(--nv-surface)) !important;
+  border-color: color-mix(in srgb, var(--nv-warning) 30%, var(--nv-border)) !important;
+}
+.admin-layout .priority-badge.medium,
+.admin-layout .priority-medium,
+.admin-layout .task-priority.medium,
+.admin-layout .schedule-task-priority.priority-medium {
+  color: var(--nv-brand) !important;
+  background: color-mix(in srgb, var(--nv-brand) 12%, var(--nv-surface)) !important;
+  border-color: color-mix(in srgb, var(--nv-brand) 28%, var(--nv-border)) !important;
+}
+.admin-layout .priority-badge.low,
+.admin-layout .priority-low,
+.admin-layout .task-priority.low,
+.admin-layout .schedule-task-priority.priority-low {
+  color: var(--nv-success) !important;
+  background: color-mix(in srgb, var(--nv-success) 12%, var(--nv-surface)) !important;
+  border-color: color-mix(in srgb, var(--nv-success) 28%, var(--nv-border)) !important;
+}
+.admin-layout .schedule-task-status.completed,
+.admin-layout .task-status.completed {
+  color: var(--nv-success) !important;
+  background: color-mix(in srgb, var(--nv-success) 12%, var(--nv-surface)) !important;
+  border-color: color-mix(in srgb, var(--nv-success) 28%, var(--nv-border)) !important;
+}
+.admin-layout .schedule-task-status.pending,
+.admin-layout .task-status.pending {
+  color: var(--nv-warning) !important;
+  background: color-mix(in srgb, var(--nv-warning) 12%, var(--nv-surface)) !important;
+  border-color: color-mix(in srgb, var(--nv-warning) 28%, var(--nv-border)) !important;
+}
+.admin-layout .schedule-task-status.overdue,
+.admin-layout .task-status.blocked,
+.admin-layout .task-status.overdue {
+  color: var(--nv-danger) !important;
+  background: color-mix(in srgb, var(--nv-danger) 12%, var(--nv-surface)) !important;
+  border-color: color-mix(in srgb, var(--nv-danger) 28%, var(--nv-border)) !important;
+}
+.admin-layout .alert-success {
+  color: var(--nv-success) !important;
+  background: color-mix(in srgb, var(--nv-success) 12%, var(--nv-surface)) !important;
+  border-color: color-mix(in srgb, var(--nv-success) 34%, var(--nv-border)) !important;
+}
+.admin-layout .alert-warning {
+  color: var(--nv-warning) !important;
+  background: color-mix(in srgb, var(--nv-warning) 12%, var(--nv-surface)) !important;
+  border-color: color-mix(in srgb, var(--nv-warning) 34%, var(--nv-border)) !important;
+}
+.admin-layout .alert-danger,
+.admin-layout .alert-error {
+  color: var(--nv-danger) !important;
+  background: color-mix(in srgb, var(--nv-danger) 12%, var(--nv-surface)) !important;
+  border-color: color-mix(in srgb, var(--nv-danger) 34%, var(--nv-border)) !important;
+}
+.admin-layout .alert-info {
+  color: var(--nv-brand) !important;
+  background: color-mix(in srgb, var(--nv-brand) 12%, var(--nv-surface)) !important;
+  border-color: color-mix(in srgb, var(--nv-brand) 34%, var(--nv-border)) !important;
+}
+
 /* Readability floor: legacy metadata and dense chart annotations stay at 12px minimum. */
 .admin-layout :where(
   small,
