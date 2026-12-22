@@ -672,70 +672,101 @@ export class AIPanel {
     async loadMLObservability(period = 'month') {
         const host = document.getElementById('mlObservabilityPanel');
         if (!host) return null;
-        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, ch => ({
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
             '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-        }[ch]));
-        host.innerHTML = '<div style="padding:10px;color:#64748b;font-size:12px;">Загрузка исторической аналитики ML…</div>';
+        }[char]));
+        const formatMetric = (value, digits = 2) => {
+            if (value == null || value === '') return '—';
+            const numeric = Number(value);
+            return Number.isFinite(numeric) ? numeric.toFixed(digits) : '—';
+        };
+        const safePeriod = ['day', 'week', 'month'].includes(period) ? period : 'month';
+        const periods = [{ value: 'day', label: 'Дни' }, { value: 'week', label: 'Недели' }, { value: 'month', label: 'Месяцы' }];
+        host.innerHTML = '<div class="nevz-ml-loading" role="status">Загрузка исторической аналитики ML…</div>';
         try {
             const [analyticsResponse, compareResponse] = await Promise.all([
-                authFetch(`${this.API_BASE}/ai/ml-training/analytics?period=${encodeURIComponent(period)}&limit=24`),
+                authFetch(`${this.API_BASE}/ai/ml-training/analytics?period=${encodeURIComponent(safePeriod)}&limit=24`),
                 authFetch(`${this.API_BASE}/ai/ml-training/compare-versions?limit=20`)
             ]);
             const analytics = analyticsResponse.ok ? await analyticsResponse.json() : null;
             const comparison = compareResponse.ok ? await compareResponse.json() : null;
             if (!analyticsResponse.ok) throw new Error('Историческая аналитика API недоступна');
-            const trend = analytics.trend || [];
-            const maxMae = Math.max(0.001, ...trend.map(item => Number(item.mae) || 0));
-            const trendHtml = trend.length ? trend.map(item => `
-                <div style="display:grid;grid-template-columns:76px minmax(70px,1fr) 65px 65px;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid #e2e8f0;font-size:11px;">
-                    <span>${escapeHtml(item.period)}</span>
-                    <div style="height:7px;background:#e2e8f0;border-radius:8px;overflow:hidden;">
-                        <div style="height:100%;width:${Math.max(1, Math.min(100, Number(item.mae) / maxMae * 100))}%;background:#0ea5e9;border-radius:8px;"></div>
-                    </div>
-                    <b>MAE ${Number(item.mae).toFixed(2)}</b>
-                    <span>RMSE ${Number(item.rmse).toFixed(2)}</span>
-                </div>`).join('') : '<div style="padding:10px 0;color:#64748b;font-size:12px;">Пока нет пар «сохранённый прогноз + фактическое завершение». История начнёт накапливаться автоматически.</div>';
-            const dims = analytics.dimensions || {};
-            const dimLabels = { post: 'Посты', shift: 'Смены', brigade_id: 'Бригады', operation_type: 'Типы операций' };
-            const dimensionsHtml = Object.keys(dimLabels).map(key => {
-                const values = dims[key] || [];
+
+            const trend = Array.isArray(analytics.trend) ? analytics.trend : [];
+            const maxMae = Math.max(0.001, ...trend.map((item) => Number(item.mae) || 0));
+            const trendHtml = trend.length ? trend.map((item) => {
+                const mae = Number(item.mae);
+                const width = Number.isFinite(mae) ? Math.max(0, Math.min(100, mae / maxMae * 100)) : 0;
                 return `
-                    <div style="min-width:190px;flex:1;padding:9px;border:1px solid #e2e8f0;border-radius:8px;">
-                        <div style="font-weight:700;font-size:12px;margin-bottom:6px;">${dimLabels[key]}</div>
-                        ${values.length ? values.slice(0, 8).map(item => `
-                            <div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;padding:4px 0;">
-                                <span>${escapeHtml(item.key)}</span><b>MAE ${Number(item.mae).toFixed(2)} · n=${item.samples}</b>
-                            </div>`).join('') : '<div style="font-size:11px;color:#94a3b8;">Нет сохранённых значений измерения</div>'}
+                    <div class="nevz-ml-trend-row">
+                        <time class="nevz-ml-trend-period">${escapeHtml(item.period)}</time>
+                        <div class="nevz-ml-trend-track" role="progressbar" aria-label="Относительная ошибка MAE"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(width)}">
+                            <span style="width:${width.toFixed(1)}%"></span>
+                        </div>
+                        <b class="nevz-ml-trend-mae">MAE ${formatMetric(item.mae)}</b>
+                        <span class="nevz-ml-trend-rmse">RMSE ${formatMetric(item.rmse)}</span>
                     </div>`;
+            }).join('') : '<div class="nevz-ml-empty">Пока нет пар «сохранённый прогноз + фактическое завершение». История начнёт накапливаться автоматически.</div>';
+
+            const dimensions = analytics.dimensions || {};
+            const labels = { post: 'Посты', shift: 'Смены', brigade_id: 'Бригады', operation_type: 'Типы операций' };
+            const dimensionsHtml = Object.entries(labels).map(([key, label]) => {
+                const values = Array.isArray(dimensions[key]) ? dimensions[key] : [];
+                const rows = values.slice(0, 8).map((item) => `
+                    <div class="nevz-ml-dimension-row">
+                        <span>${escapeHtml(item.key)}</span>
+                        <b>MAE ${formatMetric(item.mae)} · n=${Number(item.samples) || 0}</b>
+                    </div>`).join('');
+                return `<section class="nevz-ml-dimension-card"><h5>${label}</h5>${rows || '<p class="nevz-ml-empty-inline">Нет сохранённых значений измерения</p>'}</section>`;
             }).join('');
-            const versions = comparison?.versions || [];
-            const versionsHtml = versions.length ? versions.map(item => `
-                <div style="display:grid;grid-template-columns:minmax(120px,1fr) 70px 70px 70px;gap:8px;padding:7px 0;border-bottom:1px solid #e2e8f0;font-size:11px;">
-                    <span><b>${escapeHtml(item.version)}</b> · ${escapeHtml(item.status)}</span>
-                    <b>${item.available ? Number(item.mae).toFixed(3) : '—'} MAE</b>
-                    <span>${item.available ? Number(item.rmse).toFixed(3) : '—'} RMSE</span>
-                    <span>n=${item.samples || '—'}</span>
-                </div>`).join('') : '<div style="font-size:12px;color:#64748b;padding:8px 0;">Нет доступных production-артефактов для сравнения.</div>';
+
+            const versions = Array.isArray(comparison?.versions) ? comparison.versions : [];
+            const versionsHtml = versions.length ? versions.map((item) => `
+                <div class="nevz-ml-version-compare-row">
+                    <div class="nevz-ml-version-name"><b>${escapeHtml(item.version)}</b><span>${escapeHtml(item.status)}</span></div>
+                    <b>${item.available ? formatMetric(item.mae, 3) : '—'} <small>MAE</small></b>
+                    <span>${item.available ? formatMetric(item.rmse, 3) : '—'} <small>RMSE</small></span>
+                    <span>n=${Number(item.samples) || '—'}</span>
+                </div>`).join('') : '<div class="nevz-ml-empty">Нет доступных production-артефактов для сравнения.</div>';
+
+            const buttons = periods.map((item) => `
+                <button class="nevz-ml-period ${safePeriod === item.value ? 'is-active' : ''}" type="button"
+                    aria-pressed="${safePeriod === item.value ? 'true' : 'false'}"
+                    onclick="window.aiPanel&&window.aiPanel.loadMLObservability('${item.value}')">${item.label}</button>`).join('');
+            const matched = Number(analytics.matched_prediction_samples) || 0;
+            const unmatched = Number(analytics.unmatched_feedback_records) || 0;
             host.innerHTML = `
-                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px;">
-                    <div style="font-size:12px;color:#475569;">Фактические пары прогноз/результат: <b>${analytics.matched_prediction_samples || 0}</b> · Факты без прогноза: <b>${analytics.unmatched_feedback_records || 0}</b></div>
-                    <div style="display:flex;gap:5px;">
-                        ${[['day','Дни'],['week','Недели'],['month','Месяцы']].map(([value,label]) => `<button class="btn btn-ghost btn-sm" type="button" onclick="window.aiPanel&&window.aiPanel.loadMLObservability('${value}')" style="${period===value?'background:#e0f2fe;color:#075985;':''}">${label}</button>`).join('')}
+                <div class="nevz-ml-observability">
+                    <div class="nevz-ml-observability-head">
+                        <div class="nevz-ml-observability-summary">
+                            <span>Прогнозы с подтверждённым результатом</span>
+                            <strong>${matched.toLocaleString('ru-RU')}</strong>
+                            <small>Фактов без прогноза: ${unmatched.toLocaleString('ru-RU')}</small>
+                        </div>
+                        <div class="nevz-ml-period-switch" role="group" aria-label="Период аналитики">${buttons}</div>
                     </div>
-                </div>
-                <div style="font-size:12px;font-weight:700;margin:8px 0;">Динамика ошибок прогноза</div>
-                ${trendHtml}
-                <div style="font-size:11px;color:#64748b;margin-top:6px;">MAE — средняя абсолютная ошибка; RMSE сильнее учитывает крупные промахи. Знак bias показывает систематическое завышение или занижение прогноза.</div>
-                <div style="font-size:12px;font-weight:700;margin:14px 0 7px;">Ошибки по производственным разрезам</div>
-                <div style="display:flex;flex-wrap:wrap;gap:8px;">${dimensionsHtml}</div>
-                <div style="font-size:12px;font-weight:700;margin:14px 0 7px;">Сравнение версий на одном holdout</div>
-                <div style="font-size:11px;color:#64748b;margin-bottom:6px;">${comparison?.holdout_samples || 0} одинаковых последних хронологических примеров · ${escapeHtml(comparison?.holdout_from || '—')} — ${escapeHtml(comparison?.holdout_to || '—')}</div>
-                ${versionsHtml}
-                <div style="font-size:11px;color:#64748b;margin-top:8px;">${escapeHtml(analytics.note || '')}</div>
-            `;
+                    <section class="nevz-ml-observability-section">
+                        <div class="nevz-ml-section-heading">
+                            <div><h4>Динамика ошибок прогноза</h4><p>Чем ниже MAE и RMSE, тем точнее прогноз на накопленных фактах.</p></div>
+                            <span class="nevz-ml-section-tag">${trend.length} период(ов)</span>
+                        </div>
+                        <div class="nevz-ml-trend-list">${trendHtml}</div>
+                        <p class="nevz-ml-footnote">MAE — средняя абсолютная ошибка; RMSE сильнее учитывает крупные промахи. Знак bias показывает систематическое завышение или занижение прогноза.</p>
+                    </section>
+                    <section class="nevz-ml-observability-section">
+                        <div class="nevz-ml-section-heading"><div><h4>Ошибки по производственным разрезам</h4><p>Разбивка помогает находить посты, смены и типы операций с большим отклонением.</p></div></div>
+                        <div class="nevz-ml-dimensions">${dimensionsHtml}</div>
+                    </section>
+                    <section class="nevz-ml-observability-section">
+                        <div class="nevz-ml-section-heading"><div><h4>Сравнение версий на одном holdout</h4><p>${Number(comparison?.holdout_samples) || 0} одинаковых последних примеров · ${escapeHtml(comparison?.holdout_from || '—')} — ${escapeHtml(comparison?.holdout_to || '—')}</p></div></div>
+                        <div class="nevz-ml-version-compare">${versionsHtml}</div>
+                    </section>
+                    ${analytics.note ? `<p class="nevz-ml-footnote">${escapeHtml(analytics.note)}</p>` : ''}
+                </div>`;
             return { analytics, comparison };
         } catch (error) {
-            host.innerHTML = `<div style="color:#b45309;font-size:12px;padding:8px 0;">Не удалось загрузить ML-аналитику: ${escapeHtml(error.message || error)}</div>`;
+            host.innerHTML = `<div class="nevz-ml-empty is-error" role="alert">Не удалось загрузить ML-аналитику: ${escapeHtml(error.message || error)}</div>`;
             return null;
         }
     }
@@ -743,62 +774,108 @@ export class AIPanel {
     async loadTrainingManager() {
         const host = document.getElementById('mlTrainingManagerPanel');
         if (!host) return null;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const formatMetric = (value, digits = 3) => {
+            if (value == null || value === '') return '—';
+            const numeric = Number(value);
+            return Number.isFinite(numeric) ? numeric.toFixed(digits) : '—';
+        };
+        const formatDate = (value) => escapeHtml(value ? String(value).replace('T', ' ').slice(0, 16) : '—');
+        const statusClass = (status) => ({
+            success: 'is-success', completed: 'is-success', failed: 'is-danger',
+            error: 'is-danger', running: 'is-info', skipped: 'is-muted'
+        }[String(status || '').toLowerCase()] || 'is-muted');
+
+        host.innerHTML = '<div class="nevz-ml-loading" role="status">Загрузка состояния менеджера обучения…</div>';
         try {
             const response = await authFetch(`${this.API_BASE}/ai/ml-training/status`);
             const data = await response.json();
             if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
-            const latest = data.latest_run || {};
             const historyResponse = await authFetch(`${this.API_BASE}/ai/ml-training/history?limit=10`);
             const historyPayload = historyResponse.ok ? await historyResponse.json() : { runs: [] };
-            const history = (historyPayload.runs || []).map(run =>
-                `<div style="display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:10px;padding:7px 0;border-bottom:1px solid #e5e7eb;font-size:12px;align-items:center;">
-                    <span>${String(run.started_at || '').replace('T',' ').slice(0,16)}</span>
-                    <span>${String(run.message || run.status)}</span>
-                    <b>${String(run.status || '—')}</b>
-                 </div>`
-            ).join('');
-            const versions = (data.versions || []).map(v => {
-                let metrics = {};
-                try { metrics = JSON.parse(v.metrics_json || '{}'); } catch (_) {}
-                const anomaly = metrics.anomaly_detection || {};
-                const anomalySummary = anomaly.available
-                    ? `Аномалии на holdout: ${anomaly.anomaly_count}/${anomaly.validation_samples} (${(Number(anomaly.anomaly_rate || 0) * 100).toFixed(1)}%). Это диагностика без размеченных меток, не accuracy.`
-                    : 'Диагностика аномалий недоступна';
+            const latest = data.latest_run || {};
+
+            const history = (Array.isArray(historyPayload.runs) ? historyPayload.runs : []).map((run) => {
+                const runStatus = String(run.status || '—');
                 return `
-                  <div style="padding:9px 0;border-bottom:1px solid #e5e7eb;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
-                      <span><b>${String(v.version)}</b> · ${String(v.status)}</span>
-                      <span>${v.validation_mae == null ? '—' : Number(v.validation_mae).toFixed(3)} MAE
-                        ${v.dataset_kind === 'production' && v.status !== 'active' ? `<button type="button" class="btn btn-ghost btn-sm" onclick="window.aiPanel&&window.aiPanel.rollbackModelVersion('${String(v.version)}')">Восстановить</button>` : ''}
-                      </span>
-                    </div>
-                    <div style="font-size:11px;color:#64748b;margin-top:5px;line-height:1.5;">
-                      Baseline MAE: ${metrics.baseline_mae == null ? '—' : Number(metrics.baseline_mae).toFixed(3)}
-                      · RMSE: ${metrics.candidate_rmse == null ? '—' : Number(metrics.candidate_rmse).toFixed(3)}
-                      · Выборка: ${metrics.train_samples || '—'} / ${metrics.validation_samples || '—'}
-                      · Train/validation MAE: ${metrics.train_mae == null ? '—' : Number(metrics.train_mae).toFixed(3)} / ${metrics.validation_mae == null ? '—' : Number(metrics.validation_mae).toFixed(3)}
-                      · Overfit: ${metrics.overfit_warning ? 'возможен' : 'не выявлен'} (Δ ${metrics.overfit_gap_mae == null ? '—' : Number(metrics.overfit_gap_mae).toFixed(3)})
-                      <br>${anomalySummary}
-                    </div>
-                  </div>`;
+                    <div class="nevz-ml-history-row">
+                        <time>${formatDate(run.started_at)}</time>
+                        <span class="nevz-ml-history-message">${escapeHtml(run.message || runStatus)}</span>
+                        <span class="nevz-ml-run-status ${statusClass(runStatus)}">${escapeHtml(runStatus)}</span>
+                    </div>`;
             }).join('');
+
+            const versions = (Array.isArray(data.versions) ? data.versions : []).map((version) => {
+                let metrics = {};
+                try {
+                    metrics = typeof version.metrics_json === 'string'
+                        ? JSON.parse(version.metrics_json || '{}')
+                        : (version.metrics_json || {});
+                } catch (_) { metrics = {}; }
+                const anomaly = metrics.anomaly_detection || {};
+                const anomalyRate = Number(anomaly.anomaly_rate);
+                const anomalyText = anomaly.available
+                    ? `Аномалии на holdout: ${Number(anomaly.anomaly_count) || 0}/${Number(anomaly.validation_samples) || 0} (${Number.isFinite(anomalyRate) ? (anomalyRate * 100).toFixed(1) : '—'}%). Это диагностика без размеченных меток, не accuracy.`
+                    : 'Диагностика аномалий недоступна';
+                const versionId = String(version.version || '—');
+                const safeVersion = escapeHtml(versionId);
+                const versionStatus = String(version.status || '—');
+                const isActive = versionStatus === 'active';
+                const canRollback = version.dataset_kind === 'production' && !isActive
+                    && /^[a-zA-Z0-9T:_-]+$/.test(versionId);
+
+                return `
+                    <article class="nevz-ml-training-version">
+                        <div class="nevz-ml-training-version-head">
+                            <div class="nevz-ml-training-version-name">
+                                <b>${safeVersion}</b>
+                                <span class="nevz-ml-version-status ${isActive ? 'is-active' : 'is-idle'}">${escapeHtml(versionStatus)}</span>
+                            </div>
+                            <div class="nevz-ml-training-version-actions">
+                                <span class="nevz-ml-primary-metric">${formatMetric(version.validation_mae)} <small>MAE</small></span>
+                                ${canRollback ? `<button type="button" class="btn btn-ghost btn-sm" data-ml-rollback="${safeVersion}">Восстановить</button>` : ''}
+                            </div>
+                        </div>
+                        <div class="nevz-ml-training-metrics">
+                            <span>Baseline MAE: <b>${formatMetric(metrics.baseline_mae)}</b></span>
+                            <span>RMSE: <b>${formatMetric(metrics.candidate_rmse)}</b></span>
+                            <span>Выборка: <b>${Number(metrics.train_samples) || '—'} / ${Number(metrics.validation_samples) || '—'}</b></span>
+                            <span>Train / validation MAE: <b>${formatMetric(metrics.train_mae)} / ${formatMetric(metrics.validation_mae)}</b></span>
+                            <span>Overfit: <b>${metrics.overfit_warning ? 'возможен' : 'не выявлен'}</b> · Δ ${formatMetric(metrics.overfit_gap_mae)}</span>
+                        </div>
+                        <p class="nevz-ml-anomaly-note">${escapeHtml(anomalyText)}</p>
+                    </article>`;
+            }).join('');
+
+            const activeVersion = escapeHtml(data.active_version || 'Не опубликована');
+            const datasetKind = data.dataset_kind === 'synthetic_demo' ? 'Демо / синтетика' : 'Производственные данные';
+            const latestStatus = String(latest.status || 'Нет запусков');
+            const minSamples = Number(data.min_samples) || 40;
+
             host.innerHTML = `
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px;">
-                <div class="card" style="padding:12px;"><small>Активная версия</small><div style="font-size:18px;font-weight:700;">${data.active_version || 'Не опубликована'}</div></div>
-                <div class="card" style="padding:12px;"><small>Тип данных</small><div style="font-size:16px;font-weight:700;">${data.dataset_kind === 'synthetic_demo' ? 'Демо / синтетика' : 'Производственные'}</div></div>
-                <div class="card" style="padding:12px;"><small>Последний запуск</small><div style="font-size:13px;font-weight:700;">${data.last_run_at || 'Ещё не запускалось'}</div></div>
-              </div>
-              <div style="font-size:13px;color:#475569;margin-bottom:10px;">Расписание: ежедневно в 02:00 UTC · следующий запуск: ${data.next_run_at || "—"}. Минимум ${data.min_samples || 40} подтверждённых фактов. Без новых фактов обучение пропускается; демо-версии не заменяют производственную модель.</div>
-              <div style="font-size:13px;margin-bottom:8px;"><b>Последний результат:</b> ${latest.message || 'Нет запусков'}</div>
-              <div style="font-size:13px;margin:12px 0 4px;"><b>История запусков</b></div>
-              ${history || '<div style="color:#64748b;font-size:13px;padding:8px 0;">Запусков пока нет</div>'}
-              <div style="font-size:13px;margin-top:12px;"><b>Версии моделей</b></div>
-              ${versions || '<div style="color:#64748b;font-size:13px;padding:8px 0;">История пока пуста</div>'}
-            `;
+                <div class="nevz-ml-training">
+                    <div class="nevz-ml-training-kpis">
+                        <article class="nevz-ml-training-kpi"><span class="nevz-ml-kpi-label">Активная версия</span><strong>${activeVersion}</strong><small>${data.active_version ? 'Опубликована' : 'Нет активного production-артефакта'}</small></article>
+                        <article class="nevz-ml-training-kpi"><span class="nevz-ml-kpi-label">Источник данных</span><strong>${escapeHtml(datasetKind)}</strong><small>${data.dataset_kind === 'synthetic_demo' ? 'Не используется как production-модель' : 'Обучение на производственных фактах'}</small></article>
+                        <article class="nevz-ml-training-kpi"><span class="nevz-ml-kpi-label">Последний запуск</span><strong>${formatDate(data.last_run_at)}</strong><small>Следующий: ${formatDate(data.next_run_at)}</small></article>
+                    </div>
+                    <div class="nevz-ml-training-note"><span class="nevz-ml-note-icon" aria-hidden="true">i</span><p>Плановый цикл: ежедневно в 02:00 UTC. Для допуска к обучению требуется минимум ${minSamples} подтверждённых фактов. Если новых фактов недостаточно, запуск пропускается; демо-версии не заменяют производственную модель.</p></div>
+                    <section class="nevz-ml-training-block">
+                        <div class="nevz-ml-section-heading"><div><h4>Последний результат</h4><p>Состояние и итог последней проверки.</p></div><span class="nevz-ml-run-status ${statusClass(latestStatus)}">${escapeHtml(latestStatus)}</span></div>
+                        <div class="nevz-ml-latest-message">${escapeHtml(latest.message || 'Обучение ещё не запускалось.')}</div>
+                    </section>
+                    <section class="nevz-ml-training-block"><div class="nevz-ml-section-heading"><div><h4>История запусков</h4><p>Последние десять попыток проверки и обучения.</p></div></div><div class="nevz-ml-history">${history || '<div class="nevz-ml-empty">Запусков пока нет.</div>'}</div></section>
+                    <section class="nevz-ml-training-block"><div class="nevz-ml-section-heading"><div><h4>Версии моделей</h4><p>Метрики качества и возможность возврата к предыдущей production-версии.</p></div></div><div class="nevz-ml-training-versions">${versions || '<div class="nevz-ml-empty">История версий пока пуста.</div>'}</div></section>
+                </div>`;
+            host.querySelectorAll('[data-ml-rollback]').forEach((button) => {
+                button.addEventListener('click', () => this.rollbackModelVersion(button.dataset.mlRollback));
+            });
             this.loadMLObservability('month');
             return data;
         } catch (error) {
-            host.innerHTML = `<div style="color:#b45309;font-size:13px;padding:10px;">Менеджер обучения недоступен: ${String(error.message || error)}</div>`;
+            host.innerHTML = `<div class="nevz-ml-empty is-error" role="alert">Менеджер обучения недоступен: ${escapeHtml(error.message || error)}</div>`;
             return null;
         }
     }

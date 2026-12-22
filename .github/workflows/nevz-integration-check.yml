@@ -232,6 +232,13 @@ jobs:
           assert.match(polish, /\.nevz-gantt-popup/);
           assert.match(polish, /#ganttChart \.grid-background/);
           assert.match(polish, /--nv-surface/);
+          assert.match(aiPanel, /class="nevz-ml-observability"/);
+          assert.match(aiPanel, /class="nevz-ml-training"/);
+          assert.match(aiPanel, /escapeHtml\(run\.message \|\| runStatus\)/);
+          assert.match(aiPanel, /data-ml-rollback=/);
+          assert.match(polish, /#ai-tab \.nevz-ml-training-kpis/);
+          assert.match(polish, /#ai-tab \.nevz-ml-trend-row/);
+          assert.match(polish, /@media \(max-width: 480px\)/);
           assert.doesNotMatch(adminMain, /background:#fff;border-radius:14px;padding:22px;width:min\(420px,94vw\)/);
 
           assert.match(workerHtml, /css\/nevz-role-polish\.css/);

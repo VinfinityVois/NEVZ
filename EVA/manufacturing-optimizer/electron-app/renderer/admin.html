@@ -1187,7 +1187,7 @@
                     <h4 style="font-size:13px;color:#6b7280;margin:0 0 8px 0;">ML Модели</h4>
                     <div id="aiModelStatus">Загрузка...</div>
                 </div>
-                <div class="card" style="margin-bottom:16px; width:100%; grid-column:1 / -1;">
+                <div class="card nevz-ml-workspace">
                     <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;">
                         <h3 class="card-title">🔎 Объяснимость модели задержек</h3>
                         <button type="button" class="btn btn-outline btn-sm"
@@ -1195,25 +1195,25 @@
                             Обновить
                         </button>
                     </div>
-                    <section class="card" style="margin-top:14px;padding:14px;border:1px solid #cbd5e1;">
+                    <section class="card nevz-ml-manager-section">
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
                             <div>
                                 <h3 class="card-title" style="margin:0;">ML Training Manager</h3>
-                                <p style="font-size:12px;color:#64748b;margin:5px 0 0;">Ежедневный цикл обучения, независимая проверка качества и версии модели</p>
+                                <p class="nevz-ml-manager-description">Ежедневный цикл обучения, независимая проверка качества и версии модели</p>
                             </div>
                             <button type="button" class="btn btn-primary btn-sm" id="mlTrainingRunBtn"
                                 onclick="window.aiPanel&&window.aiPanel.runManagedTraining()">Запустить проверку и обучение</button>
                         </div>
-                        <div id="mlTrainingManagerPanel" style="margin-top:12px;">
+                        <div id="mlTrainingManagerPanel" class="nevz-ml-training-host">
                             <div style="font-size:13px;color:#64748b;">Загрузка состояния менеджера обучения…</div>
                         </div>
                         <button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px;"
                             onclick="window.aiPanel&&window.aiPanel.loadTrainingManager()">Обновить состояние</button>
                     </section>
-                    <section class="card" style="margin-top:14px;padding:14px;border:1px solid #cbd5e1;">
+                    <section class="card nevz-ml-manager-section">
                         <h3 class="card-title" style="margin:0 0 5px;">Историческое качество ML</h3>
-                        <p style="font-size:12px;color:#64748b;margin:0 0 10px;">Динамика MAE/RMSE, ошибки по производственным разрезам и сопоставление версий на общей проверочной выборке.</p>
-                        <div id="mlObservabilityPanel">
+                        <p class="nevz-ml-observability-description">Динамика MAE/RMSE, ошибки по производственным разрезам и сопоставление версий на общей проверочной выборке.</p>
+                        <div id="mlObservabilityPanel" class="nevz-ml-observability-host">
                             <div style="font-size:12px;color:#64748b;">Ожидание данных ML-аналитики…</div>
                         </div>
                     </section>
