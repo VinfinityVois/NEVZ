@@ -82,6 +82,18 @@
   font-size: 12px !important;
   line-height: 1.45;
 }
+/* Runtime legacy surfaces are tagged by nevz-responsive-ui.js on every role screen. */
+html[data-theme="dark"] .nevz-legacy-bright-surface {
+  color: var(--nevz-text-soft) !important;
+  background: var(--nevz-panel-2) !important;
+  background-image: none !important;
+  border-color: var(--nevz-line) !important;
+  box-shadow: var(--nevz-shadow);
+}
+html[data-theme="dark"] .nevz-legacy-dark-text {
+  color: var(--nevz-text-soft) !important;
+}
+
 /* Readability floor for legacy role widgets and compact status metadata. */
 .hub-layout :where(
   .hub-sub,
