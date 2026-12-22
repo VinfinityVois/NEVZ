@@ -166,10 +166,15 @@ if ((Split-Path -Leaf $VenvScripts) -ieq 'Scripts') {
     $env:PATH = $VenvScripts + [IO.Path]::PathSeparator + $env:PATH
 }
 
+$AdminPasswordHash = & $PythonExe -c "from password_security import hash_password; import sys; print(hash_password(sys.argv[1]))" $AdminPassword
+if ($LASTEXITCODE -ne 0 -or -not $AdminPasswordHash) {
+    throw 'Could not hash the temporary admin password.'
+}
+
 $env:NEVZ_UI_QA = '1'
 $env:NEVZ_UI_QA_DB_PATH = $QaDb
-$env:NEVZ_ADMIN_PASSWORD = $AdminPassword
-$env:NEVZ_ADMIN_PASSWORD_HASH = ''
+$env:NEVZ_ADMIN_PASSWORD = ''
+$env:NEVZ_ADMIN_PASSWORD_HASH = $AdminPasswordHash
 $env:NEVZ_TEST_ADMIN_PASSWORD = $AdminPassword
 
 Write-Section 'Start isolated Electron instance'
