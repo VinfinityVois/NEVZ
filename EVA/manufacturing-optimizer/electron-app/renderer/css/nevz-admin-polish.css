@@ -464,6 +464,119 @@ html[data-theme="light"] .admin-layout .modal-overlay { background: rgba(29, 48,
 }
 .admin-layout .nevz-collapse-toggle svg { display: block; }
 
+/* Readability floor: legacy metadata and dense chart annotations stay at 12px minimum. */
+.admin-layout :where(
+  small,
+  .small,
+  .muted,
+  .text-muted,
+  .form-hint,
+  .help-text,
+  .calendar-field > span,
+  .calendar-hint,
+  .calendar-day-empty,
+  .calendar-break-label,
+  .calendar-check,
+  .calendar-exception-row,
+  .calendar-policy-operation strong,
+  .calendar-policy-operation span,
+  .calendar-policy-duration,
+  .calendar-load-grid > *,
+  .calendar-timeline-axis,
+  .calendar-timeline-bar,
+  .calendar-plan-history-details small,
+  .calendar-bucket-table th,
+  .calendar-bucket-table td,
+  .optimization-result-eyebrow,
+  .optimization-result-saving span,
+  .optimization-flow-node span,
+  .optimization-flow-node small,
+  .optimization-result-bar-row,
+  .optimization-result-note,
+  .simulation-eyebrow,
+  .qwen-eyebrow,
+  .simulation-state-pill,
+  .simulation-clock-block span,
+  .simulation-clock-block small,
+  .simulation-control-actions button,
+  .simulation-speed-control,
+  .simulation-step-control,
+  .simulation-progress-meta,
+  .simulation-calendar-note,
+  .simulation-kpi-grid span,
+  .simulation-section-heading p,
+  .simulation-section-heading > span,
+  .sim-resource-top strong,
+  .sim-resource-top span,
+  .sim-resource-card small,
+  .sim-task-main strong,
+  .sim-task-main span,
+  .sim-task-main small,
+  .sim-task-progress b,
+  .simulation-event-form label,
+  .simulation-event-form .input,
+  .simulation-event-form button,
+  .sim-event-row time,
+  .sim-event-row span,
+  .sim-muted,
+  .simulation-disclaimer,
+  .qwen-assistant-header p,
+  .qwen-status,
+  .qwen-message strong,
+  .qwen-message div,
+  .qwen-composer textarea,
+  .qwen-setup-hint,
+  .node-info-section h5,
+  .node-info-empty,
+  .node-info-muted,
+  .node-info-warning,
+  .node-info-label,
+  .node-info-value,
+  .gantt-schedule-info,
+  .gantt-control,
+  .gantt-legend,
+  .gantt-empty-state small,
+  .chat-bubble .b-meta,
+  .chat-thread-item .unread-pill,
+  .admin-sidebar-summary__updated,
+  .admin-sidebar-summary__footer,
+  .notif-dot,
+  .load-indicator,
+  .worker-skill,
+  .worker-skill-more,
+  .brigadier-tag,
+  .load-stat,
+  .stat-mini .stat-label,
+  .schedule-task-priority,
+  .schedule-task-status,
+  .task-priority
+) {
+  font-size: max(12px, 1em) !important;
+  line-height: 1.4;
+}
+
+.admin-layout .admin-sidebar-summary__updated,
+.admin-layout .chat-bubble .b-meta,
+.admin-layout .gantt-legend,
+.admin-layout .calendar-hint,
+.admin-layout .optimization-result-note { color: var(--nv-muted) !important; }
+
+.admin-layout #ganttChart .lower-text,
+.admin-layout #ganttChart .upper-text,
+.admin-layout #ganttChart .bar-label,
+.admin-layout #ganttChart .bar-wrapper .bar-label {
+  font-size: 12px !important;
+}
+
+/* Tiny unread counters get a matching, legible hit area. */
+.admin-layout .notif-dot {
+  min-width: 18px !important;
+  height: 18px !important;
+  padding: 0 5px !important;
+  border-radius: 9px !important;
+  line-height: 18px !important;
+}
+
 /* Keep decorative effects restrained and fully honor reduced-motion preferences. */
 @media (hover: none) {
   #dashboard-tab .stat-card:hover { transform: none; }
