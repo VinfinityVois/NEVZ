@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - "feature/admin-panel-development"
+  pull_request:
+    branches:
+      - "feature/nevz-ai-analytics-workspace"
   workflow_dispatch:
 
 permissions:
