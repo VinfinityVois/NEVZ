@@ -545,6 +545,16 @@
               <div class="card">
                 <div class="card-header"><h2>Запрос администратору</h2></div>
                 <div class="card-body form-stack">
+                  <div class="form-group">
+                    <label for="reqTemplate">Шаблон обращения</label>
+                    <select class="input" id="reqTemplate">
+                      <option value="">— свой текст —</option>
+                      <option value="profile">Обновить профиль</option>
+                      <option value="password">Проблема с паролем</option>
+                      <option value="task">Вопрос по задаче</option>
+                      <option value="other">Другое</option>
+                    </select>
+                  </div>
                   <div class="form-group"><label>Тема</label><input class="input" id="bgSubject" placeholder="Изменить email / данные…"></div>
                   <div class="form-group"><label>Причина</label><textarea class="input textarea" id="rptBody" rows="4"></textarea></div>
                   <button type="button" class="btn btn-primary" id="bgSendReportBtn">Отправить</button>
