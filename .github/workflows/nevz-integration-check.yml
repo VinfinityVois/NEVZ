@@ -175,6 +175,15 @@ jobs:
           assert.match(polish, /prefers-reduced-motion/);
           assert.match(responsive, /normalizeEmojiIcons/);
           assert.match(responsive, /applyLegacyThemeCompatibility/);
+          assert.match(responsive, /\.modal, \.modal-overlay, \.chat-new-overlay, \.notifications-container/);
+          assert.match(responsive, /\.notifications-container, \.notifications-container \*/);
+          assert.match(polish, /html\[data-theme="dark"\] \.nevz-legacy-bright-surface/);
+          assert.match(polish, /\.notifications-container \.notification/);
+          assert.match(polish, /\.chat-new-overlay \.card/);
+          assert.match(polish, /#graph-tab \.graph-rpg-container/);
+          assert.match(polish, /#reports-tab \.reports-compare-wrap/);
+          assert.match(polish, /#settings-tab \.settings-ui-grid/);
+          assert.match(polish, /#simulation-tab \.simulation-control-actions/);
           assert.match(responsive, /applyChartPalette/);
           assert.match(responsive, /aria-expanded/);
           assert.match(responsive, /focusable/);
