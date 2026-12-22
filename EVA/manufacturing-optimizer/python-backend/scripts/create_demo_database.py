@@ -176,8 +176,8 @@ def main() -> int:
         # 14 дней истории дают 504 синтетических факта, 90 дней вперёд —
         # 3 240 плановых операций. Это отдельная демо-БД, не производственный журнал.
         columns = {row[1] for row in conn.execute("PRAGMA table_info(operations)")}
-        if "demo_shift_id" not in columns:
-            conn.execute("ALTER TABLE operations ADD COLUMN demo_shift_id TEXT")
+        if "shift_id" not in columns:
+            conn.execute("ALTER TABLE operations ADD COLUMN shift_id TEXT")
         operation_number = 200000
         previous_by_post = {post: None for post in range(1, 7)}
         for day_index in range(-HISTORICAL_DAYS, PLANNING_HORIZON_DAYS):
@@ -226,7 +226,7 @@ def main() -> int:
                             post, op_number, prev_ops, next_ops, name, drawing, labor_hours,
                             people_count, duration, brigade_id, location, time_reserve, status,
                             priority, start_date, end_date, actual_start, actual_end,
-                            assigned_workers, notes, demo_shift_id
+                            assigned_workers, notes, shift_id
                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                         (
                             post, number,
@@ -283,7 +283,7 @@ def main() -> int:
         counts = {
             "brigades": conn.execute("SELECT COUNT(*) FROM brigades").fetchone()[0],
             "posts": conn.execute("SELECT COUNT(DISTINCT post) FROM operations").fetchone()[0],
-            "shift_slots": conn.execute("SELECT COUNT(DISTINCT demo_shift_id) FROM operations").fetchone()[0],
+            "shift_slots": conn.execute("SELECT COUNT(DISTINCT shift_id) FROM operations").fetchone()[0],
             "planning_days": conn.execute("SELECT COUNT(DISTINCT substr(start_date,1,10)) FROM operations").fetchone()[0],
             "workers": conn.execute("SELECT COUNT(*) FROM workers").fetchone()[0],
             "operations": conn.execute("SELECT COUNT(*) FROM operations").fetchone()[0],
