@@ -214,8 +214,8 @@
 
   function isSemanticStatusElement(element) {
     var className = typeof element.className === 'string' ? element.className : '';
-    return /(?:^|[-_\s])(status|priority|critical|danger|success|warning|badge)(?:$|[-_\s])/i.test(className)
-      || !!element.closest('.status-badge,.op-status,.priority-badge,.calendar-status,.badge,.status-pill,.alert');
+    return /(?:^|[-_\s])(status|priority|critical|danger|success|warning|info|error|overdue|badge)(?:$|[-_\s])/i.test(className)
+      || !!element.closest('.status-badge,.op-status,.priority-badge,.calendar-status,.badge,.status-pill');
   }
 
   function isLegacyBrightSurface(element) {
