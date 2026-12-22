@@ -637,9 +637,9 @@ html[data-theme="light"] .modal-overlay { background: rgba(29, 48, 70, .28) !imp
 #simulation-tab .sim-task-main strong { white-space: normal; overflow-wrap: anywhere; }
 #simulation-tab .sim-event-row { min-width: 0; }
 #simulation-tab .qwen-message { max-width: 100%; overflow-wrap: anywhere; }
-#simulation-tab .optimization-result-flow { min-width: 0; }
-#simulation-tab .optimization-flow-node { overflow-wrap: anywhere; }
-#simulation-tab .optimization-flow-node strong { word-break: break-word; }
+.admin-layout .optimization-result-flow { min-width: 0; }
+.admin-layout .optimization-flow-node { overflow-wrap: anywhere; }
+.admin-layout .optimization-flow-node strong { word-break: break-word; }
 
 /* Mobile navigation and progressive disclosure. */
 .nevz-mobile-menu-button {
@@ -962,6 +962,105 @@ html[data-theme="light"] .modal-overlay { background: rgba(29, 48, 70, .28) !imp
   #operations-tab .toolbar-right > * { width: 100% !important; }
   #operations-tab table.table { min-width: 1140px !important; }
 }
+@media (max-width: 1200px) {
+  #settings-tab .settings-top,
+  #settings-tab .settings-mid { grid-template-columns: minmax(0, 1fr); }
+  #messages-tab .chat-compose { grid-template-columns: minmax(0, 1fr) !important; }
+  #messages-tab .chat-compose > * { width: 100%; }
+  #messages-tab .chat-compose select { max-width: 100%; }
+  #graph-tab .graph-rpg-container { min-height: 460px; }
+  #reports-tab .reports-compare-wrap { grid-template-columns: minmax(0, 1fr) !important; }
+  .admin-layout .optimization-result-flow {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 7px;
+  }
+  .admin-layout .optimization-flow-track { min-height: 14px; justify-content: center; }
+}
+@media (max-width: 900px) {
+  #settings-tab .settings-ui-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #calendar-tab .calendar-secondary-grid { grid-template-columns: minmax(0, 1fr); }
+  #simulation-tab .simulation-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #simulation-tab .simulation-resource-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .notifications-container {
+    top: max(10px, env(safe-area-inset-top));
+    right: max(10px, env(safe-area-inset-right));
+    width: calc(100vw - 20px);
+    max-width: calc(100vw - 20px);
+    align-items: stretch;
+  }
+  .notifications-container .notification { padding: 12px; }
+  .modal {
+    width: min(96vw, 680px) !important;
+    max-width: 96vw;
+    max-height: 92dvh;
+    overflow: auto;
+  }
+  .chat-new-overlay .card {
+    width: calc(100vw - 24px) !important;
+    max-height: calc(100dvh - 24px) !important;
+  }
+  .chat-new-overlay .peer-item { padding: 10px 12px; }
+  #graph-tab .graph-rpg-container { height: 72dvh; min-height: 440px; }
+  #graph-tab .graph-toolbar-top {
+    position: relative;
+    inset: auto;
+    display: flex;
+    align-items: stretch;
+    max-width: 100%;
+    padding: 8px;
+    pointer-events: auto;
+  }
+  #graph-tab .graph-toolbar-top > * { max-width: 100%; }
+  #graph-tab .graph-toolbar-group { flex: 1 1 100%; gap: 6px; padding: 7px; }
+  #graph-tab .graph-toolbar-btn { padding: 7px 9px; }
+  #graph-tab .graph-rpg-legend {
+    right: 68px;
+    bottom: 12px;
+    left: 12px;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 10px 12px;
+  }
+  #graph-tab .graph-rpg-legend h4 { margin-bottom: 8px; font-size: 13px !important; }
+  #graph-tab .legend-items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  #graph-tab .legend-item { gap: 6px; font-size: 12px !important; }
+  #graph-tab .graph-controls { right: 10px; bottom: 12px; }
+  #reports-tab .reports-compare-wrap { grid-template-columns: minmax(0, 1fr) !important; }
+  #settings-tab .settings-ui-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #messages-tab .chat-layout { min-height: 0; max-height: none; }
+  #messages-tab .chat-list-pane { max-height: 180px; }
+  #messages-tab .chat-compose { grid-template-columns: minmax(0, 1fr) !important; }
+  #messages-tab .chat-compose > * { width: 100%; }
+  #calendar-tab .calendar-plan-actions { width: 100%; }
+  #calendar-tab .calendar-plan-actions .btn { flex: 1 1 auto; }
+  #simulation-tab .simulation-control-main { align-items: stretch; }
+  #simulation-tab .simulation-control-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #simulation-tab .simulation-control-actions button,
+  #simulation-tab .simulation-control-actions label { min-width: 0; width: 100%; }
+  #simulation-tab .simulation-control-actions .input { min-width: 0; width: 100%; }
+  #simulation-tab .sim-event-row { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  #simulation-tab .qwen-composer { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .notifications-container { width: calc(100vw - 16px); max-width: calc(100vw - 16px); }
+  .modal { width: calc(100vw - 20px) !important; max-width: calc(100vw - 20px); }
+  .chat-new-overlay .card { width: calc(100vw - 16px) !important; }
+  #graph-tab .graph-rpg-container { height: 68dvh; min-height: 400px; }
+  #graph-tab .graph-rpg-legend { right: 60px; left: 8px; bottom: 8px; }
+  #graph-tab .graph-controls { right: 8px; bottom: 8px; }
+  #graph-tab .legend-items { grid-template-columns: minmax(0, 1fr); }
+  #settings-tab .settings-ui-grid,
+  #settings-tab .settings-fields { grid-template-columns: minmax(0, 1fr); }
+  #simulation-tab .simulation-kpi-grid,
+  #simulation-tab .simulation-resource-grid,
+  #simulation-tab .simulation-control-actions { grid-template-columns: minmax(0, 1fr); }
+  #calendar-tab .calendar-inline-fields { grid-template-columns: minmax(0, 1fr); }
+  #calendar-tab .calendar-shift-top { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .admin-layout *,
   .admin-layout *::before,
