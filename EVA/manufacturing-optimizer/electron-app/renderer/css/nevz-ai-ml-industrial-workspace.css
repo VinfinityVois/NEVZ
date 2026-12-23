@@ -845,3 +845,24 @@
   #ai-tab #ai-ml .nevz-ai-quality-grid { grid-template-columns:1fr; }
   #ai-tab #ai-ml .nv-ml-page-actions > button { width:100%; }
 }
+
+#ai-tab #ai-ml .nevz-ai-quality-source {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  gap:8px;
+  align-items:start;
+  margin-top:10px;
+  padding-top:9px;
+  border-top:1px solid #293d52;
+}
+#ai-tab #ai-ml .nevz-ai-quality-source span {
+  color:#8197ae;
+  font-size:8px;
+  font-weight:700;
+}
+#ai-tab #ai-ml .nevz-ai-quality-source code {
+  color:#9cb2c9;
+  background:transparent;
+  font:8px/1.5 'JetBrains Mono',monospace;
+  overflow-wrap:anywhere;
+}
