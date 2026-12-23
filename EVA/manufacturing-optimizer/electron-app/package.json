@@ -10,7 +10,8 @@
     "dev": "electron . --debug",
     "pack": "electron-builder --dir",
     "dist": "electron-builder --win nsis",
-    "build": "electron-builder --win nsis"
+    "build": "electron-builder --win nsis",
+    "demo": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-demo.ps1"
   },
   "devDependencies": {
     "electron": "^27.3.11",
