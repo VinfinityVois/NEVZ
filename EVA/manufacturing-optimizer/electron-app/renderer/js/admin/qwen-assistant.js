@@ -74,6 +74,27 @@ function init() {
     if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send(); }
   });
   $('qwenRefresh').addEventListener('click', checkStatus);
+
+  // Prompt templates only fill the composer; they never send automatically.
+  $('qwenPromptTemplates')?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-qwen-template]');
+    if (!button) return;
+    const prompt = $('qwenPrompt');
+    if (!prompt) return;
+    prompt.value = button.dataset.qwenTemplate || '';
+    prompt.focus();
+    prompt.setSelectionRange(prompt.value.length, prompt.value.length);
+    setQwenStatus('Шаблон добавлен в поле запроса. Проверьте текст и нажмите «Отправить».', 'info');
+  });
+
+  // Keep the newest response visible while the chat pane grows.
+  if ($('qwenMessages') && window.MutationObserver) {
+    const observer = new MutationObserver(() => {
+      const messages = $('qwenMessages');
+      if (messages) messages.scrollTop = messages.scrollHeight;
+    });
+    observer.observe($('qwenMessages'), { childList: true, subtree: true });
+  }
   checkStatus();
 }
 document.addEventListener('DOMContentLoaded', init);
