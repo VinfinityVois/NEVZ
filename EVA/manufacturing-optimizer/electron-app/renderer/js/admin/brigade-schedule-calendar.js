@@ -402,11 +402,8 @@
         if (Date.parse(endIso) <= Date.parse(startIso)) throw new Error('Окончание должно быть позже начала.');
         var brigadeId = String(form.elements.brigade.value || ''), next = source;
         if (isNew) {
-          var mgr = manager();
-          if (!mgr || !mgr.buildTasks) throw new Error('Календарный модуль не готов. Откройте календарь производства и повторите.');
-          var built = mgr.buildTasks([op],state.plan,state.brigades);
-          if (!built.length) throw new Error('Операция не подходит для планирования.');
-          next = built[0]; next.id = id; next.op_number = id;
+          next = buildOperationTask(op);
+          next.id = id; next.op_number = id;
         }
         next.start = startIso; next.end = endIso;
         next.duration_hours = Number(((Date.parse(endIso) - Date.parse(startIso))/3600000).toFixed(4));
@@ -435,15 +432,61 @@
     task.resource_keys = task.brigade_id ? ['brigade:' + task.brigade_id] : [];
     render(); showMessage('Операция перенесена. Сохраните новую версию плана, чтобы зафиксировать изменения.','success');
   }
+  function operationDependencies(operation) {
+    var raw = operation && operation.prev_ops || [];
+    if (Array.isArray(raw)) return raw.map(String);
+    if (typeof raw !== 'string' || !raw.trim()) return [];
+    try {
+      var parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.map(String) : raw.split(',').map(function (v) { return v.trim(); }).filter(Boolean);
+    } catch (_) {
+      return raw.split(',').map(function (v) { return v.trim(); }).filter(Boolean);
+    }
+  }
+  function buildOperationTask(operation) {
+    var mgr = manager();
+    if (!mgr || !mgr.buildTasks) throw new Error('Календарный модуль ещё не готов.');
+    var built = mgr.buildTasks([operation], state.plan, state.brigades);
+    if (!built.length) throw new Error('Операция не подходит для календарного плана.');
+    var task = built[0];
+    var dependencyIds = operationDependencies(operation);
+    var plannedIds = new Set(tasks().map(idOf));
+    var unresolved = dependencyIds.filter(function (dependencyId) {
+      if (plannedIds.has(dependencyId)) return false;
+      var source = state.operations.find(function (item) { return String(item.op_number) === dependencyId; });
+      return !source || source.status !== 'completed';
+    });
+    if (unresolved.length) {
+      throw new Error('Сначала добавьте в план незавершённые предшествующие операции: №' + unresolved.join(', №') + '.');
+    }
+    task.dependencies = dependencyIds.filter(function (dependencyId) { return plannedIds.has(dependencyId); });
+    return task;
+  }
+  function updatePlanBounds() {
+    var starts = [], ends = [];
+    tasks().forEach(function (task) {
+      if (Array.isArray(task.segments) && task.segments.length) {
+        task.segments.forEach(function (segment) {
+          if (segment.start && Number.isFinite(Date.parse(segment.start))) starts.push(Date.parse(segment.start));
+          if (segment.end && Number.isFinite(Date.parse(segment.end))) ends.push(Date.parse(segment.end));
+        });
+      } else {
+        if (startOf(task) && Number.isFinite(Date.parse(startOf(task)))) starts.push(Date.parse(startOf(task)));
+        if (endOf(task) && Number.isFinite(Date.parse(endOf(task)))) ends.push(Date.parse(endOf(task)));
+      }
+    });
+    if (starts.length) state.plan.start = new Date(Math.min.apply(Math, starts)).toISOString();
+    if (ends.length) state.plan.end = new Date(Math.max.apply(Math, ends)).toISOString();
+    state.plan.task_count = tasks().length;
+    state.plan.total_work_hours = Number(tasks().reduce(function (sum, task) {
+      return sum + Number(task.duration_hours || 0);
+    }, 0).toFixed(2));
+  }
   function addOperationToCell(opNumber, day, brigadeId) {
     var op = state.operations.find(function (item) { return String(item.op_number) === String(opNumber); });
     if (!op) return showMessage('Операция не найдена в исходных данных.','error');
-    var mgr = manager();
-    if (!mgr || !mgr.buildTasks) return showMessage('Календарный модуль ещё не готов.','error');
     try {
-      var built = mgr.buildTasks([op],state.plan,state.brigades);
-      if (!built.length) return showMessage('Операция не подходит для календарного плана.','error');
-      var task = built[0], id = idOf(task);
+      var task = buildOperationTask(op), id = idOf(task);
       if (tasks().some(function (item) { return idOf(item) === id; })) return showMessage('Операция уже присутствует в плане.','warning');
       task.start = zonedIso(day,'09:00');
       var hours = Number(task.duration_hours || 1);
@@ -459,7 +502,7 @@
     if (!state.plan || state.plan.calendar_aware !== true) {
       return showMessage('Сначала рассчитайте календарный план.','warning');
     }
-    state.saving = true; render(); updateCounts();
+    state.saving = true; render(); updatePlanBounds();
     showMessage('Сохраняем новую версию календарного плана…','info');
     try {
       var mgr = manager();
