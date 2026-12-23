@@ -654,7 +654,7 @@
     var count = $('#nevzScheduledCount',state.host);
     if (count) count.textContent = tasks().length + ' операций в версии плана';
     var save = $('#nevzSaveSchedule',state.host);
-    if (save) save.disabled = false;
+    if (save) save.disabled = !!state.saving;
   }
   function init() {
     state.host = document.getElementById('brigadeScheduleBoard');
