@@ -141,6 +141,18 @@
     initSubtabs();
     initPolicyFilters();
     initCalendarShortcuts();
+
+    // Load the ML workspace only when an administrator opens that subtab.
+    // This avoids duplicate requests during the initial dashboard bootstrap.
+    window.addEventListener('nevz:subtabchange', function (event) {
+      var detail = event && event.detail || {};
+      if (detail.group !== 'ai-workspace' || detail.panel !== 'ai-ml') return;
+      window.setTimeout(function () {
+        if (window.aiPanel && typeof window.aiPanel.refreshMLWorkspace === 'function') {
+          window.aiPanel.refreshMLWorkspace();
+        }
+      }, 0);
+    });
   }
 
   if (document.readyState === 'loading') {
