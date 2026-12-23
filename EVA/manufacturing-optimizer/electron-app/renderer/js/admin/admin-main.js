@@ -7858,36 +7858,14 @@ async function loadAIRecommendations() {
 }
 
 async function trainAIModel() {
-    showLoading('Обучение модели...');
-    
+    showLoading('Проверка данных и безопасное обучение ML...');
     try {
-        const result = await aiPanel.trainDelayModel();
-        
-        if (result.promoted || result.status === 'promoted') {
-            showNotification('ML', result.message || 'Кандидат прошёл проверку и опубликован как активная модель.', 'success');
-        } else if (result.status === 'busy') {
-            showNotification('ML', result.message || 'Цикл обучения уже выполняется.', 'info');
-        } else if (result.status === 'candidate_only') {
-            showNotification('ML · Демо', result.message || 'Синтетический кандидат сохранён отдельно; production-модель не изменена.', 'warning');
-        } else {
-            showNotification('ML', result.message || 'Кандидат не прошёл контроль качества или недостаточно фактов.', 'warning');
-        }
-        
-        try {
-            const modelStatus = await aiPanel.getModelStatus();
-            const DOM = getDOM();
-            if (DOM.aiModelStatus) {
-                aiPanel.renderModelStatus('aiModelStatus', modelStatus);
-            }
-            // NEW — полоски feature_importances_ после train
-            await aiPanel.loadFeatureImportance?.();
-        } catch (statusErr) {
-            console.warn('Не удалось обновить статус моделей:', statusErr);
-        }
-        
-    } catch (e) {
-        console.error('Ошибка обучения модели:', e);
-        showNotification('Ошибка', e.message || 'Не удалось обучить модель', 'error');
+        // trainDelayModel делегирует versioned ML Training Manager.
+        // Кандидат публикуется только после chronological holdout quality gate.
+        await aiPanel.trainDelayModel();
+    } catch (error) {
+        console.error('Ошибка обучения модели:', error);
+        showNotification('ML Training Manager', error.message || 'Не удалось запустить проверку обучения', 'error');
     } finally {
         hideLoading();
     }
