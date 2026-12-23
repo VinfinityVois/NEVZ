@@ -119,7 +119,7 @@
                         <rect x="3" y="4" width="18" height="17" rx="2" stroke="currentColor" stroke-width="2"/>
                         <path d="M8 2V6M16 2V6M3 9H21M7 13H10M14 13H17M7 17H10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
                     </svg>
-                    <span>Календарь производства</span>
+                    <span>Календарь и графики</span>
                 </a>
 
                 <a href="#operations" class="nav-item" data-tab="operations">
@@ -752,7 +752,13 @@
                             <span class="calendar-hint">Настраивается отдельно для каждой операции</span>
                         </div>
                         <div class="calendar-panel-body">
-                            <div id="calendarPolicies" class="calendar-policies"></div>
+                            <div class="calendar-policy-toolbar">
+  <label class="calendar-policy-search"><span>Поиск операции</span><input type="search" class="input input-sm" id="calendarPolicySearch" placeholder="Номер, название операции…"></label>
+  <label class="calendar-policy-filter"><span>Правило прерывания</span><select class="input input-sm" id="calendarPolicyFilter"><option value="">Все правила</option><option value="continuous">Непрерывная</option><option value="interruptible">Прерываемая</option><option value="phase_boundary">По этапам</option></select></label>
+  <span class="calendar-policy-count" id="calendarPolicyCount" aria-live="polite">Все операции</span>
+</div>
+<div class="calendar-policy-matrix-head" aria-hidden="true"><span>Операция</span><span>Правило прерывания</span><span>Этапы, ч</span></div>
+<div id="calendarPolicies" class="calendar-policies"></div>
                         </div>
                     </section>
                     <section class="card calendar-result-panel">
@@ -874,6 +880,11 @@
                 <!-- ===== ВКЛАДКА БРИГАДЫ ===== -->
                 <!-- ===== ВКЛАДКА БРИГАДЫ ===== -->
 <div class="tab-pane" id="brigades-tab">
+<div class="nv-subtabs" role="tablist" aria-label="Разделы бригад" data-nv-tab-group="brigades-workspace">
+  <button type="button" class="nv-subtab-button is-active" role="tab" id="brigades-list-tab" aria-controls="brigades-list" aria-selected="true" data-nv-tab-target="brigades-list">Бригады</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="brigades-schedule-tab" aria-controls="brigades-schedule" aria-selected="false" data-nv-tab-target="brigades-schedule" tabindex="-1">Расписание</button>
+</div>
+<div class="nv-subtab-panel is-active" id="brigades-list" data-nv-tab-panel="brigades-list">
     <!-- ПАНЕЛЬ ПОИСКА И СОРТИРОВКИ -->
     <div style="display: flex; gap: 16px; margin-bottom: 20px; align-items: center; background: white; padding: 16px; border-radius: 12px;">
         <div style="flex: 1; max-width: 350px;">
@@ -907,6 +918,10 @@
     <!-- СЕТКА БРИГАД -->
     <div class="brigades-grid" id="brigadesGrid"></div>
 </div>
+<section class="nv-subtab-panel nv-schedule-info-panel" id="brigades-schedule" data-nv-tab-panel="brigades-schedule" hidden>
+<div class="nv-schedule-info-card"><div class="nv-schedule-info-icon" aria-hidden="true">◷</div><div class="nv-schedule-info-copy"><span class="nv-schedule-eyebrow">РАСПИСАНИЕ РЕСУРСОВ</span><h2>Расписание бригад</h2><p>Профиль смены бригады задаётся в производственном календаре. Здесь предусмотрен отдельный раздел для перехода к графикам ресурса типа «Бригада».</p><p class="nv-schedule-note">Переход откроет существующий календарь и его профиль ресурса. Новые расписания и записи здесь не создаются.</p><button type="button" class="btn btn-primary" data-ui-go-tab="calendar">Открыть календарь производства</button></div></div>
+</section>
+</div>
 
                 <!-- ===== ВКЛАДКА ГРУППЫ БРИГАД ===== -->
                 <div class="tab-pane" id="brigade-groups-tab">
@@ -926,6 +941,11 @@
                 <!-- ===== ВКЛАДКА РАБОЧИЕ ===== -->
                 <!-- ===== ВКЛАДКА РАБОЧИЕ ===== -->
 <div class="tab-pane" id="workers-tab">
+<div class="nv-subtabs" role="tablist" aria-label="Разделы сотрудников" data-nv-tab-group="workers-workspace">
+  <button type="button" class="nv-subtab-button is-active" role="tab" id="workers-list-tab" aria-controls="workers-list" aria-selected="true" data-nv-tab-target="workers-list">Сотрудники</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="workers-schedule-tab" aria-controls="workers-schedule" aria-selected="false" data-nv-tab-target="workers-schedule" tabindex="-1">Расписание</button>
+</div>
+<div class="nv-subtab-panel is-active" id="workers-list" data-nv-tab-panel="workers-list">
     <!-- ПАНЕЛЬ ПОИСКА И ФИЛЬТРАЦИИ -->
     <div style="display: flex; gap: 16px; margin-bottom: 20px; align-items: center; background: white; padding: 16px; border-radius: 12px; flex-wrap: wrap;">
         <div style="flex: 1; min-width: 250px;">
@@ -976,6 +996,10 @@
     <!-- СЕТКА РАБОЧИХ -->
     <div class="workers-grid" id="workersGrid"></div>
 </div>
+<section class="nv-subtab-panel nv-schedule-info-panel" id="workers-schedule" data-nv-tab-panel="workers-schedule" hidden>
+<div class="nv-schedule-info-card"><div class="nv-schedule-info-icon" aria-hidden="true">◷</div><div class="nv-schedule-info-copy"><span class="nv-schedule-eyebrow">РАСПИСАНИЕ РЕСУРСОВ</span><h2>Расписание сотрудников</h2><p>В текущей модели график сотрудника определяется расписанием назначенной бригады. Персональные исключения и индивидуальные смены не подключены к интерфейсу и не будут имитироваться.</p><p class="nv-schedule-note">Для индивидуальных графиков потребуется отдельное расширение функциональности. В рамках текущего оформления данные и бизнес-правила не меняются.</p><button type="button" class="btn btn-primary" data-ui-go-tab="calendar">Открыть календарь производства</button></div></div>
+</section>
+</div>
 
 <div id="messages-tab" class="tab-pane">
 
@@ -985,7 +1009,12 @@
         <p class="page-sub">Диалоги с бригадами и сотрудниками</p>
       </div>
     </div>
-    <section class="card admin-requests-panel" id="adminRequestsPanel" aria-labelledby="adminRequestsTitle">
+<div class="nv-subtabs" role="tablist" aria-label="Разделы сообщений" data-nv-tab-group="messages-workspace">
+  <button type="button" class="nv-subtab-button is-active" role="tab" id="messages-chats-tab" aria-controls="messages-chats" aria-selected="true" data-nv-tab-target="messages-chats">Чаты</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="messages-requests-tab" aria-controls="messages-requests" aria-selected="false" data-nv-tab-target="messages-requests" tabindex="-1">Заявки сотрудников</button>
+</div>
+
+    <div class="nv-subtab-panel" id="messages-requests" data-nv-tab-panel="messages-requests" hidden><section class="card admin-requests-panel" id="adminRequestsPanel" aria-labelledby="adminRequestsTitle">
       <div class="card-header">
         <div class="admin-requests-heading">
           <h3 id="adminRequestsTitle">Заявки сотрудников</h3>
@@ -1010,8 +1039,8 @@
           <p class="muted">Заявки появятся здесь после обращения сотрудника.</p>
         </div>
       </div>
-    </section>
-    <div class="chat-layout">
+    </section></div>
+    <div class="nv-subtab-panel is-active" id="messages-chats" data-nv-tab-panel="messages-chats"><div class="chat-layout">
       <aside class="chat-list-pane">
         <div class="chat-list-toolbar">
           <input type="search" class="input" id="chatSearch" placeholder="Поиск…">
@@ -1036,7 +1065,7 @@
             <button type="button" class="btn btn-primary" id="btnChatSend">Отправить</button>
           </div>
       </div>
-    </div>
+    </div></div>
   </div>
                 
 
@@ -1145,7 +1174,7 @@
 <!-- ===== ВКЛАДКА AI ОПТИМИЗАЦИЯ ===== -->
                 <!-- AI Tab -->
 <div id="ai-tab" class="tab-pane">
-    <section class="qwen-assistant-panel" id="qwenAssistantPanel">
+    <div class="nv-subtab-panel" id="ai-qwen" data-nv-tab-panel="ai-qwen" hidden><section class="qwen-assistant-panel" id="qwenAssistantPanel">
         <div class="qwen-assistant-header">
             <div><span class="qwen-eyebrow">QWEN · PRODUCTION COPILOT</span><h3>Qwen — помощник производственного планирования</h3>
             <p>Анализирует сводные данные текущей базы и состояние симулятора. Не изменяет расписание и базу данных.</p></div>
@@ -1158,9 +1187,9 @@
         <div class="qwen-composer"><textarea id="qwenPrompt" rows="2" maxlength="4000" placeholder="Например: проанализируй текущую загрузку постов и укажи потенциальные узкие места…"></textarea>
         <button type="button" class="btn btn-primary" id="qwenSend">Отправить</button></div>
         <small id="qwenSetupHint" class="qwen-setup-hint">Для локального запуска потребуется Ollama и модель Qwen.</small>
-    </section>
+    </section></div>
 
-    <div class="page-header nevz-ai-optimization-header">
+    <div class="nv-subtab-panel is-active" id="ai-optimization" data-nv-tab-panel="ai-optimization"><div class="page-header nevz-ai-optimization-header">
         <h2 class="page-title">🤖 AI Оптимизация</h2>
         <div class="page-actions nevz-ai-optimization-actions">
             <label class="ai-horizon-control">Горизонт оптимизации
@@ -1183,9 +1212,9 @@
                 <span>📊 Качество данных</span>
             </button>
         </div>
-    </div>
+    </div></div>
     
-    <section class="card nevz-ai-status-card">
+    <div class="nv-subtab-panel" id="ai-ml" data-nv-tab-panel="ai-ml" hidden><section class="card nevz-ai-status-card">
         <div class="card-header"><h3 class="card-title">📊 Статус системы</h3></div>
         <div class="nevz-ai-status-card-body">
             <div class="nevz-ai-system-status-grid">
@@ -1238,9 +1267,9 @@
                 </div>
             </div>
         </div>
-    </section>
+    </section></div>
     
-    <div class="card nevz-ai-config-card nevz-ai-posts-config">
+    <div <div class="nv-subtab-panel" id="ai-config" data-nv-tab-panel="ai-config" hidden>class="card nevz-ai-config-card nevz-ai-posts-config">
         <div class="card-header">
             <h3 class="card-title">🏭 Конфигурация шести производственных постов</h3>
         </div>
@@ -1295,7 +1324,7 @@
         </div>
     </div>
 
-    <div class="card nevz-ai-plan-card nevz-ai-section-card">
+    <div class="nv-subtab-panel" id="ai-results" data-nv-tab-panel="ai-results" hidden><div </div>class="card nevz-ai-plan-card nevz-ai-section-card">
         <div class="card-header">
             <h3 class="card-title">📈 Сводка плана</h3>
         </div>
@@ -1356,11 +1385,19 @@
             <p class="nevz-ai-empty-placeholder">Запустите оптимизацию для получения рекомендаций</p>
         </div>
     </div>
+</div></div>
+<div class="nv-subtabs" role="tablist" aria-label="Разделы AI-оптимизации" data-nv-tab-group="ai-workspace">
+  <button type="button" class="nv-subtab-button is-active" role="tab" id="ai-optimization-tab" aria-controls="ai-optimization" aria-selected="true" data-nv-tab-target="ai-optimization">Оптимизация</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="ai-qwen-tab" aria-controls="ai-qwen" aria-selected="false" data-nv-tab-target="ai-qwen" tabindex="-1">Qwen чат</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="ai-ml-tab" aria-controls="ai-ml" aria-selected="false" data-nv-tab-target="ai-ml" tabindex="-1">ML и диагностика</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="ai-config-tab" aria-controls="ai-config" aria-selected="false" data-nv-tab-target="ai-config" tabindex="-1">Конфигурация</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="ai-results-tab" aria-controls="ai-results" aria-selected="false" data-nv-tab-target="ai-results" tabindex="-1">Результаты и рекомендации</button>
 </div>
+
                 
                 <!-- ===== ВКЛАДКА ОТЧЁТЫ ===== -->
                 <div class="tab-pane" id="reports-tab">
-                    <div class="reports-compare-wrap">
+                    <div class="nv-subtab-panel is-active" id="reports-compare" data-nv-tab-panel="reports-compare"><div class="reports-compare-wrap">
                         <div class="report-card reports-compare-card">
                             <h3 class="reports-compare-title">Сравнение по периодам</h3>
                             <div id="reportPeriodTable">
@@ -1373,9 +1410,9 @@
                                 <p class="report-compare-empty">Запустите AI оптимизацию</p>
                             </div>
                         </div>
-                    </div>
+                    </div></div>
 
-                    <div class="reports-grid">
+                    <div class="nv-subtab-panel" id="reports-catalog" data-nv-tab-panel="reports-catalog" hidden><div class="reports-grid">
                         <div class="report-card" data-report="efficiency">
                             <h3>Отчёт по эффективности</h3>
                             <p>Анализ производительности бригад и рабочих</p>
@@ -1396,8 +1433,13 @@
                             <p>Детальный анализ и рекомендации от AI</p>
                             <button type="button" class="btn btn-outline generate-report-btn">Сгенерировать</button>
                         </div>
-                    </div>
+                    </div></div>
                 </div>
+<div class="nv-subtabs" role="tablist" aria-label="Разделы отчётов" data-nv-tab-group="reports-workspace">
+  <button type="button" class="nv-subtab-button is-active" role="tab" id="reports-compare-tab" aria-controls="reports-compare" aria-selected="true" data-nv-tab-target="reports-compare">Сравнение</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="reports-catalog-tab" aria-controls="reports-catalog" aria-selected="false" data-nv-tab-target="reports-catalog" tabindex="-1">Отчёты</button>
+</div>
+
                 
                 <!-- ===== ВКЛАДКА НАСТРОЙКИ ===== -->
                 <div class="tab-pane" id="settings-tab">
@@ -1407,9 +1449,15 @@
                         Профиль · интерфейс · безопасность
                       </p>
                     </div>
+<div class="nv-subtabs" role="tablist" aria-label="Разделы настроек" data-nv-tab-group="settings-workspace">
+  <button type="button" class="nv-subtab-button is-active" role="tab" id="settings-profile-tab" aria-controls="settings-profile" aria-selected="true" data-nv-tab-target="settings-profile">Профиль и система</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="settings-security-tab" aria-controls="settings-security" aria-selected="false" data-nv-tab-target="settings-security" tabindex="-1">Безопасность</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="settings-interface-tab" aria-controls="settings-interface" aria-selected="false" data-nv-tab-target="settings-interface" tabindex="-1">Интерфейс</button>
+</div>
+
                   
                     <!-- Ряд 1: профиль + сводка аккаунта -->
-                    <div class="settings-top">
+                    <div class="nv-subtab-panel is-active" id="settings-profile" data-nv-tab-panel="settings-profile"><div class="settings-top">
                       <div class="card settings-profile">
                         <div class="card-header">
                           <h2>Данные администратора</h2>
@@ -1446,20 +1494,33 @@
                           <p class="muted settings-build-info" id="settingsBuildInfo">v2.x · admin</p>
                         </div>
                       </div>
-                    </div>
+                    </div></div>
                   
                     <!-- Ряд 2: пароль + уведомления -->
-                    <div class="settings-mid">
+                    <div class="nv-subtab-panel" id="settings-security" data-nv-tab-panel="settings-security" hidden><div class="settings-mid">
                       <section class="card settings-password-card">
                         <div class="card-header"><h2>Пароль администратора</h2><span class="badge">Backend</span></div>
                         <div class="card-body settings-password-note">
                           <div class="settings-security-icon" aria-hidden="true">⌑</div>
-                          <div class="settings-password-copy">
-                            <strong>Управляется через защищённую конфигурацию backend</strong>
-                            <p>Пароль администратора не хранится в SQLite и не меняется из этого окна. Для его обновления сформируйте новый хеш на доверенном компьютере, задайте <code>NEVZ_ADMIN_PASSWORD_HASH</code> в окружении backend и перезапустите службу.</p>
-                            <pre class="settings-password-command"><code>python -c "from password_security import hash_password; print(hash_password(input('New password: ')))"</code></pre>
-                            <p class="settings-security-footnote">Не добавляйте пароль, хеш или файл окружения в Git. После изменения проверьте вход в приложение.</p>
-                          </div>
+                          <div class="settings-password-copy settings-password-options">
+  <div class="settings-password-intro">
+    <strong>Пароль администратора управляется через защищённую конфигурацию backend</strong>
+    <p>Пароль не хранится в SQLite и не меняется напрямую из этого окна. Выберите способ формирования хеша, задайте <code>NEVZ_ADMIN_PASSWORD_HASH</code> в окружении backend и перезапустите службу.</p>
+  </div>
+  <div class="settings-password-methods">
+    <article class="settings-password-method">
+      <div class="settings-password-method-head"><span class="settings-password-method-index">01</span><div><h3>Обычный ввод</h3><span class="settings-password-method-tag">Как раньше</span></div></div>
+      <p>Простой способ через <code>input()</code>. Вводимый пароль отображается в консоли.</p>
+      <pre class="settings-password-command"><code>python -c "from password_security import hash_password; print(hash_password(input('New password: ')))"</code></pre>
+    </article>
+    <article class="settings-password-method is-recommended">
+      <div class="settings-password-method-head"><span class="settings-password-method-index">02</span><div><h3>С проверкой безопасности</h3><span class="settings-password-method-tag">Скрытый ввод · подтверждение</span></div></div>
+      <p>Пароль вводится скрыто, запрашивается повторно, после чего хеш проверяется перед выводом. Пустой пароль не допускается; ограничение в 12 символов не требуется.</p>
+      <pre class="settings-password-command"><code>python -c "import getpass; from password_security import hash_password, verify_password; p=getpass.getpass('New password: '); q=getpass.getpass('Repeat password: '); assert p and p==q, 'Empty password or mismatch'; h=hash_password(p); assert verify_password(p,h); print(h)"</code></pre>
+    </article>
+  </div>
+  <p class="settings-security-footnote">Не добавляйте пароль, хеш или файл окружения в Git. После обновления конфигурации перезапустите backend и проверьте вход в приложение. Не публикуйте сформированный хеш.</p>
+</div>
                         </div>
                       </section>
                       <div class="card">
@@ -1471,10 +1532,10 @@
                           <label><input type="checkbox" id="notifAi" checked> AI / оптимизация</label>
                         </div>
                       </div>
-                    </div>
+                    </div></div>
                   
                     <!-- Ряд 3: интерфейс (как у бригадира) -->
-                    <div class="card settings-ui">
+                    <div class="nv-subtab-panel" id="settings-interface" data-nv-tab-panel="settings-interface" hidden><div class="card settings-ui">
                       <div class="card-header"><h2>Интерфейс и дашборд</h2></div>
                       <div class="card-body settings-ui-grid">
                         <div class="form-group">
@@ -1514,7 +1575,7 @@
                           <button type="button" class="btn btn-primary" id="settingsSaveUiBtn">Сохранить настройки интерфейса</button>
                         </div>
                       </div>
-                    </div>
+                    </div></div>
                   </div>
                 
             </div>
