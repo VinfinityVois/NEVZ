@@ -1215,6 +1215,11 @@
             <input id="aiScenarioDescription" class="input" type="text" maxlength="300" placeholder="Кратко опишите моделируемое событие">
           </div>
           <div class="nevz-ai-scenario-field">
+            <label for="aiScenarioHorizonDays">Горизонт сценария</label>
+            <input id="aiScenarioHorizonDays" class="input" type="number" min="1" max="90" step="1" value="30">
+            <small>Дней вперёд; анализируются незавершённые операции.</small>
+          </div>
+          <div class="nevz-ai-scenario-field">
             <label for="aiScenarioOperationId">Номер операции</label>
             <input id="aiScenarioOperationId" class="input" type="text" inputmode="text" maxlength="80" placeholder="Например: 200125">
             <small>Номер из таблицы операций; оставьте пустым, если проверяете только бригаду.</small>
