@@ -1430,6 +1430,7 @@ def _build_active_scenario_plan(horizon_days: int, max_tasks: int = 600) -> Dict
     # would produce meaningless delay values.
     from ai.scheduler import Scheduler
 
+    brigades = base_plan.get("brigades") or []
     allocation = {
         "task_to_brigade": {
             str(task["id"]): task.get("brigade_id")
@@ -1442,10 +1443,10 @@ def _build_active_scenario_plan(horizon_days: int, max_tasks: int = 600) -> Dict
         allocation=allocation,
         horizon="month" if horizon_days <= 30 else "quarter",
         start_date=None,
-        brigades=base_plan.get("brigades") or [],
+        brigades=brigades,
         do_leveling=True,
     )
-    base_plan["brigades"] = base_plan.get("brigades") or []
+    base_plan["brigades"] = brigades
     base_plan["resources"] = []
     base_plan["task_count"] = len(tasks)
     base_plan["total_duration_hours"] = round(hours, 3)
