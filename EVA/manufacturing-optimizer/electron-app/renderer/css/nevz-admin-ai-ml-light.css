@@ -1868,3 +1868,108 @@ html[data-theme="light"] #aiModelStatus .nv-ml-runtime-footnote code {
     grid-template-columns:minmax(0,1fr);
   }
 }
+
+
+/* QWEN STATUS VISIBILITY FIX 2026-12-23 */
+/* This stylesheet is linked by admin.html; keep Qwen status styling here. */
+#ai-tab #ai-qwen #qwenStatus.qwen-status {
+  display:flex !important;
+  align-items:flex-start !important;
+  gap:11px !important;
+  width:100% !important;
+  max-width:none !important;
+  min-height:44px !important;
+  box-sizing:border-box !important;
+  padding:12px 15px !important;
+  border:1px solid #53677d !important;
+  border-left:4px solid #91a2b5 !important;
+  border-radius:11px !important;
+  background:#152437 !important;
+  color:#e4edf7 !important;
+  font-size:13px !important;
+  font-weight:600 !important;
+  line-height:1.55 !important;
+  overflow-wrap:anywhere !important;
+  box-shadow:0 5px 18px rgba(0,0,0,.14) !important;
+}
+#ai-tab #ai-qwen #qwenStatus.qwen-status:before {
+  content:"" !important;
+  display:block !important;
+  flex:0 0 10px !important;
+  width:10px !important;
+  height:10px !important;
+  margin-top:4px !important;
+  border-radius:50% !important;
+  background:#91a2b5 !important;
+  box-shadow:0 0 0 4px rgba(145,162,181,.16) !important;
+}
+#ai-tab #ai-qwen #qwenStatus.qwen-status[data-state="success"] {
+  color:#baf5d8 !important;
+  background:linear-gradient(100deg,rgba(13,104,69,.34),#142b2b) !important;
+  border-color:rgba(48,210,137,.62) !important;
+  border-left-color:#35d18a !important;
+}
+#ai-tab #ai-qwen #qwenStatus.qwen-status[data-state="success"]:before {
+  background:#35d18a !important;
+  box-shadow:0 0 0 4px rgba(53,209,138,.18) !important;
+}
+#ai-tab #ai-qwen #qwenStatus.qwen-status[data-state="warning"] {
+  color:#ffe2a8 !important;
+  background:linear-gradient(100deg,rgba(135,91,24,.34),#30291d) !important;
+  border-color:rgba(242,184,75,.68) !important;
+  border-left-color:#f0b64d !important;
+}
+#ai-tab #ai-qwen #qwenStatus.qwen-status[data-state="warning"]:before {
+  background:#f0b64d !important;
+  box-shadow:0 0 0 4px rgba(240,182,77,.2) !important;
+}
+#ai-tab #ai-qwen #qwenStatus.qwen-status[data-state="error"] {
+  color:#ffd0d4 !important;
+  background:linear-gradient(100deg,rgba(135,39,52,.38),#321f2a) !important;
+  border-color:rgba(244,99,112,.7) !important;
+  border-left-color:#f16b78 !important;
+}
+#ai-tab #ai-qwen #qwenStatus.qwen-status[data-state="error"]:before {
+  background:#f16b78 !important;
+  box-shadow:0 0 0 4px rgba(241,107,120,.2) !important;
+}
+#ai-tab #ai-qwen #qwenStatus.qwen-status[data-state="info"] {
+  color:#bdeafa !important;
+  background:linear-gradient(100deg,rgba(30,111,145,.3),#172a3a) !important;
+  border-color:rgba(69,174,211,.58) !important;
+  border-left-color:#48b9df !important;
+}
+#ai-tab #ai-qwen #qwenStatus.qwen-status[data-state="info"]:before {
+  background:#48b9df !important;
+  box-shadow:0 0 0 4px rgba(72,185,223,.2) !important;
+}
+html[data-theme="light"] #ai-tab #ai-qwen #qwenStatus.qwen-status {
+  color:#203247 !important;
+  background:#edf4fb !important;
+  border-color:#c3d3e4 !important;
+  border-left-color:#91a2b5 !important;
+}
+html[data-theme="light"] #ai-tab #ai-qwen #qwenStatus.qwen-status[data-state="success"] {
+  color:#075d3e !important;
+  background:#e5f7ee !important;
+  border-color:#9bd9b9 !important;
+  border-left-color:#16875f !important;
+}
+html[data-theme="light"] #ai-tab #ai-qwen #qwenStatus.qwen-status[data-state="warning"] {
+  color:#80500b !important;
+  background:#fff5df !important;
+  border-color:#e8c77e !important;
+  border-left-color:#c58a1c !important;
+}
+html[data-theme="light"] #ai-tab #ai-qwen #qwenStatus.qwen-status[data-state="error"] {
+  color:#922d38 !important;
+  background:#fff0f1 !important;
+  border-color:#efb2b8 !important;
+  border-left-color:#d94f5d !important;
+}
+html[data-theme="light"] #ai-tab #ai-qwen #qwenStatus.qwen-status[data-state="info"] {
+  color:#15516d !important;
+  background:#e9f6fc !important;
+  border-color:#abd9eb !important;
+  border-left-color:#248bb8 !important;
+}
