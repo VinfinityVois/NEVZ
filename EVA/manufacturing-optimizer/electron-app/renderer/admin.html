@@ -1236,7 +1236,25 @@
                 <span>📊 Качество данных</span>
             </button>
         </div>
-    </div><div class="nevz-ai-live-results"><div class="card nevz-ai-plan-card nevz-ai-section-card">
+    </div><section class="nevz-ai-live-overview" id="aiLiveDataOverview" aria-labelledby="aiLiveDataTitle">
+  <div class="nevz-ai-live-overview-head">
+    <div><span class="nevz-ai-live-eyebrow">LIVE PRODUCTION DATA</span><h3 id="aiLiveDataTitle">Состояние производственных данных</h3><p id="aiLiveDataMeta">Ожидание данных текущей базы…</p></div>
+    <button type="button" class="btn btn-outline btn-sm" id="aiLiveDataRefresh">Обновить данные</button>
+  </div>
+  <div class="nevz-ai-live-kpis">
+    <article class="nevz-ai-live-kpi"><span>Всего операций</span><strong id="aiLiveTotal">—</strong><small id="aiLiveTotalSub">из базы</small></article>
+    <article class="nevz-ai-live-kpi is-active"><span>В работе</span><strong id="aiLiveInProgress">—</strong><small>активное выполнение</small></article>
+    <article class="nevz-ai-live-kpi is-ready"><span>Доступны</span><strong id="aiLivePending">—</strong><small>ожидают назначения / старта</small></article>
+    <article class="nevz-ai-live-kpi is-done"><span>Завершены</span><strong id="aiLiveCompleted">—</strong><small>закрытые операции</small></article>
+    <article class="nevz-ai-live-kpi"><span>Бригады</span><strong id="aiLiveBrigades">—</strong><small>ресурсный состав</small></article>
+    <article class="nevz-ai-live-kpi"><span>Сотрудники</span><strong id="aiLiveWorkers">—</strong><small>доступный состав</small></article>
+  </div>
+  <div class="nevz-ai-live-footer">
+    <div><strong>Качество исходных данных</strong><span id="aiLiveQuality">Проверяем заполненность длительности…</span></div>
+    <div><strong>Последний календарный план</strong><span id="aiLivePlanSummary">Проверяем сохранённую версию…</span></div>
+  </div>
+</section>
+<div class="nevz-ai-live-results"><div class="card nevz-ai-plan-card nevz-ai-section-card">
         <div class="card-header">
             <h3 class="card-title">📈 Сводка плана</h3>
         </div>
@@ -1744,6 +1762,7 @@
 
 <script src="js/admin/nevz-admin-workspace-tabs.js"></script>
 <script src="js/admin/admin-password-config.js"></script>
+<script src="js/admin/nevz-ai-live-overview.js"></script>
 <script src="js/admin/brigade-schedule-calendar.js"></script>
 </body>
 </html>
