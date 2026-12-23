@@ -902,6 +902,9 @@ export class AIPanel {
             }
             await this.loadTrainingManager();
             await this.checkDataQuality();
+            const modelStatus = await this.getModelStatus();
+            this.renderModelStatus('aiModelStatus', modelStatus);
+            await this.loadFeatureImportance();
             return data;
         } catch (error) {
             if (typeof showNotification === 'function') showNotification('ML Training Manager', error.message || String(error), 'error');
