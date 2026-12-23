@@ -881,8 +881,8 @@
                 <!-- ===== ВКЛАДКА БРИГАДЫ ===== -->
 <div class="tab-pane" id="brigades-tab">
 <div class="nv-subtabs" role="tablist" aria-label="Разделы бригад" data-nv-tab-group="brigades-workspace">
-  <button type="button" class="nv-subtab-button is-active" role="tab" id="brigades-list-tab" aria-controls="brigades-list" aria-selected="true" data-nv-tab-target="brigades-list">Бригады</button>
-  <button type="button" class="nv-subtab-button" role="tab" id="brigades-schedule-tab" aria-controls="brigades-schedule" aria-selected="false" data-nv-tab-target="brigades-schedule" tabindex="-1">Расписание</button>
+<button type="button" class="nv-subtab-button is-active" role="tab" id="brigades-list-tab" aria-controls="brigades-list" aria-selected="true" data-nv-tab-target="brigades-list">Бригады</button>
+<button type="button" class="nv-subtab-button" role="tab" id="brigades-schedule-tab" aria-controls="brigades-schedule" aria-selected="false" data-nv-tab-target="brigades-schedule" tabindex="-1">Расписание</button>
 </div>
 <div class="nv-subtab-panel is-active" id="brigades-list" data-nv-tab-panel="brigades-list">
     <!-- ПАНЕЛЬ ПОИСКА И СОРТИРОВКИ -->
@@ -919,7 +919,7 @@
     <div class="brigades-grid" id="brigadesGrid"></div>
 </div>
 <section class="nv-subtab-panel nv-schedule-info-panel" id="brigades-schedule" data-nv-tab-panel="brigades-schedule" hidden>
-<div class="nv-schedule-info-card"><div class="nv-schedule-info-icon" aria-hidden="true">◷</div><div class="nv-schedule-info-copy"><span class="nv-schedule-eyebrow">РАСПИСАНИЕ РЕСУРСОВ</span><h2>Расписание бригад</h2><p>Профиль смены бригады задаётся в производственном календаре. Здесь предусмотрен отдельный раздел для перехода к графикам ресурса типа «Бригада».</p><p class="nv-schedule-note">Переход откроет существующий календарь и его профиль ресурса. Новые расписания и записи здесь не создаются.</p><button type="button" class="btn btn-primary" data-ui-go-tab="calendar">Открыть календарь производства</button></div></div>
+<div class="nv-schedule-info-card"><div class="nv-schedule-info-icon" aria-hidden="true">◷</div><div class="nv-schedule-info-copy"><span class="nv-schedule-eyebrow">РАСПИСАНИЕ РЕСУРСОВ</span><h2>Расписание бригад</h2><p>Профиль смены бригады задаётся в производственном календаре. Для просмотра и настройки графика используется профиль ресурса типа «Бригада».</p><p class="nv-schedule-note">Переход откроет существующий календарь и его профиль ресурса. Новые расписания и записи здесь не создаются.</p><button type="button" class="btn btn-primary" data-ui-go-tab="calendar">Открыть календарь производства</button></div></div>
 </section>
 </div>
 
@@ -942,8 +942,8 @@
                 <!-- ===== ВКЛАДКА РАБОЧИЕ ===== -->
 <div class="tab-pane" id="workers-tab">
 <div class="nv-subtabs" role="tablist" aria-label="Разделы сотрудников" data-nv-tab-group="workers-workspace">
-  <button type="button" class="nv-subtab-button is-active" role="tab" id="workers-list-tab" aria-controls="workers-list" aria-selected="true" data-nv-tab-target="workers-list">Сотрудники</button>
-  <button type="button" class="nv-subtab-button" role="tab" id="workers-schedule-tab" aria-controls="workers-schedule" aria-selected="false" data-nv-tab-target="workers-schedule" tabindex="-1">Расписание</button>
+<button type="button" class="nv-subtab-button is-active" role="tab" id="workers-list-tab" aria-controls="workers-list" aria-selected="true" data-nv-tab-target="workers-list">Сотрудники</button>
+<button type="button" class="nv-subtab-button" role="tab" id="workers-schedule-tab" aria-controls="workers-schedule" aria-selected="false" data-nv-tab-target="workers-schedule" tabindex="-1">Расписание</button>
 </div>
 <div class="nv-subtab-panel is-active" id="workers-list" data-nv-tab-panel="workers-list">
     <!-- ПАНЕЛЬ ПОИСКА И ФИЛЬТРАЦИИ -->
@@ -1010,8 +1010,8 @@
       </div>
     </div>
 <div class="nv-subtabs" role="tablist" aria-label="Разделы сообщений" data-nv-tab-group="messages-workspace">
-  <button type="button" class="nv-subtab-button is-active" role="tab" id="messages-chats-tab" aria-controls="messages-chats" aria-selected="true" data-nv-tab-target="messages-chats">Чаты</button>
-  <button type="button" class="nv-subtab-button" role="tab" id="messages-requests-tab" aria-controls="messages-requests" aria-selected="false" data-nv-tab-target="messages-requests" tabindex="-1">Заявки сотрудников</button>
+<button type="button" class="nv-subtab-button is-active" role="tab" id="messages-chats-tab" aria-controls="messages-chats" aria-selected="true" data-nv-tab-target="messages-chats">Чаты</button>
+<button type="button" class="nv-subtab-button" role="tab" id="messages-requests-tab" aria-controls="messages-requests" aria-selected="false" data-nv-tab-target="messages-requests" tabindex="-1">Заявки сотрудников</button>
 </div>
 
     <div class="nv-subtab-panel" id="messages-requests" data-nv-tab-panel="messages-requests" hidden><section class="card admin-requests-panel" id="adminRequestsPanel" aria-labelledby="adminRequestsTitle">
@@ -1174,6 +1174,14 @@
 <!-- ===== ВКЛАДКА AI ОПТИМИЗАЦИЯ ===== -->
                 <!-- AI Tab -->
 <div id="ai-tab" class="tab-pane">
+<div class="nv-subtabs" role="tablist" aria-label="Разделы AI-оптимизации" data-nv-tab-group="ai-workspace">
+  <button type="button" class="nv-subtab-button is-active" role="tab" id="ai-optimization-tab" aria-controls="ai-optimization" aria-selected="true" data-nv-tab-target="ai-optimization">Оптимизация</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="ai-qwen-tab" aria-controls="ai-qwen" aria-selected="false" data-nv-tab-target="ai-qwen" tabindex="-1">Qwen чат</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="ai-ml-tab" aria-controls="ai-ml" aria-selected="false" data-nv-tab-target="ai-ml" tabindex="-1">ML и диагностика</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="ai-config-tab" aria-controls="ai-config" aria-selected="false" data-nv-tab-target="ai-config" tabindex="-1">Конфигурация</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="ai-results-tab" aria-controls="ai-results" aria-selected="false" data-nv-tab-target="ai-results" tabindex="-1">Результаты и рекомендации</button>
+</div>
+
     <div class="nv-subtab-panel" id="ai-qwen" data-nv-tab-panel="ai-qwen" hidden><section class="qwen-assistant-panel" id="qwenAssistantPanel">
         <div class="qwen-assistant-header">
             <div><span class="qwen-eyebrow">QWEN · PRODUCTION COPILOT</span><h3>Qwen — помощник производственного планирования</h3>
@@ -1269,7 +1277,7 @@
         </div>
     </section></div>
     
-    <div <div class="nv-subtab-panel" id="ai-config" data-nv-tab-panel="ai-config" hidden>class="card nevz-ai-config-card nevz-ai-posts-config">
+    <div class="nv-subtab-panel" id="ai-config" data-nv-tab-panel="ai-config" hidden><div class="card nevz-ai-config-card nevz-ai-posts-config">
         <div class="card-header">
             <h3 class="card-title">🏭 Конфигурация шести производственных постов</h3>
         </div>
@@ -1324,7 +1332,7 @@
         </div>
     </div>
 
-    <div class="nv-subtab-panel" id="ai-results" data-nv-tab-panel="ai-results" hidden><div </div>class="card nevz-ai-plan-card nevz-ai-section-card">
+    </div><div class="nv-subtab-panel" id="ai-results" data-nv-tab-panel="ai-results" hidden><div class="card nevz-ai-plan-card nevz-ai-section-card">
         <div class="card-header">
             <h3 class="card-title">📈 Сводка плана</h3>
         </div>
@@ -1386,17 +1394,14 @@
         </div>
     </div>
 </div></div>
-<div class="nv-subtabs" role="tablist" aria-label="Разделы AI-оптимизации" data-nv-tab-group="ai-workspace">
-  <button type="button" class="nv-subtab-button is-active" role="tab" id="ai-optimization-tab" aria-controls="ai-optimization" aria-selected="true" data-nv-tab-target="ai-optimization">Оптимизация</button>
-  <button type="button" class="nv-subtab-button" role="tab" id="ai-qwen-tab" aria-controls="ai-qwen" aria-selected="false" data-nv-tab-target="ai-qwen" tabindex="-1">Qwen чат</button>
-  <button type="button" class="nv-subtab-button" role="tab" id="ai-ml-tab" aria-controls="ai-ml" aria-selected="false" data-nv-tab-target="ai-ml" tabindex="-1">ML и диагностика</button>
-  <button type="button" class="nv-subtab-button" role="tab" id="ai-config-tab" aria-controls="ai-config" aria-selected="false" data-nv-tab-target="ai-config" tabindex="-1">Конфигурация</button>
-  <button type="button" class="nv-subtab-button" role="tab" id="ai-results-tab" aria-controls="ai-results" aria-selected="false" data-nv-tab-target="ai-results" tabindex="-1">Результаты и рекомендации</button>
-</div>
-
                 
                 <!-- ===== ВКЛАДКА ОТЧЁТЫ ===== -->
                 <div class="tab-pane" id="reports-tab">
+<div class="nv-subtabs" role="tablist" aria-label="Разделы отчётов" data-nv-tab-group="reports-workspace">
+  <button type="button" class="nv-subtab-button is-active" role="tab" id="reports-compare-tab" aria-controls="reports-compare" aria-selected="true" data-nv-tab-target="reports-compare">Сравнение</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="reports-catalog-tab" aria-controls="reports-catalog" aria-selected="false" data-nv-tab-target="reports-catalog" tabindex="-1">Отчёты</button>
+</div>
+
                     <div class="nv-subtab-panel is-active" id="reports-compare" data-nv-tab-panel="reports-compare"><div class="reports-compare-wrap">
                         <div class="report-card reports-compare-card">
                             <h3 class="reports-compare-title">Сравнение по периодам</h3>
@@ -1435,26 +1440,21 @@
                         </div>
                     </div></div>
                 </div>
-<div class="nv-subtabs" role="tablist" aria-label="Разделы отчётов" data-nv-tab-group="reports-workspace">
-  <button type="button" class="nv-subtab-button is-active" role="tab" id="reports-compare-tab" aria-controls="reports-compare" aria-selected="true" data-nv-tab-target="reports-compare">Сравнение</button>
-  <button type="button" class="nv-subtab-button" role="tab" id="reports-catalog-tab" aria-controls="reports-catalog" aria-selected="false" data-nv-tab-target="reports-catalog" tabindex="-1">Отчёты</button>
-</div>
-
                 
                 <!-- ===== ВКЛАДКА НАСТРОЙКИ ===== -->
                 <div class="tab-pane" id="settings-tab">
                     <div class="page-head settings-page-header">
-                      <h1 class="settings-page-title">Настройки</h1>
-                      <p class="page-sub settings-page-description">
-                        Профиль · интерфейс · безопасность
-                      </p>
-                    </div>
 <div class="nv-subtabs" role="tablist" aria-label="Разделы настроек" data-nv-tab-group="settings-workspace">
   <button type="button" class="nv-subtab-button is-active" role="tab" id="settings-profile-tab" aria-controls="settings-profile" aria-selected="true" data-nv-tab-target="settings-profile">Профиль и система</button>
   <button type="button" class="nv-subtab-button" role="tab" id="settings-security-tab" aria-controls="settings-security" aria-selected="false" data-nv-tab-target="settings-security" tabindex="-1">Безопасность</button>
   <button type="button" class="nv-subtab-button" role="tab" id="settings-interface-tab" aria-controls="settings-interface" aria-selected="false" data-nv-tab-target="settings-interface" tabindex="-1">Интерфейс</button>
 </div>
 
+                      <h1 class="settings-page-title">Настройки</h1>
+                      <p class="page-sub settings-page-description">
+                        Профиль · интерфейс · безопасность
+                      </p>
+                    </div>
                   
                     <!-- Ряд 1: профиль + сводка аккаунта -->
                     <div class="nv-subtab-panel is-active" id="settings-profile" data-nv-tab-panel="settings-profile"><div class="settings-top">
