@@ -100,11 +100,13 @@ class AdminUiSettingsSafetyTests(unittest.TestCase):
         self.assertIn("applyAdminTheme()", save)
 
 
-    def test_administrator_theme_selector_exposes_dark_and_light_themes(self):
+    def test_administrator_theme_selector_defaults_to_light_and_keeps_dark_available(self):
         html = (RENDERER.parents[2] / "admin.html").read_text(encoding="utf-8")
-        self.assertIn('<option value="dark" selected>Тёмная</option>', html)
         self.assertIn('<option value="light">Светлая</option>', html)
-        self.assertIn('data-theme="dark"', html)
+        self.assertIn('<option value="dark">Тёмная</option>', html)
+        self.assertIn('data-theme="light"', html)
+        self.assertIn('id="theme-stylesheet"', html)
+        self.assertIn("nevz_light_reference_default_v1", self.source)
 
     def test_dashboard_density_is_applied_on_startup_and_after_saving(self):
         apply_density = self.function("applyAdminDashboardDensity", "function applyAdminTheme")
