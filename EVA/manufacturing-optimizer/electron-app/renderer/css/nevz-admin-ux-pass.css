@@ -1,0 +1,589 @@
+/* NEVZ Admin UX pass — theme-safe surfaces, workspace tabs and data matrices. */
+.admin-layout {
+  --nv-ux-gap: 14px;
+}
+.nv-subtabs {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  max-width:100%;
+  margin:0 0 18px;
+  padding:6px;
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+  border:1px solid var(--nv-border, #dce5ef);
+  border-radius:14px;
+  background:var(--nv-surface-2, #f5f8fc);
+  scrollbar-width:thin;
+}
+.nv-subtab-button {
+  display:inline-flex;
+  flex:0 0 auto;
+  align-items:center;
+  justify-content:center;
+  min-height:40px;
+  padding:9px 15px;
+  border:1px solid transparent;
+  border-radius:10px;
+  color:var(--nv-muted, #596d84);
+  background:transparent;
+  font:700 13px/1.2 Manrope, Inter, sans-serif;
+  white-space:nowrap;
+  cursor:pointer;
+  transition:background .18s ease,color .18s ease,border-color .18s ease,box-shadow .18s ease;
+}
+.nv-subtab-button:hover {
+  color:var(--nv-text, #17263a);
+  background:var(--nv-surface, #fff);
+}
+.nv-subtab-button.is-active,
+.nv-subtab-button[aria-selected="true"] {
+  color:var(--nv-brand-strong, #175a99);
+  background:var(--nv-surface, #fff);
+  border-color:var(--nv-border-strong, #c4d2e1);
+  box-shadow:0 2px 8px rgba(24,46,71,.07);
+}
+.nv-subtab-button:focus-visible {
+  outline:3px solid color-mix(in srgb, var(--nv-brand, #236eb5) 34%, transparent);
+  outline-offset:2px;
+}
+.nv-subtab-panel { min-width:0; }
+.nv-subtab-panel[hidden] { display:none !important; }
+.nv-subtab-panel:not([hidden]) { display:block; }
+.nv-subtab-panel > .card:first-child { margin-top:0; }
+.nv-schedule-info-panel { min-height:260px; }
+.nv-schedule-info-card {
+  display:grid;
+  grid-template-columns:64px minmax(0,1fr);
+  align-items:start;
+  gap:20px;
+  max-width:980px;
+  padding:clamp(20px,3vw,34px);
+  border:1px solid var(--nv-border);
+  border-radius:18px;
+  color:var(--nv-text);
+  background:var(--nv-surface);
+  box-shadow:var(--nv-shadow-sm);
+}
+.nv-schedule-info-icon {
+  display:grid;
+  place-items:center;
+  width:58px;
+  height:58px;
+  border:1px solid color-mix(in srgb,var(--nv-brand) 22%,var(--nv-border));
+  border-radius:16px;
+  color:var(--nv-brand);
+  background:color-mix(in srgb,var(--nv-brand) 9%,var(--nv-surface));
+  font-size:30px;
+}
+.nv-schedule-eyebrow {
+  color:var(--nv-muted);
+  font-size:10px;
+  font-weight:800;
+  letter-spacing:.12em;
+}
+.nv-schedule-info-copy h2 { margin:7px 0 10px; color:var(--nv-text); font-size:clamp(20px,2.4vw,27px); }
+.nv-schedule-info-copy p { max-width:760px; color:var(--nv-text-soft); line-height:1.65; }
+.nv-schedule-note {
+  margin:15px 0 18px;
+  padding:12px 14px;
+  border-left:3px solid var(--nv-brand);
+  border-radius:0 9px 9px 0;
+  color:var(--nv-muted) !important;
+  background:var(--nv-surface-2);
+  font-size:12px;
+}
+
+/* Production interruption rules — a searchable, responsive matrix of operation cards. */
+#calendar-tab .calendar-policy-toolbar {
+  display:grid;
+  grid-template-columns:minmax(220px,1.3fr) minmax(190px,.8fr) auto;
+  align-items:end;
+  gap:12px;
+  margin:0 0 12px;
+  padding:13px;
+  border:1px solid var(--nv-border);
+  border-radius:12px;
+  background:var(--nv-surface-2);
+}
+.calendar-policy-search,.calendar-policy-filter { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.calendar-policy-search > span,.calendar-policy-filter > span {
+  color:var(--nv-muted);
+  font-size:11px;
+  font-weight:800;
+  letter-spacing:.035em;
+}
+#calendar-tab .calendar-policy-search input,
+#calendar-tab .calendar-policy-filter select { width:100%; min-width:0; min-height:38px; }
+.calendar-policy-count {
+  align-self:center;
+  padding:8px 11px;
+  border:1px solid var(--nv-border);
+  border-radius:9px;
+  color:var(--nv-muted);
+  background:var(--nv-surface);
+  font-size:11px;
+  font-weight:700;
+  white-space:nowrap;
+}
+.calendar-policy-matrix-head {
+  display:grid;
+  grid-template-columns:minmax(180px,1.4fr) minmax(150px,.7fr) minmax(170px,1fr);
+  gap:10px;
+  padding:0 12px 7px;
+  color:var(--nv-muted);
+  font-size:10px;
+  font-weight:800;
+  letter-spacing:.07em;
+  text-transform:uppercase;
+}
+#calendarPolicies.calendar-policies {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));
+  align-items:stretch;
+  gap:10px;
+  max-height:620px;
+  overflow:auto;
+  padding:1px 3px 4px 1px;
+}
+#calendarPolicies .calendar-policy-row {
+  display:grid;
+  grid-template-columns:minmax(0,1.4fr) minmax(130px,.75fr) minmax(145px,1fr);
+  align-items:center;
+  gap:10px;
+  min-width:0;
+  padding:12px;
+  border:1px solid var(--nv-border);
+  border-radius:12px;
+  background:var(--nv-surface);
+  box-shadow:var(--nv-shadow-sm);
+  transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease;
+}
+#calendarPolicies .calendar-policy-row:hover {
+  border-color:var(--nv-border-strong);
+  box-shadow:var(--nv-shadow-md);
+}
+#calendarPolicies .calendar-policy-row[hidden] { display:none !important; }
+#calendarPolicies .calendar-policy-operation { gap:4px; }
+#calendarPolicies .calendar-policy-operation strong { color:var(--nv-text); font-size:12px; }
+#calendarPolicies .calendar-policy-operation span {
+  color:var(--nv-text-soft);
+  font-size:12px;
+  line-height:1.4;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+#calendarPolicies .calendar-policy-operation small { color:var(--nv-muted); font-size:10px; }
+#calendarPolicies .calendar-policy-row input,
+#calendarPolicies .calendar-policy-row select {
+  min-width:0;
+  width:100%;
+  min-height:38px;
+  padding:8px 9px;
+  border:1px solid var(--nv-border-strong);
+  border-radius:8px;
+  color:var(--nv-text);
+  background:var(--nv-bg-elevated);
+  font-size:12px;
+}
+#calendarPolicies .calendar-policy-row input[hidden] { display:none !important; }
+
+/* Recommendation matrix: category groups become cards and their items form a responsive grid. */
+#ai-tab #aiRecommendations { min-width:0; }
+#ai-tab .nevz-ai-recommendations-summary {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin-bottom:13px;
+  padding:12px 14px;
+  border:1px solid var(--nv-border);
+  border-radius:11px;
+  color:var(--nv-text-soft);
+  background:var(--nv-surface-2);
+}
+#ai-tab .nevz-ai-recommendations-summary strong { color:var(--nv-text); font-size:20px; }
+#ai-tab .nevz-ai-recommendations-groups {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));
+  align-items:start;
+  gap:14px;
+}
+#ai-tab .nevz-ai-rec-group {
+  min-width:0;
+  overflow:hidden;
+  border:1px solid var(--nv-border);
+  border-radius:14px;
+  background:var(--nv-surface);
+  box-shadow:var(--nv-shadow-sm);
+}
+#ai-tab .nevz-ai-rec-group-body {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));
+  gap:9px;
+  padding:11px;
+}
+#ai-tab .nevz-ai-rec-group-body[hidden] { display:none !important; }
+#ai-tab .nevz-ai-rec-item {
+  min-width:0;
+  min-height:100%;
+  padding:12px;
+  border:1px solid var(--nv-border);
+  border-radius:11px;
+  color:var(--nv-text);
+  background:var(--nv-surface-2);
+  cursor:pointer;
+  transition:border-color .18s ease,transform .18s ease,box-shadow .18s ease;
+}
+#ai-tab .nevz-ai-rec-item:hover {
+  transform:translateY(-1px);
+  border-color:var(--nv-brand);
+  box-shadow:var(--nv-shadow-sm);
+}
+#ai-tab .nevz-ai-rec-copy { display:grid; gap:6px; min-width:0; }
+#ai-tab .nevz-ai-rec-copy strong { color:var(--nv-text); }
+#ai-tab .nevz-ai-rec-copy span { color:var(--nv-text-soft); line-height:1.45; overflow-wrap:anywhere; }
+#ai-tab .nevz-ai-rec-suggestion {
+  padding:8px 9px;
+  border-radius:8px;
+  color:var(--nv-text-soft) !important;
+  background:var(--nv-surface);
+  font-size:12px;
+}
+
+/* Reports and chat workspaces. */
+#reports-tab .nv-subtab-panel .reports-compare-wrap,
+#reports-tab .nv-subtab-panel .reports-grid { margin-top:0; }
+#reports-tab .reports-grid {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));
+  gap:14px;
+}
+#reports-tab .report-card { min-width:0; }
+#messages-tab .admin-requests-panel { margin-top:0; }
+#messages-tab .chat-layout { min-width:0; }
+#messages-tab .nv-subtab-panel { min-width:0; }
+#settings-tab .settings-security,
+#settings-tab .settings-interface,
+#settings-tab .settings-profile { min-width:0; }
+#settings-tab .settings-password-methods {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  margin:16px 0;
+}
+#settings-tab .settings-password-method {
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  min-width:0;
+  padding:15px;
+  border:1px solid var(--nv-border);
+  border-radius:13px;
+  color:var(--nv-text);
+  background:var(--nv-surface-2);
+}
+#settings-tab .settings-password-method.is-recommended {
+  border-color:color-mix(in srgb,var(--nv-brand) 45%,var(--nv-border));
+  background:color-mix(in srgb,var(--nv-brand) 5%,var(--nv-surface));
+}
+#settings-tab .settings-password-method-head { display:flex; align-items:center; gap:10px; }
+#settings-tab .settings-password-method-index {
+  display:grid;
+  place-items:center;
+  width:34px;
+  height:34px;
+  flex:0 0 auto;
+  border-radius:10px;
+  color:var(--nv-brand);
+  background:color-mix(in srgb,var(--nv-brand) 12%,var(--nv-surface));
+  font-size:12px;
+  font-weight:900;
+}
+#settings-tab .settings-password-method h3 { margin:0 0 3px; color:var(--nv-text); font-size:14px; }
+#settings-tab .settings-password-method-tag { color:var(--nv-muted); font-size:10px; font-weight:800; }
+#settings-tab .settings-password-method p { margin:0; color:var(--nv-text-soft); font-size:12px; line-height:1.55; }
+#settings-tab .settings-password-command {
+  max-width:100%;
+  margin:0;
+  padding:12px;
+  overflow:auto;
+  border:1px solid var(--nv-border);
+  border-radius:9px;
+  color:var(--nv-text);
+  background:var(--nv-bg-elevated);
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+#settings-tab .settings-password-command code { color:inherit; font-size:11px; line-height:1.6; }
+
+/* The progress canvas must use its actual CSS aspect, not a hard-coded 200px buffer. */
+#dashboard-tab .progress-chart-wrap {
+  width:min(100%,280px);
+  min-height:218px;
+  aspect-ratio:unset;
+}
+#dashboard-tab #progressCanvas {
+  display:block;
+  width:88% !important;
+  height:88% !important;
+  max-width:280px;
+  max-height:218px;
+}
+
+/* Process graph fills the usable admin viewport and remains theme-aware. */
+#graph-tab .graph-rpg-container {
+  width:100%;
+  height:calc(100dvh - 170px) !important;
+  min-height:580px;
+  max-height:none;
+  border:1px solid var(--nv-border) !important;
+  border-radius:16px;
+  color:var(--nv-text);
+  background:var(--nv-bg-elevated) !important;
+}
+#graph-tab #cyGraph {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  border:0 !important;
+  border-radius:inherit;
+  background-color:var(--nv-bg-elevated) !important;
+  background-image:radial-gradient(circle,var(--nv-border-strong) 1px,transparent 1px) !important;
+  background-size:28px 28px !important;
+}
+#graph-tab .graph-toolbar-group,
+#graph-tab .graph-toolbar-btn,
+#graph-tab .graph-control-btn,
+#graph-tab .graph-select,
+#graph-tab .graph-rpg-legend,
+#graph-tab .graph-node-info {
+  border-color:var(--nv-border) !important;
+  color:var(--nv-text-soft) !important;
+  background:color-mix(in srgb,var(--nv-surface) 94%,transparent) !important;
+  box-shadow:var(--nv-shadow-sm);
+}
+#graph-tab .graph-toolbar-btn:hover,
+#graph-tab .graph-control-btn:hover { color:var(--nv-text) !important; background:var(--nv-surface-2) !important; }
+#graph-tab .graph-select { color:var(--nv-text) !important; }
+#graph-tab .graph-loading {
+  color:var(--nv-text);
+  background:color-mix(in srgb,var(--nv-bg-elevated) 88%,transparent) !important;
+}
+#graph-tab .graph-rpg-container .node-info-header,
+#graph-tab .graph-rpg-container .node-info-body {
+  color:var(--nv-text);
+  background:var(--nv-surface);
+}
+
+/* Light theme audit: neutralize legacy hard-coded dark surfaces across the admin workspace. */
+html[data-theme="light"] body,
+html[data-theme="light"] body select option {
+  color-scheme:light;
+}
+html[data-theme="light"] body select option {
+  color:#24364b !important;
+  background:#fff !important;
+}
+html[data-theme="light"] .admin-layout .graph-container,
+html[data-theme="light"] .admin-layout .graph-rpg-container,
+html[data-theme="light"] .admin-layout #cyGraph,
+html[data-theme="light"] .admin-layout .node-info-panel,
+html[data-theme="light"] .admin-layout .node-info-card,
+html[data-theme="light"] .admin-layout .ai-controls,
+html[data-theme="light"] .admin-layout .ai-results,
+html[data-theme="light"] .admin-layout .ai-model-info,
+html[data-theme="light"] .admin-layout .report-card,
+html[data-theme="light"] .admin-layout .graph-toolbar,
+html[data-theme="light"] .admin-layout .gantt-tab-header,
+html[data-theme="light"] .admin-layout .gantt-viewport,
+html[data-theme="light"] .admin-layout .gantt-legend,
+html[data-theme="light"] .admin-layout .calendar-timeline,
+html[data-theme="light"] .admin-layout .calendar-timeline-axis-row,
+html[data-theme="light"] .admin-layout .calendar-timeline-resource-label,
+html[data-theme="light"] .admin-layout .calendar-plan-history-row,
+html[data-theme="light"] .admin-layout .optimization-result,
+html[data-theme="light"] .admin-layout .optimization-result-saving,
+html[data-theme="light"] .admin-layout .qwen-status,
+html[data-theme="light"] .admin-layout .qwen-message,
+html[data-theme="light"] .admin-layout .node-info-warning {
+  color:var(--nv-text) !important;
+  background:var(--nv-surface) !important;
+  background-image:none !important;
+  border-color:var(--nv-border) !important;
+  box-shadow:var(--nv-shadow-sm);
+}
+html[data-theme="light"] .admin-layout .graph-rpg-container,
+html[data-theme="light"] .admin-layout #cyGraph { background:var(--nv-bg-elevated) !important; }
+html[data-theme="light"] .admin-layout .graph-toolbar-group,
+html[data-theme="light"] .admin-layout .graph-toolbar-btn,
+html[data-theme="light"] .admin-layout .graph-control-btn,
+html[data-theme="light"] .admin-layout .graph-select,
+html[data-theme="light"] .admin-layout .gantt-check-control,
+html[data-theme="light"] .admin-layout .calendar-timeline-empty,
+html[data-theme="light"] .admin-layout .calendar-timeline-gridline {
+  color:var(--nv-text-soft) !important;
+  background:var(--nv-surface-2) !important;
+  border-color:var(--nv-border) !important;
+}
+html[data-theme="light"] .admin-layout .graph-toolbar-btn:hover,
+html[data-theme="light"] .admin-layout .graph-control-btn:hover { color:var(--nv-text) !important; background:var(--nv-surface-3) !important; }
+html[data-theme="light"] .admin-layout .dep-tag {
+  color:#14516b !important;
+  background:#e2f2f8 !important;
+  border-color:#c1e2ee !important;
+}
+html[data-theme="light"] .admin-layout .dep-tag.missing {
+  color:#9b263a !important;
+  background:#fff0f2 !important;
+  border-color:#f5c6cf !important;
+}
+html[data-theme="light"] .admin-layout .group-card,
+html[data-theme="light"] .admin-layout .group-brigade-item,
+html[data-theme="light"] .admin-layout .brigade-card,
+html[data-theme="light"] .admin-layout .worker-card,
+html[data-theme="light"] .admin-layout .more-brigades,
+html[data-theme="light"] .admin-layout .no-brigades,
+html[data-theme="light"] .admin-layout #operationsTableContainer,
+html[data-theme="light"] .admin-layout .table-toolbar,
+html[data-theme="light"] .admin-layout .stat-badge,
+html[data-theme="light"] .admin-layout .action-btn,
+html[data-theme="light"] .admin-layout .page-btn,
+html[data-theme="light"] .admin-layout .gantt-empty-state,
+html[data-theme="light"] .admin-layout .calendar-timeline-empty,
+html[data-theme="light"] .admin-layout .chat-thread-item,
+html[data-theme="light"] .admin-layout .peer-item,
+html[data-theme="light"] .admin-layout .peer-picker-list,
+html[data-theme="light"] .admin-layout .chip,
+html[data-theme="light"] .admin-layout .qwen-messages,
+html[data-theme="light"] .admin-layout .chat-messages {
+  color:var(--nv-text-soft) !important;
+  background:var(--nv-surface-2) !important;
+  border-color:var(--nv-border) !important;
+}
+html[data-theme="light"] .admin-layout .chat-thread-item:hover,
+html[data-theme="light"] .admin-layout .chat-thread-item.active,
+html[data-theme="light"] .admin-layout .peer-item:hover,
+html[data-theme="light"] .admin-layout .peer-item.selected,
+html[data-theme="light"] .admin-layout .chip.active {
+  color:var(--nv-text) !important;
+  background:var(--nv-surface-3) !important;
+  border-color:var(--nv-border-strong) !important;
+}
+html[data-theme="light"] .admin-layout .chat-bubble.them {
+  color:var(--nv-text) !important;
+  background:var(--nv-surface) !important;
+  border-color:var(--nv-border) !important;
+}
+html[data-theme="light"] .admin-layout .chat-bubble.me {
+  color:#fff !important;
+  background:#236eb5 !important;
+}
+html[data-theme="light"] .admin-layout .table tbody tr:nth-child(even) td,
+html[data-theme="light"] .admin-layout table:not(.htCore) tbody tr:nth-child(even) td,
+html[data-theme="light"] .admin-layout .handsontable,
+html[data-theme="light"] .admin-layout .handsontable .wtHolder,
+html[data-theme="light"] .admin-layout .handsontable .wtHider,
+html[data-theme="light"] .admin-layout .handsontable .wtSpreader,
+html[data-theme="light"] .admin-layout .handsontable td {
+  color:var(--nv-text-soft) !important;
+  background:var(--nv-surface) !important;
+  border-color:var(--nv-border) !important;
+}
+html[data-theme="light"] .admin-layout .table thead th,
+html[data-theme="light"] .admin-layout table:not(.htCore) thead th,
+html[data-theme="light"] .admin-layout .handsontable th {
+  color:var(--nv-muted) !important;
+  background:var(--nv-surface-2) !important;
+  border-color:var(--nv-border) !important;
+}
+html[data-theme="light"] .admin-layout .table tbody tr:hover td,
+html[data-theme="light"] .admin-layout table:not(.htCore) tbody tr:hover td {
+  background:var(--nv-surface-3) !important;
+}
+html[data-theme="light"] .admin-layout .table tbody tr.selected td { background:#e5f0fa !important; }
+html[data-theme="light"] .admin-layout input[readonly],
+html[data-theme="light"] .admin-layout input:disabled,
+html[data-theme="light"] .admin-layout select:disabled,
+html[data-theme="light"] .admin-layout textarea:disabled {
+  color:var(--nv-muted) !important;
+  background:var(--nv-surface-2) !important;
+}
+html[data-theme="light"] .admin-layout .btn-secondary {
+  color:var(--nv-text) !important;
+  background:var(--nv-surface-3) !important;
+  border-color:var(--nv-border-strong) !important;
+}
+html[data-theme="light"] .admin-layout .calendar-status.is-success {
+  color:#176344 !important;
+  background:#e7f7ef !important;
+  border-color:#b9e6d0 !important;
+}
+html[data-theme="light"] .admin-layout .calendar-status.is-error {
+  color:#9e2939 !important;
+  background:#fff0f1 !important;
+  border-color:#f3c1c8 !important;
+}
+html[data-theme="light"] .admin-layout .priority-badge.high { color:#81500a !important; background:#fff3d8 !important; }
+html[data-theme="light"] .admin-layout .priority-badge.medium { color:#254a90 !important; background:#eaf1ff !important; }
+html[data-theme="light"] .admin-layout .priority-badge.low { color:#176344 !important; background:#e7f7ef !important; }
+html[data-theme="light"] .admin-layout .graph-loading {
+  color:var(--nv-text) !important;
+  background:rgba(248,250,252,.9) !important;
+}
+html[data-theme="light"] .admin-layout .sim-resource-top span,
+html[data-theme="light"] .admin-layout .sim-event-row time {
+  color:var(--nv-text-soft) !important;
+  background:var(--nv-surface-3) !important;
+}
+html[data-theme="light"] .admin-layout .group-capacity-bar,
+html[data-theme="light"] .admin-layout .sim-task-progress > div,
+html[data-theme="light"] .admin-layout .simulation-progress-line,
+html[data-theme="light"] .admin-layout .brigade-progress-mini {
+  background:var(--nv-surface-3) !important;
+}
+html[data-theme="light"] .admin-layout .optimization-result-saving.is-extension {
+  color:#80500d !important;
+  background:#fff4df !important;
+  border-color:#f0d7a8 !important;
+}
+html[data-theme="light"] .admin-layout [style*="background:#132337"],
+html[data-theme="light"] .admin-layout [style*="background: #132337"],
+html[data-theme="light"] .admin-layout [style*="background:#101e2d"],
+html[data-theme="light"] .admin-layout [style*="background: #101e2d"],
+html[data-theme="light"] .admin-layout [style*="background:#0e1b2a"],
+html[data-theme="light"] .admin-layout [style*="background: #0e1b2a"],
+html[data-theme="light"] .admin-layout [style*="background:#142438"],
+html[data-theme="light"] .admin-layout [style*="background: #142438"],
+html[data-theme="light"] .admin-layout [style*="background:#17283a"],
+html[data-theme="light"] .admin-layout [style*="background: #17283a"] {
+  color:var(--nv-text-soft) !important;
+  background:var(--nv-surface-2) !important;
+  border-color:var(--nv-border) !important;
+}
+
+/* Responsive behavior. */
+@media (max-width: 1050px) {
+  #calendar-tab .calendar-policy-toolbar { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #calendar-tab .calendar-policy-count { grid-column:1/-1; justify-self:start; }
+  #calendar-tab .calendar-policy-matrix-head { display:none; }
+  #calendarPolicies .calendar-policy-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  #calendarPolicies .calendar-policy-operation { grid-column:1/-1; }
+  #settings-tab .settings-password-methods { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width: 760px) {
+  .nv-subtabs { gap:4px; margin-bottom:13px; padding:4px; border-radius:11px; }
+  .nv-subtab-button { min-height:38px; padding:8px 11px; font-size:12px; }
+  .nv-schedule-info-card { grid-template-columns:1fr; gap:12px; padding:18px; }
+  #calendar-tab .calendar-policy-toolbar { grid-template-columns:minmax(0,1fr); }
+  #calendar-tab .calendar-policy-count { grid-column:auto; }
+  #calendarPolicies.calendar-policies { grid-template-columns:minmax(0,1fr); max-height:560px; }
+  #calendarPolicies .calendar-policy-row { grid-template-columns:minmax(0,1fr); }
+  #calendarPolicies .calendar-policy-operation { grid-column:auto; }
+  #graph-tab .graph-rpg-container { height:calc(100dvh - 150px) !important; min-height:500px; }
+}
+@media (max-height: 700px) {
+  #graph-tab .graph-rpg-container { height:calc(100dvh - 130px) !important; min-height:430px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nv-subtab-button,.calendar-policy-row,#ai-tab .nevz-ai-rec-item { transition:none !important; }
+}
