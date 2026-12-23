@@ -16,8 +16,9 @@ from .optimizer import Optimizer
 from .anomaly_detector import AnomalyDetector
 from .bottleneck_analyzer import BottleneckAnalyzer
 
-from .learning.data_collector import DataCollector
-from .learning.repository import LearningRepository
+# Prediction/actual feedback is handled by MLMonitoringStore (one ledger for
+# version analytics and chronological training diagnostics); the older
+# ai.learning repository is intentionally not instantiated by the live engine.
 
 from .path_intelligence.path_finder import PathFinder
 from .path_intelligence.gantt_gap_analyzer import GanttGapAnalyzer
@@ -57,14 +58,6 @@ class AIEngine:
         self.gantt_analyzer = GanttGapAnalyzer()
         
         self.predictor = Predictor(self.config) if HAS_PREDICTOR else None
-        self.learning_collector = DataCollector(
-            LearningRepository(
-                db_path=self.config.get(
-                    "db_path",
-                    "manufacturing.db"
-                )
-            )
-        )
         self.last_plan: Optional[Dict] = None
         self.last_analysis: Optional[Dict] = None
         self.last_anomalies: Optional[Dict] = None
