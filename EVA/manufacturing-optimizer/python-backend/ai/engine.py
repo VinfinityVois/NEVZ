@@ -244,6 +244,15 @@ class AIEngine:
         }
 
         plan["graph_analysis"] = path_result
+        plan["components_used"] = [
+            "dependency_gap_detector",
+            "dependency_gap_bridger",
+            "critical_path_finder",
+            "resource_optimizer",
+            "scheduler",
+            "gantt_consistency_analyzer",
+            "bottleneck_analyzer",
+        ]
 
         plan["gaps"] = gap_report
         plan["bridge_proposals"] = bridge
@@ -427,21 +436,42 @@ class AIEngine:
         }
 
     def get_status(self) -> Dict[str, Any]:
-        """Текущий статус движка (для дашборда и AI-панели)."""
-        predictor_ok = bool(self.predictor is not None)
-        delay_ok = False
-        anomaly_ok = False
-        if self.predictor is not None:
-            delay_ok = bool(
-                getattr(self.predictor, "delay_model", None)
-                or getattr(self.predictor, "model", None)
-                or getattr(self.predictor, "is_ready", False)
-            )
-        if getattr(self, "anomaly_detector", None) is not None:
-            anomaly_ok = bool(
-                getattr(self.anomaly_detector, "model", None)
-                or getattr(self.anomaly_detector, "is_ready", False)
-            )
+        """Статус всех подключённых модулей AI и фактически загруженных ML-артефактов."""
+        predictor_ok = self.predictor is not None
+        delay_ok = bool(
+            getattr(self.predictor, "delay_model", None)
+            or getattr(self.predictor, "model", None)
+            or getattr(self.predictor, "is_ready", False)
+        ) if predictor_ok else False
+        # IsolationForest хранится в Predictor.anomaly_model.
+        # AnomalyDetector — отдельный rule-based модуль и не является обученной ML-моделью.
+        anomaly_ml_ok = bool(getattr(self.predictor, "anomaly_model", None)) if predictor_ok else False
+
+        module_availability = {
+            "scheduler": self.scheduler is not None,
+            "resource_optimizer": self.optimizer is not None,
+            "rule_anomaly_detector": self.anomaly_detector is not None,
+            "bottleneck_analyzer": self.bottleneck_analyzer is not None,
+            "dependency_gap_detector": self.gap_detector is not None,
+            "dependency_gap_bridger": self.gap_bridger is not None,
+            "critical_path_finder": self.path_finder is not None,
+            "gantt_consistency_analyzer": self.gantt_analyzer is not None,
+            "ml_predictor": predictor_ok,
+            "ml_delay_model": delay_ok,
+            "ml_anomaly_model": anomaly_ml_ok,
+        }
+        modules = {
+            key: {
+                "available": bool(available),
+                "kind": (
+                    "trained_model" if key.startswith("ml_") and key.endswith("_model")
+                    else "ml_runtime" if key == "ml_predictor"
+                    else "rule_based" if key == "rule_anomaly_detector"
+                    else "planning_engine"
+                ),
+            }
+            for key, available in module_availability.items()
+        }
 
         return {
             "has_plan": self.last_plan is not None,
@@ -472,9 +502,11 @@ class AIEngine:
                 self.last_plan.get("generated_at")
                 if self.last_plan else None
             ),
+            "modules": modules,
             "models": {
                 "predictor_available": predictor_ok,
                 "delay_model_loaded": delay_ok,
-                "anomaly_model_loaded": anomaly_ok,
+                "anomaly_model_loaded": anomaly_ml_ok,
+                "rule_anomaly_detector_available": self.anomaly_detector is not None,
             },
         }
