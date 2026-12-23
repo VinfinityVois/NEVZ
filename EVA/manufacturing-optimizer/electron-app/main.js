@@ -1,6 +1,6 @@
 const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const http = require('http');
 const fs = require('fs');
 const net = require('net');
@@ -55,7 +55,6 @@ function broadcastBootstrapProgress(payload) {
   }
 }
 
-const stepPause = (ms = 700) => new Promise((r) => setTimeout(r, ms));
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -256,6 +255,70 @@ function isPackaged() {
   return app.isPackaged;
 }
 
+function pythonCandidates() {
+  const backendRoot = path.join(__dirname, '..', 'python-backend');
+  const appRoot = path.join(__dirname, '..');
+  const platformBin = process.platform === 'win32' ? 'Scripts' : 'bin';
+  const pythonName = process.platform === 'win32' ? 'python.exe' : 'python';
+  return [
+    process.env.NEVZ_PYTHON_EXECUTABLE,
+    path.join(backendRoot, '.venv311', platformBin, pythonName),
+    path.join(backendRoot, '.venv', platformBin, pythonName),
+    path.join(backendRoot, '.venv-build', platformBin, pythonName),
+    path.join(appRoot, '.venv', platformBin, pythonName)
+  ].filter(Boolean);
+}
+
+function resolvePythonExecutable() {
+  for (const candidate of pythonCandidates()) {
+    const resolved = path.resolve(candidate);
+    if (!fs.existsSync(resolved)) continue;
+    const isVenvPython = /[\\/](Scripts|bin)[\\/]python(\.exe)?$/i.test(resolved);
+    const venvRoot = path.dirname(path.dirname(resolved));
+    if (isVenvPython && !fs.existsSync(path.join(venvRoot, 'pyvenv.cfg'))) {
+      log('WARN', 'Ignoring broken Python environment (pyvenv.cfg missing):', resolved);
+      continue;
+    }
+    return resolved;
+  }
+  return process.platform === 'win32' ? 'python' : 'python3';
+}
+
+function isDemoDataMode() {
+  const mode = String(process.env.NEVZ_DATA_MODE || '').trim().toLowerCase();
+  return mode === 'demo' || mode === 'test' || process.env.NEVZ_USE_DEMO_DATA === '1';
+}
+
+function ensureDemoDatabase() {
+  const backendRoot = path.join(__dirname, '..', 'python-backend');
+  const demoDb = path.join(backendRoot, 'data', 'demo', 'manufacturing_demo.db');
+  const generator = path.join(backendRoot, 'scripts', 'create_demo_database.py');
+  if (fs.existsSync(demoDb)) return demoDb;
+
+  if (!fs.existsSync(generator)) {
+    const packagedDemo = resourcePath('data', 'demo', 'manufacturing_demo.db');
+    if (fs.existsSync(packagedDemo)) return packagedDemo;
+    throw new Error('Не найдена демо-БД и генератор тестовых данных. Запустите scripts/create_demo_database.py.');
+  }
+
+  const python = resolvePythonExecutable();
+  log('INFO', 'Creating isolated synthetic demo database:', demoDb);
+  const generated = spawnSync(python, [generator], {
+    cwd: backendRoot,
+    env: { ...process.env, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' },
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 120000
+  });
+  if (generated.stdout) log('INFO', generated.stdout.trim());
+  if (generated.stderr) log(generated.status === 0 ? 'INFO' : 'ERROR', generated.stderr.trim());
+  if (generated.error || generated.status !== 0 || !fs.existsSync(demoDb)) {
+    const reason = generated.error ? generated.error.message : (generated.stderr || ('exit ' + generated.status));
+    throw new Error('Не удалось создать демо-БД: ' + reason);
+  }
+  return demoDb;
+}
+
 function resourcePath(...parts) {
   return path.join(process.resourcesPath, ...parts);
 }
@@ -313,7 +376,21 @@ async function startPythonBackend() {
         }
         dbPath = path.resolve(qaDbPath);
     } else {
-        dbPath = ensureUserDatabase();
+        const configuredPath = String(process.env.NEVZ_DB_PATH || '').trim();
+        if (configuredPath) {
+            dbPath = path.resolve(configuredPath);
+            if (!fs.existsSync(dbPath)) {
+                const message = 'NEVZ_DB_PATH указывает на отсутствующую БД: ' + dbPath;
+                log('ERROR', message);
+                dialog.showErrorBox('NEVZ · Database', message);
+                app.quit();
+                return false;
+            }
+        } else if (isDemoDataMode()) {
+            dbPath = ensureDemoDatabase();
+        } else {
+            dbPath = ensureUserDatabase();
+        }
     }
     const env = {
         ...process.env,
@@ -338,7 +415,7 @@ async function startPythonBackend() {
             windowsHide: true,
         });
     } else {
-        const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
+        const pythonCmd = resolvePythonExecutable();
         const apiScript = path.join(__dirname, '..', 'python-backend', 'api.py');
         if (!fs.existsSync(apiScript)) {
             log('ERROR', 'api.py not found:', apiScript);
@@ -353,6 +430,10 @@ async function startPythonBackend() {
 
     if (!pythonProcess) return;
 
+    pythonProcess.on('error', (error) => {
+        log('ERROR', 'Could not start Python backend:', error.message);
+        pythonProcess = null;
+    });
     pythonProcess.stdout.on('data', d => {
         const text = d.toString().trim();
         if (text) console.log('[Python]', text);
@@ -514,36 +595,44 @@ function registerIpcHandlers() {
 
 app.whenReady().then(async () => {
     log('INFO', 'Starting Manufacturing Optimizer v' + APP_VERSION);
-  
-    const backendStartAllowed = await startPythonBackend();
-    if (backendStartAllowed === false) return;
-    const apiOk = await waitForPythonApi();
-  
+
+    // Показываем splash до холодного старта Python, а не после него.
     registerIpcHandlers();
+    const splash = createSplashWindow();
 
     ipcMain.once('splash-done', () => {
       if (splash && !splash.isDestroyed()) splash.close();
       createLoginWindow();
     });
 
-    // СНАЧАЛА splash (чтобы ловил progress)
-    const splash = createSplashWindow();
-    await new Promise((r) => setTimeout(r, 500));
-
-    // ПОТОМ пошаговая загрузка
-    if (apiOk) {
-      log('INFO', 'Bootstrap after splash visible...');
-      await bootstrapAppData();
-      log('INFO', 'Bootstrap finished');
-    }
-
-    setTimeout(() => {
-      if (splash && !splash.isDestroyed() && !loginWindow) {
-        log('WARN', 'Splash fallback timeout');
+    const backendStartAllowed = await startPythonBackend();
+    if (backendStartAllowed === false) {
+      broadcastBootstrapProgress({ stage: 'error', message: 'Не удалось запустить backend', pct: 100 });
+      if (splash && !splash.isDestroyed()) {
         splash.close();
         createLoginWindow();
       }
-    }, 30000);
+      return;
+    }
+
+    const apiOk = await waitForPythonApi();
+    broadcastBootstrapProgress({
+      stage: apiOk ? 'ready' : 'offline',
+      message: apiOk ? 'Сервер готов. Ожидание входа…' : 'API не ответил. Проверьте журнал backend.',
+      pct: 100
+    });
+
+    // Не загружаем защищённые API-данные до входа администратора.
+    // Данные загружаются авторизованным renderer после login.
+    if (!apiOk) {
+      log('ERROR', 'Python API did not become ready before login window timeout');
+      setTimeout(() => {
+        if (splash && !splash.isDestroyed() && !loginWindow) {
+          splash.close();
+          createLoginWindow();
+        }
+      }, 1200);
+    }
   });
 
 app.on('window-all-closed', () => {
