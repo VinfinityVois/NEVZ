@@ -382,7 +382,9 @@ jobs:
           assert.match(brigadierCss, /@media \(max-width: 800px\)/);
           assert.match(electronMain, /const UI_QA_MODE = process\.env\.NEVZ_UI_QA === '1'/);
           assert.match(electronMain, /NEVZ_UI_QA_DB_PATH/);
-          assert.match(electronMain, /if \(backendStartAllowed === false\) return/);
+          assert.match(electronMain, /if \(backendStartAllowed === false\) \{/);
+          assert.match(electronMain, /createSplashWindow\(\)/);
+          assert.match(electronMain, /Не загружаем защищённые API-данные до авторизации/);
           assert.match(electronMain, /devTools: UI_QA_MODE/);
           assert.match(electronMain, /UI_QA_WINDOW_OPTIONS/);
           assert.match(uiQaScript, /create_demo_database\.py/);
