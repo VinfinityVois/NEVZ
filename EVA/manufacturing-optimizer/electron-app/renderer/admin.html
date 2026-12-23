@@ -1417,60 +1417,137 @@
     </div>
 </div></div>
     
-    <div class="nv-subtab-panel" id="ai-ml" data-nv-tab-panel="ai-ml" hidden><section class="card nevz-ai-status-card">
-        <div class="card-header"><h3 class="card-title">📊 Статус системы</h3></div>
-        <div class="nevz-ai-status-card-body">
-            <div class="nevz-ai-system-status-grid">
-                <div class="nevz-ai-system-status-item">
-                    <h4 class="nevz-ai-system-status-heading">AI Engine</h4>
-                    <div id="aiEngineStatus" class="nevz-ai-system-status-value" role="status" aria-live="polite">Загрузка...</div>
-                </div>
-                <div class="nevz-ai-system-status-item">
-                    <h4 class="nevz-ai-system-status-heading">ML Модели</h4>
-                    <div id="aiModelStatus" class="nevz-ai-system-status-value" role="status" aria-live="polite">Загрузка...</div>
-                </div>
-                <div class="card nevz-ml-workspace">
-                    <div class="card-header nevz-ml-explainability-header">
-                        <h3 class="card-title">🔎 Объяснимость модели задержек</h3>
-                        <button type="button" class="btn btn-outline btn-sm"
-                                onclick="window.aiPanel&&window.aiPanel.loadFeatureImportance()">
-                            Обновить
-                        </button>
-                    </div>
-                    <section class="card nevz-ml-manager-section">
-                        <div class="nevz-ml-training-heading">
-                            <div>
-                                <h3 class="card-title nevz-ml-manager-title">ML Training Manager</h3>
-                                <p class="nevz-ml-manager-description">Ежедневный цикл обучения, независимая проверка качества и версии модели</p>
-                            </div>
-                            <button type="button" class="btn btn-primary btn-sm" id="mlTrainingRunBtn"
-                                onclick="window.aiPanel&&window.aiPanel.runManagedTraining()">Запустить проверку и обучение</button>
-                        </div>
-                        <div id="mlTrainingManagerPanel" class="nevz-ml-training-host">
-                            <div class="nevz-ml-loading" role="status">Загрузка состояния менеджера обучения…</div>
-                        </div>
-                        <button type="button" class="btn btn-ghost btn-sm nevz-ml-manager-refresh"
-                            onclick="window.aiPanel&&window.aiPanel.loadTrainingManager()">Обновить состояние</button>
-                    </section>
-                    <section class="card nevz-ml-manager-section">
-                        <h3 class="card-title nevz-ml-observability-title">Историческое качество ML</h3>
-                        <p class="nevz-ml-observability-description">Динамика MAE/RMSE, ошибки по производственным разрезам и сопоставление версий на общей проверочной выборке.</p>
-                        <div id="mlObservabilityPanel" class="nevz-ml-observability-host">
-                            <div class="nevz-ml-loading" role="status">Ожидание данных ML-аналитики…</div>
-                        </div>
-                    </section>
-                    <div id="aiDataQualityPanel" class="card nevz-ai-data-quality-card">
-                        <div class="nevz-ai-data-quality-placeholder">
-                            Нажмите «Качество данных» для анализа operations
-                        </div>
-                    </div>
-                    <div id="aiExplainPanel" class="nevz-ai-explain-host">
-                        <p class="nevz-ai-empty-placeholder">Обучите модель — появятся важности признаков.</p>
-                    </div>
-                </div>
+    <div class="nv-subtab-panel" id="ai-ml" data-nv-tab-panel="ai-ml" hidden>
+      <div class="nv-ml-workspace">
+        <header class="nv-ml-page-header">
+          <div class="nv-ml-page-copy">
+            <span class="nv-ml-eyebrow">NEVZ INTELLIGENCE / MODEL OPERATIONS</span>
+            <h2>Центр AI и машинного обучения</h2>
+            <p>Состояние вычислительной среды, загруженных артефактов, качества данных и жизненного цикла ML-моделей.</p>
+          </div>
+          <div class="nv-ml-page-actions">
+            <span class="nv-ml-refresh-time" id="mlWorkspaceUpdated">Статус ещё не обновлялся</span>
+            <button type="button" class="btn btn-secondary" id="mlWorkspaceRefreshBtn"
+              onclick="window.aiPanel&&window.aiPanel.refreshMLWorkspace()">Обновить диагностику</button>
+          </div>
+        </header>
+
+        <section class="nv-ml-system-strip" aria-label="Состояние AI платформы">
+          <article class="nv-ml-system-tile">
+            <span class="nv-ml-system-label">AI ENGINE</span>
+            <strong id="mlEngineHealth">Проверка…</strong>
+            <small>Доступность серверного вычислительного ядра</small>
+          </article>
+          <article class="nv-ml-system-tile">
+            <span class="nv-ml-system-label">ML RUNTIME</span>
+            <strong id="mlRuntimeSummary">Проверка…</strong>
+            <small>Python · scikit-learn · Predictor</small>
+          </article>
+          <article class="nv-ml-system-tile">
+            <span class="nv-ml-system-label">MODEL REGISTRY</span>
+            <strong id="mlModelReadySummary">— / —</strong>
+            <small>Фактически загруженные компоненты</small>
+          </article>
+          <article class="nv-ml-system-tile">
+            <span class="nv-ml-system-label">DATASET</span>
+            <strong id="mlDatasetSummary">Ожидание проверки</strong>
+            <small>Подтверждённые факты для обучения</small>
+          </article>
+        </section>
+
+        <section class="nv-ml-section-block nv-ml-model-registry">
+          <div class="nv-ml-section-heading">
+            <div>
+              <span class="nv-ml-section-index">01 / MODEL REGISTRY</span>
+              <h3>Реестр моделей и компонентов</h3>
+              <p>Каждый статус поступает из backend. Для незагруженного артефакта доступно объяснение причины и ожидаемый путь.</p>
             </div>
+            <span class="nv-ml-section-meta">LIVE BACKEND STATUS</span>
+          </div>
+          <div id="aiModelStatus" class="nv-ml-models-host" aria-live="polite">
+            <div class="nv-ml-loading-state">Получение реального состояния моделей…</div>
+          </div>
+        </section>
+
+        <div class="nv-ml-two-column">
+          <section class="nv-ml-section-block nv-ml-training-section">
+            <div class="nv-ml-section-heading">
+              <div>
+                <span class="nv-ml-section-index">02 / TRAINING LIFECYCLE</span>
+                <h3>Центр обучения моделей</h3>
+                <p>Кандидат проходит проверку на временной holdout-выборке. Production-версия не заменяется без quality gate.</p>
+              </div>
+              <button type="button" class="btn btn-primary" id="mlTrainingRunBtn"
+                onclick="window.aiPanel&&window.aiPanel.runManagedTraining()">Проверить и обучить</button>
+            </div>
+            <div id="mlTrainingManagerPanel" class="nv-ml-training-host" aria-live="polite">
+              <div class="nv-ml-loading-state">Загрузка жизненного цикла обучения…</div>
+            </div>
+          </section>
+
+          <section class="nv-ml-section-block nv-ml-data-section">
+            <div class="nv-ml-section-heading">
+              <div>
+                <span class="nv-ml-section-index">03 / DATA QUALITY</span>
+                <h3>Качество обучающих данных</h3>
+                <p>В расчёт допускаются только подтверждённые производственные факты. Синтетическая демобаза маркируется отдельно.</p>
+              </div>
+              <button type="button" class="btn btn-secondary" id="mlDataQualityRefreshBtn"
+                onclick="window.aiPanel&&window.aiPanel.checkDataQuality()">Проверить данные</button>
+            </div>
+            <div id="aiDataQualityPanel" class="nv-ml-data-quality-host" aria-live="polite">
+              <div class="nv-ml-loading-state">Ожидает проверки текущей базы…</div>
+            </div>
+          </section>
         </div>
-    </section></div>
+
+        <section class="nv-ml-section-block nv-ml-observability-section">
+          <div class="nv-ml-section-heading">
+            <div>
+              <span class="nv-ml-section-index">04 / MODEL OBSERVABILITY</span>
+              <h3>Мониторинг качества и версий</h3>
+              <p>Исторические MAE/RMSE, обратная связь по прогнозам и сравнение версий на общей проверочной выборке.</p>
+            </div>
+            <span class="nv-ml-section-meta">HOLDOUT · DRIFT · FEEDBACK</span>
+          </div>
+          <div id="mlObservabilityPanel" class="nv-ml-observability-host" aria-live="polite">
+            <div class="nv-ml-loading-state">Ожидание истории прогнозов и качества…</div>
+          </div>
+        </section>
+
+        <div class="nv-ml-two-column nv-ml-analysis-grid">
+          <section class="nv-ml-section-block">
+            <div class="nv-ml-section-heading">
+              <div>
+                <span class="nv-ml-section-index">05 / EXPLAINABILITY</span>
+                <h3>Объяснимость модели задержек</h3>
+                <p>Глобальная важность признаков обученной модели, без имитации локального SHAP-объяснения.</p>
+              </div>
+              <button type="button" class="btn btn-secondary" id="mlExplainRefreshBtn"
+                onclick="window.aiPanel&&window.aiPanel.loadFeatureImportance()">Обновить</button>
+            </div>
+            <div id="aiExplainPanel" class="nv-ml-explain-host" aria-live="polite">
+              <div class="nv-ml-loading-state">Загрузка важности признаков…</div>
+            </div>
+          </section>
+
+          <section class="nv-ml-section-block nv-ml-anomaly-section">
+            <div class="nv-ml-section-heading">
+              <div>
+                <span class="nv-ml-section-index">06 / ANOMALY DETECTION</span>
+                <h3>Диагностика активных операций</h3>
+                <p>Поиск нетипичных сочетаний срока, трудозатрат и численности по операциям в статусе «В работе».</p>
+              </div>
+              <button type="button" class="btn btn-secondary" id="mlAnomalyScanBtn"
+                onclick="window.aiPanel&&window.aiPanel.runAnomalyDiagnostics()">Проверить операции</button>
+            </div>
+            <div id="mlAnomalyDiagnostics" class="nv-ml-anomaly-host" aria-live="polite">
+              <div class="nv-ml-loading-state">Сканирование запускается вручную и не изменяет данные операций.</div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
     
     <div class="nv-subtab-panel" id="ai-config" data-nv-tab-panel="ai-config" hidden><div class="card nevz-ai-config-card nevz-ai-posts-config">
         <div class="card-header">
