@@ -2127,11 +2127,23 @@ export class AIPanel {
             const diagnosticRows = item.diagnostics().map(([label, value]) => `
                 <div class="nv-ml-diagnostic-row"><dt>${safeText(label)}</dt><dd>${safeText(value)}</dd></div>`
             ).join('');
+            const iconPaths = {
+                ml_runtime_available: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 9h8M8 13h5M9 2v3M15 2v3M9 19v3M15 19v3"/>',
+                predictor_available: '<path d="M12 3a7 7 0 0 0-4 12.75V19h8v-3.25A7 7 0 0 0 12 3Z"/><path d="M9 22h6M9 11l2 2 4-4"/>',
+                delay_model_loaded: '<path d="M4 19V5M4 19h16"/><path d="m7 15 3-4 3 2 5-7"/><circle cx="18" cy="6" r="1"/>',
+                anomaly_model_loaded: '<path d="M12 3 20 6v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6l8-3Z"/><path d="m9 12 2 2 4-4"/>',
+                rule_anomaly_detector_available: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="m3 6 1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2"/>'
+            };
+            const iconSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[item.key] || '<circle cx="12" cy="12" r="8"/>'}</svg>`;
+            const iconState = active ? 'is-active' : stateClass;
             return `
                 <article class="nv-ml-model-card ${stateClass}">
                     <div class="nv-ml-model-card-top">
-                        <span class="nv-ml-model-family">${safeText(item.group)}</span>
-                        <span class="nv-ml-model-state ${stateClass}"><i></i>${safeText(stateLabel)}</span>
+                        <span class="nv-ml-model-icon ${iconState}">${iconSvg}</span>
+                        <div class="nv-ml-model-card-heading">
+                            <span class="nv-ml-model-family">${safeText(item.group)}</span>
+                            <span class="nv-ml-model-state ${stateClass}"><i></i>${safeText(stateLabel)}</span>
+                        </div>
                     </div>
                     <h4>${safeText(item.label)}</h4>
                     <p>${safeText(description)}</p>
