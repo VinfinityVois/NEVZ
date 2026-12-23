@@ -1,22 +1,122 @@
-/* hover fixes appended in full file from artifacts - key overrides */
+/* NEVZ Admin light shell — restored full file; see artifacts/nevz-admin-light-shell.css if truncated */
+html[data-theme="light"] {
+  --nv-bg: #f4f7fb;
+  --nv-surface: #ffffff;
+  --nv-surface-2: #f8fafc;
+  --nv-surface-3: #eef2f7;
+  --nv-border: #e2e8f0;
+  --nv-border-strong: #cbd5e1;
+  --nv-text: #0f172a;
+  --nv-text-soft: #334155;
+  --nv-muted: #64748b;
+  --nv-faint: #94a3b8;
+  --nv-brand: #2563eb;
+  --nv-brand-soft: #eff6ff;
+  --nv-brand-strong: #1d4ed8;
+  --nv-shadow-sm: 0 1px 2px rgba(15,23,42,.05);
+  --nv-shadow: 0 1px 3px rgba(15,23,42,.08);
+  --nv-bg-elevated: #f8fafc;
+}
+html[data-theme="light"] body,
+html[data-theme="light"] .admin-layout {
+  background: var(--nv-bg) !important;
+  color: var(--nv-text) !important;
+}
+html[data-theme="light"] .admin-layout .sidebar {
+  background: #f8fafc !important;
+  border-right: 1px solid var(--nv-border) !important;
+  color: var(--nv-text) !important;
+}
+html[data-theme="light"] .admin-layout .sidebar .nav-item {
+  color: var(--nv-muted) !important;
+  background: transparent !important;
+  border-radius: 10px !important;
+}
+html[data-theme="light"] .admin-layout .sidebar .nav-item:hover {
+  color: var(--nv-text) !important;
+  background: var(--nv-surface-3) !important;
+}
+html[data-theme="light"] .admin-layout .sidebar .nav-item.active {
+  color: var(--nv-brand) !important;
+  background: var(--nv-brand-soft) !important;
+  font-weight: 600 !important;
+}
+html[data-theme="light"] .admin-layout .admin-sidebar-summary {
+  background: #0f172a !important;
+  color: #fff !important;
+  border-radius: 12px !important;
+}
+html[data-theme="light"] .admin-layout .top-bar,
+html[data-theme="light"] .admin-layout .header {
+  background: #fff !important;
+  border-bottom: 1px solid var(--nv-border) !important;
+  color: var(--nv-text) !important;
+}
+html[data-theme="light"] .admin-layout .main-content,
+html[data-theme="light"] .admin-layout .content {
+  background: var(--nv-bg) !important;
+  color: var(--nv-text) !important;
+}
+html[data-theme="light"] .admin-layout .btn-primary {
+  background: var(--nv-brand) !important;
+  color: #fff !important;
+  border: none !important;
+}
+html[data-theme="light"] .admin-layout .btn-secondary,
+html[data-theme="light"] .admin-layout .btn-outline {
+  background: #fff !important;
+  color: var(--nv-text-soft) !important;
+  border: 1px solid var(--nv-border-strong) !important;
+}
+html[data-theme="light"] .admin-layout .card,
+html[data-theme="light"] .admin-layout .stat-card,
+html[data-theme="light"] .admin-layout .chart-card,
+html[data-theme="light"] .admin-layout .info-card {
+  background: #fff !important;
+  color: var(--nv-text) !important;
+  border: 1px solid var(--nv-border) !important;
+  border-radius: 14px !important;
+}
 html[data-theme="light"] .admin-layout .stat-card:hover,
 html[data-theme="light"] .admin-layout .chart-card:hover,
 html[data-theme="light"] .admin-layout .info-card:hover,
 html[data-theme="light"] .admin-layout .card:hover {
-  background: #ffffff !important; color: #0f172a !important; border-color: #d0d7e2 !important; filter: none !important;
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #d0d7e2 !important;
+  filter: none !important;
+  box-shadow: 0 2px 8px rgba(15,23,42,.06) !important;
 }
 html[data-theme="light"] .admin-layout .btn:hover,
 html[data-theme="light"] .admin-layout .btn-secondary:hover,
 html[data-theme="light"] .admin-layout .btn-outline:hover,
 html[data-theme="light"] .admin-layout button:not(.btn-primary):hover {
-  background: #f1f5f9 !important; color: #0f172a !important; border-color: #cbd5e1 !important; filter: none !important;
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+  filter: none !important;
 }
 html[data-theme="light"] .admin-layout .btn-primary:hover {
-  background: #1d4ed8 !important; color: #fff !important; filter: none !important;
+  background: #1d4ed8 !important;
+  color: #fff !important;
+  filter: none !important;
 }
 html[data-theme="light"] .admin-layout .nav-item:hover {
-  background: #eef2f7 !important; color: #0f172a !important;
+  background: #eef2f7 !important;
+  color: #0f172a !important;
 }
 html[data-theme="light"] .admin-layout tr:hover td {
-  background: #f8fafc !important; color: #0f172a !important;
+  background: #f8fafc !important;
+  color: #0f172a !important;
+}
+html[data-theme="light"] .admin-layout table {
+  color: var(--nv-text) !important;
+  background: #fff !important;
+}
+html[data-theme="light"] .admin-layout input,
+html[data-theme="light"] .admin-layout select,
+html[data-theme="light"] .admin-layout textarea {
+  background: #fff !important;
+  color: var(--nv-text) !important;
+  border: 1px solid var(--nv-border-strong) !important;
 }
