@@ -583,13 +583,6 @@ document.getElementById('avatarDeleteBtn')?.addEventListener('click', () => {
     if (fromBoot && (allOperationsCache || []).length > 0) {
       console.log('[Admin] UI from bootstrap cache', allOperationsCache.length);
       await hydrateUiFromBootstrapCache();
-      window.electronAPI?.bootstrap?.refresh?.(['operations', 'brigades', 'workers'])
-        .then((c) => {
-          if (applyBootstrapCache(c) && typeof updateDashboardCards === 'function') {
-            updateDashboardCards(allOperationsCache, AdminState.brigades || []);
-          }
-        })
-        .catch(() => {});
     } else {
       console.log('[Admin] bootstrap empty → loadAllData');
       await loadAllData();
@@ -602,6 +595,11 @@ document.getElementById('avatarDeleteBtn')?.addEventListener('click', () => {
   }
 
   restoreAiPanelSnapshot();
+  try {
+    await aiPanel.initScenarioWorkspace?.();
+  } catch (error) {
+    console.warn('Scenario workspace initialization failed:', error);
+  }
   try {
     await aiPanel.loadFeatureImportance?.();
   } catch (e) {
