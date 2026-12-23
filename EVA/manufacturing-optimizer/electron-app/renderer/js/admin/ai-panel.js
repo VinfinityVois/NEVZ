@@ -1025,9 +1025,11 @@ export class AIPanel {
 
     getDefaultModelStatus() {
         return {
+            ml_runtime_available: false,
             predictor_available: false,
             delay_model_loaded: false,
-            anomaly_model_loaded: false
+            anomaly_model_loaded: false,
+            rule_anomaly_detector_available: false
         };
     }
 
@@ -1064,6 +1066,31 @@ export class AIPanel {
             ? null : planHours.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
         const formattedShifts = planHours == null
             ? null : (planHours / 8).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+        const moduleLabels = {
+            scheduler: 'Планировщик',
+            resource_optimizer: 'Оптимизатор ресурсов',
+            rule_anomaly_detector: 'Контроль отклонений',
+            bottleneck_analyzer: 'Узкие места',
+            dependency_gap_detector: 'Поиск разрывов',
+            dependency_gap_bridger: 'Связывание цепочек',
+            critical_path_finder: 'Критический путь',
+            gantt_consistency_analyzer: 'Проверка Ганта',
+            ml_predictor: 'ML Predictor',
+            ml_delay_model: 'Модель задержек',
+            ml_anomaly_model: 'Isolation Forest'
+        };
+        const modules = engineStatus?.engine?.modules || {};
+        const moduleEntries = Object.entries(modules);
+        const moduleHtml = moduleEntries.length ? `
+            <section class="nevz-ai-engine-modules" aria-label="Подключённые модули AI Engine">
+                <div class="nevz-ai-engine-modules-head"><strong>Компоненты AI Engine</strong><span>${moduleEntries.filter(([, item]) => item?.available).length}/${moduleEntries.length} готовы</span></div>
+                <div class="nevz-ai-engine-module-grid">
+                    ${moduleEntries.map(([key, item]) => {
+                        const available = item?.available === true;
+                        return `<span class="nevz-ai-engine-module ${available ? 'is-ready' : 'is-missing'}"><i aria-hidden="true"></i>${moduleLabels[key] || key}</span>`;
+                    }).join('')}
+                </div>
+            </section>` : '';
         container.innerHTML = `
             <div class="nevz-ai-system-status">
                 <article class="nevz-ai-system-status-card ${engineReady ? 'is-online' : 'is-offline'}">
@@ -1072,14 +1099,15 @@ export class AIPanel {
                 </article>
                 <article class="nevz-ai-system-status-card ${predictorReady ? 'is-online' : 'is-idle'}">
                     <span class="nevz-ai-system-status-icon" aria-hidden="true">◎</span>
-                    <div><span>ML Predictor</span><strong>${predictorReady ? 'Готов к прогнозу' : 'Не загружен'}</strong></div>
+                    <div><span>ML Predictor</span><strong>${predictorReady ? 'Готов к прогнозу' : 'Runtime недоступен'}</strong></div>
                 </article>
                 ${formattedDuration != null ? `
                     <article class="nevz-ai-system-status-card is-plan">
                         <span class="nevz-ai-system-status-icon" aria-hidden="true">◷</span>
                         <div><span>Плановая длительность CPM</span><strong>${formattedDuration} ч</strong><small>${formattedShifts} смены по 8 ч</small></div>
                     </article>` : ''}
-            </div>`;
+            </div>
+            ${moduleHtml}`;
     }
 
     renderCriticalPathChart(containerId, plan) {
@@ -1755,6 +1783,13 @@ export class AIPanel {
 
         const items = [
             {
+                key: 'ml_runtime_available',
+                label: 'ML Runtime · scikit-learn',
+                description: 'Среда ML-инференса и обучения.',
+                activeDescription: 'Scikit-learn доступен для обучения и прогнозирования.',
+                icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5M4 19h16"/><path d="m7 15 3-4 3 2 5-7"/></svg>'
+            },
+            {
                 key: 'predictor_available',
                 label: 'Предиктор длительности',
                 description: 'Модуль прогнозирования длительности операций.',
@@ -1770,10 +1805,17 @@ export class AIPanel {
             },
             {
                 key: 'anomaly_model_loaded',
-                label: 'Детектор аномалий',
-                description: 'Выявляет нетипичные значения и отклонения в данных.',
-                activeDescription: 'Модель обнаружения аномалий загружена.',
+                label: 'Isolation Forest · ML',
+                description: 'Обученная модель выявления статистических аномалий.',
+                activeDescription: 'Isolation Forest загружен и готов к анализу.',
                 icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3"/><path d="M16 4h3a1 1 0 0 1 1 1v3"/><path d="M20 16v3a1 1 0 0 1-1 1h-3"/><path d="M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="10.5" cy="10.5" r="3.5"/><path d="m13 13 3.5 3.5"/></svg>'
+            },
+            {
+                key: 'rule_anomaly_detector_available',
+                label: 'Анализ отклонений · Rules',
+                description: 'Правила контроля сроков, блокировок и простоя.',
+                activeDescription: 'Эвристический контроль отклонений подключён.',
+                icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 3.5 19h17L12 3Z"/><path d="M12 9v4m0 3h.01"/></svg>'
             }
         ];
 
