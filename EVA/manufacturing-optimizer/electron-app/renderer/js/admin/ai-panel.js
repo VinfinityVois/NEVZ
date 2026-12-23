@@ -970,21 +970,36 @@ export class AIPanel {
             }
             const latestStatus = String(latest.status || 'Нет запусков');
             const minSamples = Number(data.min_samples) || 40;
+            const activeVersionRecord = (Array.isArray(data.versions) ? data.versions : [])
+                .find((version) => String(version.status || '').toLowerCase() === 'active')
+                || (Array.isArray(data.versions) ? data.versions[0] : null);
+            let activeMetrics = {};
+            try {
+                const rawMetrics = activeVersionRecord?.metrics_json;
+                activeMetrics = typeof rawMetrics === 'string' ? JSON.parse(rawMetrics || '{}') : (rawMetrics || {});
+            } catch (_) { activeMetrics = {}; }
+            const validationMae = activeVersionRecord?.validation_mae ?? activeMetrics.validation_mae;
+            const validationRmse = activeMetrics.candidate_rmse ?? activeMetrics.validation_rmse;
+            const activeVersionLabel = activeVersionRecord?.version || data.active_version || 'Не опубликована';
 
             host.innerHTML = `
                 <div class="nevz-ml-training">
-                    <div class="nevz-ml-training-kpis">
-                        <article class="nevz-ml-training-kpi"><span class="nevz-ml-kpi-label">Активная версия</span><strong>${activeVersion}</strong><small>${data.active_version ? 'Опубликована' : 'Нет активного production-артефакта'}</small></article>
-                        <article class="nevz-ml-training-kpi"><span class="nevz-ml-kpi-label">Источник данных</span><strong>${escapeHtml(datasetKind)}</strong><small>${data.dataset_kind === 'synthetic_demo' ? 'Не используется как production-модель' : 'Обучение на производственных фактах'}</small></article>
-                        <article class="nevz-ml-training-kpi"><span class="nevz-ml-kpi-label">Последний запуск</span><strong>${formatDate(data.last_run_at)}</strong><small>Следующий: ${formatDate(data.next_run_at)}</small></article>
+                    <div class="nevz-ml-training-kpis nv-ml-training-dashboard-kpis">
+                        <article class="nevz-ml-training-kpi"><span class="nevz-ml-kpi-label">Последний запуск</span><strong>${formatDate(data.last_run_at)}</strong><small><span class="nevz-ml-run-status ${statusClass(latestStatus)}">${escapeHtml(latestStatus)}</span></small></article>
+                        <article class="nevz-ml-training-kpi"><span class="nevz-ml-kpi-label">MAE · валидация</span><strong>${formatMetric(validationMae)}</strong><small>Активная версия модели</small></article>
+                        <article class="nevz-ml-training-kpi"><span class="nevz-ml-kpi-label">RMSE · валидация</span><strong>${formatMetric(validationRmse)}</strong><small>Активная версия модели</small></article>
+                        <article class="nevz-ml-training-kpi"><span class="nevz-ml-kpi-label">Production версия</span><strong>${escapeHtml(activeVersionLabel)}</strong><small>${data.active_version ? 'Опубликована' : 'Нет активного production-артефакта'}</small></article>
                     </div>
-                    <div class="nevz-ml-training-note"><span class="nevz-ml-note-icon" aria-hidden="true">i</span><p>Плановый цикл: ежедневно в 02:00 UTC. Для допуска к обучению требуется минимум ${minSamples} подтверждённых фактов. Если новых фактов недостаточно, запуск пропускается; демо-версии не заменяют производственную модель.</p></div>
-                    <section class="nevz-ml-training-block">
-                        <div class="nevz-ml-section-heading"><div><h4>Последний результат</h4><p>Состояние и итог последней проверки.</p></div><span class="nevz-ml-run-status ${statusClass(latestStatus)}">${escapeHtml(latestStatus)}</span></div>
-                        <div class="nevz-ml-latest-message">${escapeHtml(latest.message || 'Обучение ещё не запускалось.')}</div>
-                    </section>
-                    <section class="nevz-ml-training-block"><div class="nevz-ml-section-heading"><div><h4>История запусков</h4><p>Последние десять попыток проверки и обучения.</p></div></div><div class="nevz-ml-history">${history || '<div class="nevz-ml-empty">Запусков пока нет.</div>'}</div></section>
-                    <section class="nevz-ml-training-block"><div class="nevz-ml-section-heading"><div><h4>Версии моделей</h4><p>Метрики качества и возможность возврата к предыдущей production-версии.</p></div></div><div class="nevz-ml-training-versions">${versions || '<div class="nevz-ml-empty">История версий пока пуста.</div>'}</div></section>
+                    <div class="nevz-ml-training-note"><span class="nevz-ml-note-icon" aria-hidden="true">i</span><p>Плановый цикл: ежедневно в 02:00 UTC. Для допуска к обучению требуется минимум ${minSamples} подтверждённых фактов. Если новых фактов недостаточно, запуск пропускается; демо-версии не заменяют производственную модель. Источник: ${escapeHtml(datasetKind)}.</p></div>
+                    <details class="nevz-ml-training-details">
+                        <summary>История запусков и версии моделей <span>До 10 запусков · метрики · откат production</span></summary>
+                        <section class="nevz-ml-training-block">
+                            <div class="nevz-ml-section-heading"><div><h4>Последний результат</h4><p>Состояние и итог последней проверки.</p></div><span class="nevz-ml-run-status ${statusClass(latestStatus)}">${escapeHtml(latestStatus)}</span></div>
+                            <div class="nevz-ml-latest-message">${escapeHtml(latest.message || 'Обучение ещё не запускалось.')}</div>
+                        </section>
+                        <section class="nevz-ml-training-block"><div class="nevz-ml-section-heading"><div><h4>История запусков</h4><p>Последние десять попыток проверки и обучения.</p></div></div><div class="nevz-ml-history">${history || '<div class="nevz-ml-empty">Запусков пока нет.</div>'}</div></section>
+                        <section class="nevz-ml-training-block"><div class="nevz-ml-section-heading"><div><h4>Версии моделей</h4><p>Метрики качества и возможность возврата к предыдущей production-версии.</p></div></div><div class="nevz-ml-training-versions">${versions || '<div class="nevz-ml-empty">История версий пока пуста.</div>'}</div></section>
+                    </details>
                 </div>`;
             host.querySelectorAll('[data-ml-rollback]').forEach((button) => {
                 button.addEventListener('click', () => this.rollbackModelVersion(button.dataset.mlRollback));
