@@ -7863,18 +7863,14 @@ async function trainAIModel() {
     try {
         const result = await aiPanel.trainDelayModel();
         
-        if (result.status === 'success') {
-            showNotification('Успех', 
-                result.message || `Модель обучена на ${result.samples} примерах`, 
-                'success');
-        } else if (result.status === 'already_running') {
-            showNotification('Информация', 
-                result.message || 'Обучение уже выполняется', 
-                'info');
+        if (result.promoted || result.status === 'promoted') {
+            showNotification('ML', result.message || 'Кандидат прошёл проверку и опубликован как активная модель.', 'success');
+        } else if (result.status === 'busy') {
+            showNotification('ML', result.message || 'Цикл обучения уже выполняется.', 'info');
+        } else if (result.status === 'candidate_only') {
+            showNotification('ML · Демо', result.message || 'Синтетический кандидат сохранён отдельно; production-модель не изменена.', 'warning');
         } else {
-            showNotification('Предупреждение', 
-                result.message || 'Недостаточно данных для обучения', 
-                'warning');
+            showNotification('ML', result.message || 'Кандидат не прошёл контроль качества или недостаточно фактов.', 'warning');
         }
         
         try {
