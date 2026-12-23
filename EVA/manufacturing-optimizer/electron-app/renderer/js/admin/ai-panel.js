@@ -1202,7 +1202,10 @@ export class AIPanel {
             gantt_consistency_analyzer: 'Проверка Ганта',
             ml_predictor: 'ML Predictor',
             ml_delay_model: 'Модель задержек',
-            ml_anomaly_model: 'Isolation Forest'
+            ml_anomaly_model: 'Isolation Forest',
+            scenario_simulator: 'Симулятор «что если»',
+            versioned_ml_training: 'Версионное ML-обучение',
+            ml_prediction_feedback: 'Журнал прогнозов и фактов'
         };
         const modules = engineStatus?.engine?.modules || {};
         const moduleEntries = Object.entries(modules);
