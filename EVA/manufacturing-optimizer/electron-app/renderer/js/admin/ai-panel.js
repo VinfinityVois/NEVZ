@@ -2090,7 +2090,11 @@ export class AIPanel {
         const template = this.scenarioTemplates.find((item) => item.name === templateName) || {};
         const name = (document.getElementById('aiScenarioName')?.value || template.name || '').trim();
         const description = (document.getElementById('aiScenarioDescription')?.value || template.description || '').trim();
-        const operationId = (document.getElementById('aiScenarioOperationId')?.value || '').trim();
+        const rawOperationId = (document.getElementById('aiScenarioOperationId')?.value || '').trim();
+        // build_ai_plan_from_db assigns task IDs as T<op_number>.
+        const operationId = rawOperationId
+            ? ('T' + rawOperationId.replace(/^T/i, ''))
+            : '';
         const extraDays = Number(document.getElementById('aiScenarioExtraDays')?.value || 0);
         const multiplier = Number(document.getElementById('aiScenarioDurationMultiplier')?.value || 1);
         const brigadeId = document.getElementById('aiScenarioBrigade')?.value || '';
