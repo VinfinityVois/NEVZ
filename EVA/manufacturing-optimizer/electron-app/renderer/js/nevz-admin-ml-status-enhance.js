@@ -1,9 +1,16 @@
 /**
- * Beautify #aiModelStatus / #aiEngineStatus content with SVG icon cards.
- * Observes DOM changes so backend-injected text is re-rendered as cards.
+ * Beautify #aiModelStatus / #aiEngineStatus + sync AI rec height to left diag grid.
  */
 (function () {
   'use strict';
+
+  const KNOWN = [
+    { keys: ['ml_runtime', 'runtime', 'scikit', 'вычислительная среда'], title: 'ML Runtime · scikit-learn', icon: 'runtime' },
+    { keys: ['predictor', 'ml predictor', 'предсказ'], title: 'ML Predictor', icon: 'predictor' },
+    { keys: ['delay_model', 'задерж', 'delay'], title: 'Модель задержек', icon: 'delay' },
+    { keys: ['anomaly_model', 'isolation', 'forest', 'аномал'], title: 'Isolation Forest', icon: 'anomaly' },
+    { keys: ['rule_anomaly', 'rule', 'правил', 'detector'], title: 'Rule Anomaly Detector', icon: 'rules' }
+  ];
 
   const ICONS = {
     runtime: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/><circle cx="12" cy="12" r="3.5"/></svg>',
@@ -16,22 +23,15 @@
     default: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 100 20 10 10 0 000-20z"/><path d="M12 8v4M12 16h.01"/></svg>'
   };
 
-  function pickIcon(title) {
-    const t = (title || '').toLowerCase();
-    if (t.includes('runtime') || t.includes('scikit') || t.includes('среда')) return ICONS.runtime;
-    if (t.includes('predictor') || t.includes('предсказ')) return ICONS.predictor;
-    if (t.includes('задерж') || t.includes('delay')) return ICONS.delay;
-    if (t.includes('isolation') || t.includes('аномал') || t.includes('anomaly') || t.includes('forest')) return ICONS.anomaly;
-    if (t.includes('rule') || t.includes('правил') || t.includes('detector')) return ICONS.rules;
-    if (t.includes('engine') || t.includes('движок')) return ICONS.engine;
-    return ICONS.default;
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
   function detectState(text) {
     const t = (text || '').toLowerCase();
-    if (/ошибк|error|fail|недоступ|unavailable|не загруж/.test(t)) return 'error';
-    if (/загружено|работает|доступен|ok|ready|инициализ|loaded|available|работает/.test(t)) return 'ok';
-    if (/ожидан|pending|загрузк|loading|warn|частич/.test(t)) return 'warn';
+    if (/ошибк|error|fail|недоступ|unavailable|не загруж|missing|absent/.test(t)) return 'error';
+    if (/ожидан|pending|загрузк|loading|warn|частич|partial/.test(t)) return 'warn';
+    if (/загружено|работает|доступен|ok|ready|инициализ|loaded|available/.test(t)) return 'ok';
     return 'ok';
   }
 
@@ -41,71 +41,54 @@
     return 'Работает';
   }
 
-  function escapeHtml(s) {
-    return String(s)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+  function matchKnown(chunk) {
+    const low = chunk.toLowerCase();
+    for (const k of KNOWN) {
+      if (k.keys.some((key) => low.includes(key))) return k;
+    }
+    return null;
   }
 
-  function parseBlocks(root) {
-    // If already enhanced, skip
-    if (root.querySelector('.nevz-ml-card')) return null;
+  function extractChunks(root) {
+    const raw = root.dataset.nevzRaw || '';
+    const text = (raw || root.innerText || '').trim();
+    if (!text || /^загрузка/i.test(text)) return null;
+    let chunks = text.split(/\n{2,}/).map((c) => c.trim()).filter(Boolean);
+    if (chunks.length < 2) {
+      chunks = text.split(/\n(?=(?:ML |Модел|Isolation|Rule |Вычислительн|Predictor|Runtime|delay_|anomaly_|rule_|ml_|predictor_))/i).map((c) => c.trim()).filter(Boolean);
+    }
+    if (chunks.length < 2) chunks = [text];
+    return chunks;
+  }
 
-    const text = (root.innerText || '').trim();
-    if (!text || text === 'Загрузка...' || text === 'Загрузка…') return null;
-
-    // Prefer structured children
-    const children = Array.from(root.children).filter((el) => {
-      const tag = el.tagName;
-      return tag !== 'SCRIPT' && tag !== 'STYLE';
+  function buildBlocks(chunks) {
+    const found = [];
+    const used = new Set();
+    chunks.forEach((chunk) => {
+      const known = matchKnown(chunk);
+      const lines = chunk.split(/\n/).map((l) => l.trim()).filter(Boolean);
+      let title = known ? known.title : (lines[0] || 'Компонент');
+      if (/загружено\s+компонент/i.test(title) || /^\d+\s*\/\s*\d+/.test(title)) return;
+      if (/недостающ/i.test(title) && lines.length < 2) return;
+      const desc = lines.slice(known ? 0 : 1).join(' ') || chunk;
+      const keyMatch = chunk.match(/\b[a-z_][a-z0-9_]{3,}\b/);
+      const state = detectState(chunk);
+      const icon = known ? known.icon : 'default';
+      const id = known ? known.title : title;
+      if (used.has(id)) return;
+      used.add(id);
+      found.push({ title, desc: desc.slice(0, 280), key: keyMatch ? keyMatch[0] : '', state, icon, action: /техническая|диагностик/i.test(chunk) });
     });
-
-    const blocks = [];
-
-    if (children.length >= 1) {
-      children.forEach((el) => {
-        const titleEl = el.querySelector('h3,h4,strong,b,.title') || el;
-        let title = (titleEl === el ? '' : titleEl.textContent || '').trim();
-        const full = (el.innerText || '').trim();
-        if (!title) {
-          const lines = full.split(/\n+/).map((l) => l.trim()).filter(Boolean);
-          title = lines[0] || 'Компонент';
-        }
-        const desc = full.replace(title, '').replace(/\n+/g, ' ').trim();
-        const keyMatch = full.match(/\b[a-z_][a-z0-9_]{3,}\b/i);
-        const hasBtn = !!el.querySelector('button');
-        blocks.push({
-          title,
-          desc: desc || full,
-          key: keyMatch ? keyMatch[0] : '',
-          state: detectState(full),
-          action: hasBtn,
-          rawEl: el
-        });
-      });
-    } else {
-      // Plain text: split by blank lines or known keys
-      const chunks = text.split(/\n{2,}/).map((c) => c.trim()).filter(Boolean);
-      const pieces = chunks.length > 1 ? chunks : text.split(/\n(?=[A-ZА-Я]|\w+_)/).map((c) => c.trim()).filter(Boolean);
-      pieces.forEach((chunk) => {
-        const lines = chunk.split(/\n/).map((l) => l.trim()).filter(Boolean);
-        if (!lines.length) return;
-        const title = lines[0];
-        const desc = lines.slice(1).join(' ') || title;
-        const keyMatch = chunk.match(/\b[a-z_][a-z0-9_]{3,}\b/);
-        blocks.push({
-          title,
-          desc,
-          key: keyMatch ? keyMatch[0] : '',
-          state: detectState(chunk),
-          action: /техническая|диагностик/i.test(chunk)
-        });
+    const totalHint = (chunks.join('\n').match(/(\d+)\s*\/\s*(\d+)/) || [])[2];
+    const expectFive = totalHint === '5' || found.some((b) => KNOWN.some((k) => k.title === b.title));
+    if (expectFive) {
+      KNOWN.forEach((k) => {
+        if ([...used].some((u) => u === k.title)) return;
+        found.push({ title: k.title, desc: 'Компонент не обнаружен в текущем ответе статуса.', key: k.keys[0], state: 'error', icon: k.icon, action: true });
+        used.add(k.title);
       });
     }
-
-    return blocks.length ? blocks : null;
+    return found.length ? found : null;
   }
 
   function renderCards(root, blocks) {
@@ -113,37 +96,40 @@
     const summary = document.createElement('div');
     summary.className = 'nevz-ml-models-summary';
     summary.innerHTML = '<span>Загружено компонентов</span><strong>' + okCount + ' / ' + blocks.length + '</strong>';
-
     const frag = document.createDocumentFragment();
     frag.appendChild(summary);
-
     blocks.forEach((b) => {
       const card = document.createElement('article');
       card.className = 'nevz-ml-card';
+      const icon = ICONS[b.icon] || ICONS.default;
       card.innerHTML =
         '<div class="nevz-ml-card-top">' +
-          '<div class="nevz-ml-card-icon is-' + b.state + '">' + pickIcon(b.title) + '</div>' +
+          '<div class="nevz-ml-card-icon is-' + b.state + '">' + icon + '</div>' +
           '<div class="nevz-ml-card-body">' +
-            '<div class="nevz-ml-card-status is-' + b.state + '"><span class="nevz-ml-card-status-dot"></span>' + statusLabel(b.state) + '</div>' +
+            '<div class="nevz-ml-card-status is-' + b.state + '"><span class="nevz-ml-card-status-dot"></span>' + (b.state === 'error' ? 'Ошибка' : b.state === 'warn' ? 'Внимание' : 'Работает') + '</div>' +
             '<h4 class="nevz-ml-card-title">' + escapeHtml(b.title) + '</h4>' +
-            '<p class="nevz-ml-card-desc">' + escapeHtml(b.desc).slice(0, 220) + '</p>' +
+            '<p class="nevz-ml-card-desc">' + escapeHtml(b.desc) + '</p>' +
             (b.key ? '<span class="nevz-ml-card-key">' + escapeHtml(b.key) + '</span>' : '') +
           '</div>' +
         '</div>' +
-        (b.action
-          ? '<button type="button" class="nevz-ml-card-action">' + ICONS.chevron + ' Техническая диагностика</button>'
-          : '');
+        (b.action ? '<button type="button" class="nevz-ml-card-action">' + ICONS.chevron + ' Техническая диагностика</button>' : '');
       frag.appendChild(card);
     });
-
     root.innerHTML = '';
     root.appendChild(frag);
     root.dataset.nevzEnhanced = '1';
   }
 
-  function enhance(root) {
-    if (!root || root.dataset.nevzEnhanced === '1') return;
-    const blocks = parseBlocks(root);
+  function enhanceModels(root) {
+    if (!root) return;
+    if (!root.dataset.nevzRaw && root.dataset.nevzEnhanced !== '1') {
+      const t = (root.innerText || '').trim();
+      if (t && !/^загрузка/i.test(t)) root.dataset.nevzRaw = t;
+    }
+    if (root.dataset.nevzEnhanced === '1' && root.querySelectorAll('.nevz-ml-card').length >= 2) return;
+    const chunks = extractChunks(root);
+    if (!chunks) return;
+    const blocks = buildBlocks(chunks);
     if (!blocks) return;
     renderCards(root, blocks);
   }
@@ -151,11 +137,8 @@
   function enhanceEngine(root) {
     if (!root || root.dataset.nevzEnhanced === '1') return;
     const text = (root.innerText || '').trim();
-    if (!text || text === 'Загрузка...' || text === 'Загрузка…') return;
-    if (root.querySelector('.nevz-ml-card')) {
-      root.dataset.nevzEnhanced = '1';
-      return;
-    }
+    if (!text || /^загрузка/i.test(text)) return;
+    if (root.querySelector('.nevz-ml-card')) { root.dataset.nevzEnhanced = '1'; return; }
     const state = detectState(text);
     root.innerHTML =
       '<article class="nevz-ml-card">' +
@@ -171,45 +154,58 @@
     root.dataset.nevzEnhanced = '1';
   }
 
+  function syncRecHeight() {
+    const row = document.querySelector('.nevz-ai-diag-rec-row');
+    if (!row) return;
+    const left = row.querySelector('.nevz-ai-diag-grid');
+    const rec = row.querySelector('.nevz-ai-rec-card');
+    if (!left || !rec) return;
+    if (window.matchMedia('(max-width: 1100px)').matches) {
+      rec.style.height = '';
+      rec.style.maxHeight = '420px';
+      return;
+    }
+    const h = left.getBoundingClientRect().height;
+    if (h > 80) {
+      rec.style.height = Math.round(h) + 'px';
+      rec.style.maxHeight = Math.round(h) + 'px';
+    }
+  }
+
   function run() {
-    const models = document.getElementById('aiModelStatus');
-    const engine = document.getElementById('aiEngineStatus');
-    if (models) {
-      models.dataset.nevzEnhanced = '';
-      enhance(models);
-    }
-    if (engine) {
-      engine.dataset.nevzEnhanced = '';
-      enhanceEngine(engine);
-    }
+    enhanceModels(document.getElementById('aiModelStatus'));
+    enhanceEngine(document.getElementById('aiEngineStatus'));
+    syncRecHeight();
   }
 
   function observe(id, handler) {
     const el = document.getElementById(id);
     if (!el) return;
     const mo = new MutationObserver(() => {
-      el.dataset.nevzEnhanced = '';
+      if (!el.querySelector('.nevz-ml-card')) {
+        el.dataset.nevzEnhanced = '';
+        el.dataset.nevzRaw = (el.innerText || '').trim();
+      }
       handler(el);
+      syncRecHeight();
     });
     mo.observe(el, { childList: true, subtree: true, characterData: true });
   }
 
   function boot() {
     run();
-    observe('aiModelStatus', enhance);
+    observe('aiModelStatus', enhanceModels);
     observe('aiEngineStatus', enhanceEngine);
-    // periodic light retry for late async fills
+    const row = document.querySelector('.nevz-ai-diag-rec-row');
+    if (row) {
+      const left = row.querySelector('.nevz-ai-diag-grid');
+      if (left && typeof ResizeObserver !== 'undefined') new ResizeObserver(() => syncRecHeight()).observe(left);
+      window.addEventListener('resize', syncRecHeight);
+    }
     let n = 0;
-    const t = setInterval(() => {
-      n += 1;
-      run();
-      if (n > 20) clearInterval(t);
-    }, 1500);
+    const t = setInterval(() => { n += 1; run(); if (n > 25) clearInterval(t); }, 1200);
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot);
-  } else {
-    boot();
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
 })();
