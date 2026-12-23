@@ -1306,6 +1306,7 @@ class RunMultipleScenariosRequest(BaseModel):
 
 class RunMultipleScenariosFromDbRequest(BaseModel):
     scenarios: List[ScenarioRequest] = Field(..., min_items=1, max_items=4)
+    horizon_days: int = Field(30, ge=1, le=90)
 
 
 @router.get("/scenarios/templates")
@@ -1398,14 +1399,58 @@ def run_scenario_from_db(scenario: ScenarioRequest):
         logger.exception("Ошибка симуляции из БД")
         raise HTTPException(status_code=400, detail=str(e))
 
+def _build_active_scenario_plan(horizon_days: int, max_tasks: int = 600) -> Dict[str, Any]:
+    """Build a bounded what-if baseline from open operations only."""
+    if build_ai_plan_from_db is None:
+        raise HTTPException(status_code=503, detail="Загрузчик производственного плана недоступен")
+
+    base_plan = build_ai_plan_from_db(horizon_days=horizon_days)
+    tasks = [
+        task for task in (base_plan.get("tasks") or [])
+        if str(task.get("status") or "").lower() not in {"completed", "done", "finished", "cancelled"}
+    ]
+    total_open_tasks = len(tasks)
+    limited = total_open_tasks > max_tasks
+    tasks = tasks[:max_tasks]
+    active_ids = {str(task.get("id")) for task in tasks}
+
+    for task in tasks:
+        dependencies = task.get("dependencies") or []
+        task["dependencies"] = [
+            str(dependency) for dependency in dependencies
+            if str(dependency) in active_ids
+        ]
+
+    hours = sum(
+        max(0.0, float(task.get("duration_hours") or 0))
+        for task in tasks
+    )
+    base_plan["tasks"] = tasks
+    base_plan["task_count"] = len(tasks)
+    base_plan["total_duration_hours"] = round(hours, 3)
+    base_plan["total_duration_days"] = round(hours / 8.0, 3)
+    base_plan["horizon"] = f"{horizon_days}_days"
+    base_plan["scenario_window"] = {
+        "horizon_days": horizon_days,
+        "max_tasks": max_tasks,
+        "open_tasks_before_limit": total_open_tasks,
+        "task_count": len(tasks),
+        "limited": limited,
+        "excluded_completed": True,
+    }
+    return base_plan
+
+
 @router.post("/scenarios/run-multiple-from-db")
 def run_multiple_scenarios_from_db(req: RunMultipleScenariosFromDbRequest):
-    """Сравнить до четырёх сценариев на одном актуальном плане из текущей БД."""
+    """Сравнить до четырёх сценариев на одном ограниченном плане открытых операций."""
     if not HAS_SIMULATOR:
         raise HTTPException(status_code=503, detail="Модуль симуляции недоступен")
 
     try:
-        base_plan = build_ai_plan_from_db()
+        base_plan = _build_active_scenario_plan(req.horizon_days)
+        if not base_plan.get("tasks"):
+            raise HTTPException(status_code=422, detail="Нет незавершённых операций в выбранном горизонте.")
         simulator = ScenarioSimulator()
         scenarios = [
             {
@@ -1440,6 +1485,7 @@ def run_multiple_scenarios_from_db(req: RunMultipleScenariosFromDbRequest):
             **result,
             "source": "database",
             "base_plan_task_count": len(base_plan.get("tasks") or []),
+            "scenario_window": base_plan.get("scenario_window"),
             "results": compact_results,
             "safety": "preview_only_no_database_writes",
         }
