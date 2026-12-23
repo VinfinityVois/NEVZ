@@ -109,14 +109,26 @@
   function sourceWorkers() { return window.allWorkersCache || window.__BOOTSTRAP__ && window.__BOOTSTRAP__.workers || []; }
   async function loadGroups() {
     var cached = window.__BOOTSTRAP__ && (window.__BOOTSTRAP__.brigade_groups || window.__BOOTSTRAP__.brigadeGroups);
-    if (Array.isArray(cached)) return cached;
-    try {
-      var result = await getJson('/brigade-groups');
-      return Array.isArray(result) ? result : result.groups || [];
-    } catch (error) {
-      console.warn('[BrigadeSchedule] Не удалось загрузить группы:', error);
-      return [];
+    var groups = Array.isArray(cached) ? cached : [];
+    if (!groups.length) {
+      try {
+        var result = await getJson('/brigade-groups');
+        groups = Array.isArray(result) ? result : result.groups || [];
+      } catch (error) {
+        console.warn('[BrigadeSchedule] Не удалось загрузить группы:', error);
+        return [];
+      }
     }
+    return Promise.all(groups.map(async function (group) {
+      if (Array.isArray(group.brigades) && group.brigades.length) return group;
+      try {
+        var members = await getJson('/brigade-groups/' + encodeURIComponent(group.id) + '/brigades');
+        return Object.assign({}, group, { brigades: Array.isArray(members) ? members : members.brigades || [] });
+      } catch (error) {
+        console.warn('[BrigadeSchedule] Не удалось загрузить состав группы ' + group.id + ':', error);
+        return Object.assign({}, group, { brigades: [] });
+      }
+    }));
   }
   async function loadPlan() {
     var mgr = manager();
@@ -352,7 +364,15 @@
       (isNew ? 'Добавить операцию в план' : 'Операция №' + esc(id)) +
       '</h2></div><button type="button" class="nevz-schedule-dialog-close" data-editor-close aria-label="Закрыть">×</button></div>' +
       '<div class="nevz-schedule-editor-operation"><strong>' + esc(source && source.name || op && op.name || ('Операция №' + id)) +
-      '</strong><span>' + (isNew ? 'Добавление существующей операции в черновик' : 'Редактирование версии плана') + '</span></div>' +
+      '</strong><span>' + (isNew ? 'Добавление существующей операции в черновик' : 'Редактирование версии плана') + '</span>' +
+      '<div class="nevz-schedule-editor-details">' +
+      '<span><small>Статус</small><b>' + esc(op && op.status || source && source.status || 'В плане') + '</b></span>' +
+      '<span><small>Пост</small><b>' + esc(op && op.post != null ? '№' + op.post : source && source.post != null ? '№' + source.post : '—') + '</b></span>' +
+      '<span><small>Длительность</small><b>' + esc(op && (op.duration || op.duration_hours) || source && source.duration_hours || '—') + ' ч</b></span>' +
+      '<span><small>Исполнители</small><b>' + esc(op && op.people_count || source && source.people_count || '—') + '</b></span>' +
+      (op && op.drawing ? '<span class="is-wide"><small>Чертёж</small><b>' + esc(op.drawing) + '</b></span>' : '') +
+      (op && op.description ? '<span class="is-wide"><small>Описание</small><b>' + esc(op.description) + '</b></span>' : '') +
+      '</div></div>' +
       '<div class="nevz-schedule-editor-grid"><label>Дата<input type="date" name="date" required value="' + esc(start.date) + '"></label>' +
       '<label>Начало<input type="time" name="start" required value="' + esc(start.time) + '"></label>' +
       '<label>Окончание<input type="time" name="end" required value="' + esc(end.time) + '"></label>' +
@@ -434,20 +454,33 @@
     } catch (error) { showMessage(error.message,'error'); }
   }
   async function saveVersion() {
-    var mgr = manager();
-    if (!mgr || !mgr.savePlan) return showMessage('Не найден механизм сохранения версии календарного плана.','error');
-    state.saving = true; render(); updateCounts(); mgr.lastPlan = state.plan;
-    if (mgr.lastSchedule) mgr.lastSchedule.plan = state.plan;
+    if (!state.plan || state.plan.calendar_aware !== true) {
+      return showMessage('Сначала рассчитайте календарный план.','warning');
+    }
+    state.saving = true; render(); updateCounts();
     showMessage('Сохраняем новую версию календарного плана…','info');
     try {
-      await mgr.savePlan();
-      var status = document.getElementById('calendarStatus');
-      if (status && status.classList.contains('is-success')) {
-        state.plan = JSON.parse(JSON.stringify(mgr.lastPlan || state.plan));
-        showMessage('Версия календарного плана сохранена. Исходные операции и БД не изменялись.','success');
-      } else {
-        showMessage(status ? status.textContent : 'Не удалось сохранить версию плана.','error');
+      var mgr = manager();
+      var metadata = {
+        timezone: state.plan.calendar_timezone || timeZone(),
+        planning_horizon_days: mgr && mgr.config && mgr.config.planning_horizon_days || 90,
+        source: 'admin-brigade-schedule-editor'
+      };
+      var response = await fetch(API_BASE + '/ai/calendar/plan/save', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ plan: state.plan, metadata: metadata })
+      });
+      var result = await response.json().catch(function () { return {}; });
+      if (!response.ok) throw new Error(result.detail || ('HTTP ' + response.status));
+      var latest = await getJson('/ai/calendar/plan/latest');
+      if (latest.snapshot && latest.snapshot.plan) state.plan = JSON.parse(JSON.stringify(latest.snapshot.plan));
+      if (mgr) {
+        mgr.lastPlan = state.plan;
+        mgr.lastSchedule = { success:true, plan:state.plan, persisted:true };
       }
+      showMessage('Новая версия календарного плана сохранена. Исходные операции и БД не изменялись.','success');
+      window.dispatchEvent(new CustomEvent('nevz:calendar-plan-updated', { detail: { success:true, plan:state.plan, persisted:true } }));
     } catch (error) { showMessage(error.message,'error'); }
     finally { state.saving = false; render(); }
   }
@@ -544,7 +577,8 @@
       state.groups = await loadGroups();
       await loadPlan();
       if (state.plan && state.plan.tasks && state.plan.tasks.length && !state.weekStart) {
-        state.weekStart = mondayOf(startOf(state.plan.tasks.find(function (t) { return startOf(t); })));
+        var firstScheduledTask = state.plan.tasks.find(function (t) { return startOf(t); });
+        state.weekStart = mondayOf(firstScheduledTask ? startOf(firstScheduledTask) : new Date());
       }
       if (!state.weekStart) state.weekStart = mondayOf(new Date());
       render();
