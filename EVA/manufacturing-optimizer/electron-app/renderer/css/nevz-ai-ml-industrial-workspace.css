@@ -1205,3 +1205,27 @@ html[data-theme="light"] #ai-tab #ai-ml .nv-ml-dashboard .nv-ml-advanced-details
 }
 html[data-theme="light"] #ai-tab #ai-ml .nv-ml-dashboard .nv-ml-training-details { border-color:#dfe7f0; }
 html[data-theme="light"] #ai-tab #ai-ml .nv-ml-dashboard .nv-ml-training-details > summary { color:#263950; }
+
+#ai-tab #ai-ml .nv-ml-dashboard .nv-ml-qwen-strip {
+  display:flex;align-items:center;gap:12px;min-width:0;padding:11px 14px;
+  border:1px solid var(--nv-ai-border,#dfe7f0);border-radius:10px;
+  background:linear-gradient(100deg,#eef3ff,#f7f9fd);
+}
+#ai-tab #ai-ml .nv-ml-dashboard .nv-ml-qwen-mark {
+  display:grid;place-items:center;width:30px;height:30px;flex:0 0 30px;
+  border-radius:9px;color:#6250bd;background:#eeeaff;font-size:17px;
+}
+#ai-tab #ai-ml .nv-ml-dashboard .nv-ml-qwen-strip > strong { color:var(--nv-ai-text,#263950);font-size:12px; }
+#ai-tab #ai-ml .nv-ml-dashboard .nv-ml-qwen-state { color:#71849a;font-size:10px;font-weight:700; }
+#ai-tab #ai-ml .nv-ml-dashboard .nv-ml-qwen-state:before { content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:#aab7c6; }
+#ai-tab #ai-ml .nv-ml-dashboard .nv-ml-qwen-state[data-state="success"]:before { background:#20a36c; }
+#ai-tab #ai-ml .nv-ml-dashboard .nv-ml-qwen-state[data-state="warning"]:before { background:#d89a32; }
+#ai-tab #ai-ml .nv-ml-dashboard .nv-ml-qwen-state[data-state="error"]:before { background:#d44b56; }
+#ai-tab #ai-ml .nv-ml-dashboard .nv-ml-qwen-model { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--nv-ai-muted,#71849a);font:10px/1.4 'JetBrains Mono',monospace; }
+#ai-tab #ai-ml .nv-ml-dashboard .nv-ml-qwen-strip button { margin-left:auto;white-space:nowrap; }
+html[data-theme="light"] #ai-tab #ai-ml .nv-ml-dashboard .nv-ml-qwen-strip { background:linear-gradient(100deg,#eef3ff,#f8faff);border-color:#dbe5f2; }
+@media (max-width:640px) {
+  #ai-tab #ai-ml .nv-ml-dashboard .nv-ml-qwen-strip { flex-wrap:wrap;gap:8px; }
+  #ai-tab #ai-ml .nv-ml-dashboard .nv-ml-qwen-model { width:100%;order:4; }
+  #ai-tab #ai-ml .nv-ml-dashboard .nv-ml-qwen-strip button { margin-left:0; }
+}
