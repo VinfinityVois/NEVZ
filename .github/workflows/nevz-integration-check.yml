@@ -163,6 +163,7 @@ jobs:
           const simulator = fs.readFileSync(`${renderer}/js/admin/production-simulator.js`, 'utf8');
           const aiPanel = fs.readFileSync(`${renderer}/js/admin/ai-panel.js`, 'utf8');
           const aiApi = fs.readFileSync('python-backend/api/ai_endpoints.py', 'utf8');
+          const scenarioSimulator = fs.readFileSync('python-backend/ai/scenario_simulator.py', 'utf8');
           const adapter = fs.readFileSync('python-backend/db_adapter.py', 'utf8');
           const pipeline = fs.readFileSync('python-backend/ai/training_data_pipeline.py', 'utf8');
           const scheduler = fs.readFileSync('python-backend/ai/scheduler.py', 'utf8');
@@ -243,6 +244,16 @@ jobs:
           assert.match(aiPanel, /nevz-ai-quality-panel/);
           assert.match(aiPanel, /class="nevz-ai-system-status"/);
           assert.match(aiPanel, /class="nevz-ai-feature-importance"/);
+          assert.match(html, /id="ai-scenarios-tab"/);
+          assert.match(html, /id="aiScenarioTemplate"/);
+          assert.match(html, /id="aiScenarioRunBtn"/);
+          assert.match(html, /id="aiScenarioResults"/);
+          assert.match(aiPanel, /async initScenarioWorkspace\(\)/);
+          assert.match(aiPanel, /run-multiple-from-db/);
+          assert.match(aiApi, /@router\.post\("\/scenarios\/run-multiple-from-db"\)/);
+          assert.match(scenarioSimulator, /affected_task_ids = set\(task_delays\) \| set\(duration_multipliers\)/);
+          assert.match(scenarioSimulator, /simulation_duration_multiplier/);
+          assert.match(polish, /\.nevz-ai-scenario-results-grid/);
           assert.match(polish, /#ai-tab \.nevz-ai-risk-overview/);
           assert.match(polish, /#ai-tab \.nevz-ai-feature-track/);
           assert.match(aiPanel, /escapeHtml\(message\)/);
