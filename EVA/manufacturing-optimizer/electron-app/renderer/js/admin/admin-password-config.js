@@ -37,10 +37,13 @@
   }
 
   function setStatus(message, kind) {
-    const status = $('adminPasswordHashStatus');
-    if (!status) return;
-    status.textContent = message;
-    status.dataset.state = kind || 'info';
+    const state = kind || 'info';
+    const visibleStatus = $('adminPasswordFormStatus');
+    const resultStatus = $('adminPasswordHashStatus');
+    [visibleStatus, resultStatus].filter(Boolean).forEach((status) => {
+      status.textContent = message;
+      status.dataset.state = state;
+    });
   }
 
   function clearResult() {
