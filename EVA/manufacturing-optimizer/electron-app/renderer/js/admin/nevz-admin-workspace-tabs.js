@@ -113,6 +113,22 @@
 
   function initCalendarShortcuts() {
     document.addEventListener('click', function (event) {
+      var scheduleLink = event.target.closest('.nav-schedule-link[data-nav-page][data-open-subtab]');
+      if (scheduleLink) {
+        event.preventDefault();
+        var page = scheduleLink.getAttribute('data-nav-page');
+        var panel = scheduleLink.getAttribute('data-open-subtab');
+        var pageNav = document.querySelector('.sidebar-nav .nav-item[data-tab="' + page + '"]');
+        if (pageNav) {
+          pageNav.click();
+          window.setTimeout(function () {
+            var group = document.querySelector('[data-nv-tab-group="' + page + '-workspace"]');
+            activateSubtab(group, panel, false);
+          }, 80);
+        }
+        return;
+      }
+
       var trigger = event.target.closest('[data-ui-go-tab]');
       if (!trigger) return;
       var tab = trigger.getAttribute('data-ui-go-tab');
