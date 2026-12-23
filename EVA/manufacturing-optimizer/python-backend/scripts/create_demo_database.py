@@ -147,6 +147,7 @@ def main() -> int:
             brigade_ids[name] = cur.lastrowid
 
         brigade_names = list(brigade_ids)
+        workers_by_brigade = {brigade_id: [] for brigade_id in brigade_ids.values()}
         for index, name in enumerate(WORKER_NAMES):
             brigade_name = brigade_names[index % len(brigade_names)]
             brigade_id = brigade_ids[brigade_name]
@@ -165,16 +166,64 @@ def main() -> int:
                 "Бригада отделочных работ": ["подготовка поверхности", "отделка"],
             }[brigade_name]
             status = "busy" if index % 5 == 0 else ("online" if index % 5 in (1, 2) else "offline")
-            conn.execute(
+            worker_cursor = conn.execute(
                 """INSERT INTO workers(name, position, role, brigade_id, skills, status,
                    login, password, is_brigadier) VALUES (?, ?, 'worker', ?, ?, ?, NULL, NULL, ?)""",
                 (name, position, brigade_id, json.dumps(skills, ensure_ascii=False),
                  status, 1 if index % 4 == 0 else 0),
             )
+            workers_by_brigade[brigade_id].append(worker_cursor.lastrowid)
+
+        # Группы и связи нужны для проверки UI управления ресурсами.
+        group_specs = [
+            ("Группа тележечного оборудования", "Специализированные бригады постов 1–2", brigade_names[0:2]),
+            ("Группа монтажа систем", "Электромонтаж и пневматика · посты 3–4", brigade_names[2:4]),
+            ("Группа контроля и отделки", "ОТК и отделочные работы · посты 5–6", brigade_names[4:6]),
+        ]
+        for group_name, group_description, members in group_specs:
+            group_cursor = conn.execute(
+                "INSERT INTO brigade_groups(name, description) VALUES (?, ?)",
+                (group_name, group_description),
+            )
+            group_id = group_cursor.lastrowid
+            conn.executemany(
+                "INSERT INTO brigade_group_members(group_id, brigade_id) VALUES (?, ?)",
+                [(group_id, brigade_ids[brigade_name]) for brigade_name in members],
+            )
+
+        # Несколько отдельных задач и записей расписания для старого рабочего места бригады.
+        for brigade_id in range(1, 7):
+            worker_id = workers_by_brigade[brigade_id][0]
+            conn.execute(
+                """INSERT INTO brigade_tasks(
+                    brigade_id, title, description, priority, status, task_type,
+                    assigned_worker_id, due_date, estimated_hours, actual_hours
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    brigade_id, f"Контрольный обход бригады №{brigade_id}",
+                    "СИНТЕТИЧЕСКАЯ ДЕМО-ЗАДАЧА. Проверка интерфейса задач.",
+                    "high", "completed" if brigade_id % 3 == 0 else "in_progress",
+                    "main", worker_id, (REFERENCE_DAY + timedelta(days=1)).isoformat(),
+                    2.0, 1.0 if brigade_id % 3 == 0 else 0.8,
+                ),
+            )
+            conn.execute(
+                """INSERT INTO brigade_schedule(
+                    brigade_id, title, description, scheduled_date, due_date,
+                    priority, priority_order, status, assigned_worker_id,
+                    estimated_hours, actual_hours
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    brigade_id, f"Плановая проверка оборудования · бригада {brigade_id}",
+                    "СИНТЕТИЧЕСКАЯ ДЕМО-ЗАПИСЬ расписания.",
+                    REFERENCE_DAY.isoformat(), (REFERENCE_DAY + timedelta(days=1)).isoformat(),
+                    "medium", 2, "pending", worker_id, 1.5, 0.0,
+                ),
+            )
 
         # Расширенный тестовый план: шесть постов и шесть четырехчасовых смен.
-        # 14 дней истории дают 504 синтетических факта, 90 дней вперёд —
-        # 3 240 плановых операций. Это отдельная демо-БД, не производственный журнал.
+        # 14 дней истории дают 504 синтетических факта; 90 дней вперед —
+        # 3 237 плановых и 3 текущих операций в работе.
         columns = {row[1] for row in conn.execute("PRAGMA table_info(operations)")}
         if "shift_id" not in columns:
             conn.execute("ALTER TABLE operations ADD COLUMN shift_id TEXT")
@@ -189,6 +238,7 @@ def main() -> int:
                     operation_number += 1
                     previous_number = previous_by_post[post]
                     is_completed = day_index < 0
+                    is_in_progress = day_index == 0 and shift_index == 0 and post in (2, 4, 5)
 
                     # Вариативность нужна для проверки загрузки, очередей и аналитических графиков.
                     people_count = rng.choice((2, 3, 4))
@@ -200,7 +250,7 @@ def main() -> int:
                     actual_extra_minutes = rng.choice((0, 5, 10, 20, 30, 45))
                     actual_start = (
                         shift_start + timedelta(minutes=actual_start_offset)
-                        if is_completed else None
+                        if is_completed or is_in_progress else None
                     )
                     actual_end = (
                         actual_start + timedelta(hours=duration_hours, minutes=actual_extra_minutes)
@@ -234,12 +284,15 @@ def main() -> int:
                             "[]", f"{title} · {work_date.isoformat()} · смена {shift_index + 1}",
                             f"NEVZ-DEMO-POST-{post}", labor_hours, people_count, duration_hours, post,
                             f"Производственный сектор {post}", time_reserve,
-                            "completed" if is_completed else "pending", priority,
+                            "completed" if is_completed else ("in_progress" if is_in_progress else "pending"), priority,
                             shift_start.isoformat(timespec="seconds"),
                             planned_end.isoformat(timespec="seconds"),
                             actual_start.isoformat(timespec="seconds") if actual_start else None,
                             actual_end.isoformat(timespec="seconds") if actual_end else None,
-                            "[]", note, f"S{shift_index + 1}",
+                            json.dumps(
+                                rng.sample(workers_by_brigade[post], k=min(people_count, len(workers_by_brigade[post])))
+                                if is_in_progress else [],
+                            ), note, f"S{shift_index + 1}",
                         ),
                     )
                     previous_by_post[post] = number
@@ -290,6 +343,11 @@ def main() -> int:
             "completed_with_actual_end": conn.execute(
                 "SELECT COUNT(*) FROM operations WHERE status='completed' AND actual_end IS NOT NULL"
             ).fetchone()[0],
+            "in_progress": conn.execute("SELECT COUNT(*) FROM operations WHERE status='in_progress'").fetchone()[0],
+            "pending": conn.execute("SELECT COUNT(*) FROM operations WHERE status='pending'").fetchone()[0],
+            "brigade_groups": conn.execute("SELECT COUNT(*) FROM brigade_groups").fetchone()[0],
+            "brigade_tasks": conn.execute("SELECT COUNT(*) FROM brigade_tasks").fetchone()[0],
+            "brigade_schedule": conn.execute("SELECT COUNT(*) FROM brigade_schedule").fetchone()[0],
             "training_labels": conn.execute("SELECT COUNT(*) FROM demo_training_labels").fetchone()[0],
         }
         print("[OK] Изолированная демонстрационная БД создана:")
