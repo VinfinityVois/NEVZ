@@ -76,5 +76,38 @@ class QwenGatewayConnectionTests(unittest.IsolatedAsyncioTestCase):
         )
 
 
+class _FakeEmptyResponse:
+    status_code = 200
+
+    def json(self):
+        return {"models": []}
+
+
+class _FakeEmptyAsyncClient:
+    def __init__(self, *args, **kwargs):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+    async def get(self, url, **kwargs):
+        return _FakeEmptyResponse()
+
+
+class QwenGatewayEmptyModelListTests(unittest.IsolatedAsyncioTestCase):
+    async def test_ollama_with_no_installed_models_is_not_reported_ready(self):
+        with patch.dict(os.environ, {"NEVZ_QWEN_PROVIDER": "ollama"}, clear=True):
+            with patch("ai.qwen_gateway.httpx.AsyncClient", _FakeEmptyAsyncClient):
+                result = await check_connection()
+
+        self.assertTrue(result["configured"])
+        self.assertTrue(result["reachable"])
+        self.assertFalse(result["model_available"])
+        self.assertIn("ollama pull qwen3.5:4b", result["error"])
+
+
 if __name__ == "__main__":
     unittest.main()

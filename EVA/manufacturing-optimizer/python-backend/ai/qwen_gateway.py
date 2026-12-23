@@ -108,6 +108,18 @@ async def check_connection() -> dict[str, Any]:
             if name:
                 model_names.append(name)
 
+        if config["provider"] == "ollama" and not model_names:
+            requested = config["model"]
+            return {
+                "configured": True,
+                "reachable": True,
+                "model_available": False,
+                "error": (
+                    "Ollama доступен, но список установленных моделей пуст. "
+                    f"Выполните: ollama pull {requested}"
+                ),
+            }
+
         if model_names:
             requested = config["model"]
             exact_or_tag_match = any(
@@ -122,13 +134,19 @@ async def check_connection() -> dict[str, Any]:
                     "error": f"Сервер доступен, но модель {requested} не найдена. Установленные: {', '.join(model_names[:8])}",
                 }
 
+        # Some OpenAI-compatible gateways do not expose model discovery.
+        # Reachability is known, but model availability is unknown until first chat request.
+        model_available = (
+            any(
+                name == config["model"] or name.split("@", 1)[0] == config["model"]
+                for name in model_names
+            )
+            if model_names else None
+        )
         return {
             "configured": True,
             "reachable": True,
-            "model_available": True if not model_names else any(
-                name == config["model"] or name.split("@", 1)[0] == config["model"]
-                for name in model_names
-            ),
+            "model_available": model_available,
             "error": None,
         }
     except Exception as exc:
