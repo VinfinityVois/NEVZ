@@ -1968,7 +1968,8 @@ async def qwen_status():
         "model": config["model"],
         "base_url": config["base_url"] if config["provider"] == "ollama" else None,
         "setup_hint": (
-            "Локально: установите Ollama, выполните ollama pull qwen3.5:4b и запустите Ollama."
+            f"Локально: установите Ollama, запустите службу и выполните: ollama pull {config['model']}. "
+            f"Проверка API: {config['base_url']}/chat/completions."
             if config["provider"] == "ollama"
             else "Задайте NEVZ_QWEN_BASE_URL и NEVZ_QWEN_API_KEY для выбранного региона Alibaba Model Studio."
         ),
