@@ -1801,6 +1801,7 @@ async def qwen_status():
     return {
         "configured": config["configured"],
         "reachable": connection.get("reachable", False),
+        "model_available": connection.get("model_available"),
         "connection_error": connection.get("error"),
         "provider": config["provider"],
         "model": config["model"],
