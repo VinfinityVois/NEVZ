@@ -159,6 +159,7 @@ jobs:
           const renderer = 'electron-app/renderer';
           const html = fs.readFileSync(`${renderer}/admin.html`, 'utf8');
           const polish = fs.readFileSync(`${renderer}/css/nevz-admin-polish.css`, 'utf8');
+          const uxPass = fs.readFileSync(`${renderer}/css/nevz-admin-ux-pass.css`, 'utf8');
           const tokens = fs.readFileSync(`${renderer}/css/nevz-admin-design-system.css`, 'utf8');
           const responsive = fs.readFileSync(`${renderer}/js/admin/nevz-responsive-ui.js`, 'utf8');
           const adminMain = fs.readFileSync(`${renderer}/js/admin/admin-main.js`, 'utf8');
@@ -255,7 +256,8 @@ jobs:
           assert.match(aiApi, /@router\.post\("\/scenarios\/run-multiple-from-db"\)/);
           assert.match(scenarioSimulator, /affected_task_ids = set\(task_delays\) \| set\(duration_multipliers\)/);
           assert.match(scenarioSimulator, /simulation_duration_multiplier/);
-          assert.match(polish, /\.nevz-ai-scenario-results-grid/);
+          assert.match(uxPass, /\.nevz-ai-scenario-results-grid/);
+          assert.match(uxPass, /\.nevz-ai-engine-modules/);
           assert.match(polish, /#ai-tab \.nevz-ai-risk-overview/);
           assert.match(polish, /#ai-tab \.nevz-ai-feature-track/);
           assert.match(aiPanel, /escapeHtml\(message\)/);
