@@ -34,11 +34,16 @@ npm run demo
 
 Команда сама проверяет Python-окружение (включая `pyvenv.cfg`), создаёт изолированную БД при необходимости, запускает backend на порту 8000 и открывает Electron с тем же `NEVZ_DB_PATH`.
 
-Ручное создание из каталога `python-backend`:
+Ручное создание из каталога `python-backend` (если окружения ещё нет):
 
 ```powershell
-.\.venv311\Scripts\python.exe scripts\create_demo_database.py
+py -3.11 -m venv .venv311
+& .\.venv311\Scripts\python.exe -m pip install --upgrade pip
+& .\.venv311\Scripts\python.exe -m pip install -r .\requirements.txt
+& .\.venv311\Scripts\python.exe .\scripts\create_demo_database.py
 ```
+
+**Важно:** сообщение `No pyvenv.cfg file` означает, что каталог виртуального окружения неполный или перемещён. Не устанавливайте пакеты в такую папку. Пересоздайте окружение командами выше; локальные окружения не хранятся в Git.
 
 Скрипт не перезаписывает существующий файл. Для пересоздания **только демобазы**:
 
