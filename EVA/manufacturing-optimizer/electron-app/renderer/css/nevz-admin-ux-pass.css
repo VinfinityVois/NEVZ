@@ -784,3 +784,25 @@ html[data-theme="light"] .admin-layout .chat-layout {
   background:transparent !important;
   border-color:var(--nv-border) !important;
 }
+
+
+/* Root canvas, scrollbars and application shell also follow the selected light theme. */
+html[data-theme="light"],
+html[data-theme="light"] body {
+  color-scheme:light !important;
+  color:var(--nv-text) !important;
+  background:var(--nv-bg) !important;
+}
+html[data-theme="light"] .admin-layout,
+html[data-theme="light"] .admin-layout .main-content {
+  color:var(--nv-text) !important;
+  background:var(--nv-bg) !important;
+}
+html[data-theme="light"] .admin-layout a { color:var(--nv-brand-strong, #175a99); }
+html[data-theme="light"] .admin-layout a:hover { color:#104775; }
+html[data-theme="light"] ::-webkit-scrollbar-track { background:#edf2f7; }
+html[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background:#c3d0dd;
+  border:2px solid #edf2f7;
+}
+html[data-theme="light"] ::-webkit-scrollbar-thumb:hover { background:#aebdcb; }
