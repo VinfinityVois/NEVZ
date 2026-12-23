@@ -31,41 +31,33 @@ async function authFetch(url, options = {}) {
     });
 }
 
-async function fetchWithRetry(url, options = {}, retries = 5, delayMs = 1000) {
-    const timeout = options.timeout || 5000;
+async function fetchWithRetry(url, options = {}, retries = 3, delayMs = 500) {
+    const timeout = Math.max(1000, Number(options.timeout) || 5000);
+    const retryableStatuses = new Set([408, 425, 429, 502, 503, 504]);
 
     for (let attempt = 1; attempt <= retries; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeout);
         try {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), timeout);
-
             const response = await authFetch(url, {
                 ...options,
                 signal: controller.signal
             });
-
-            clearTimeout(timer);
-
-            if (response.ok) return response;
-
-            // 404 на не-последней попытке = ждём перезапуска uvicorn
-            if (response.status === 404 && attempt < retries) {
-                await response.text(); // освобождаем body, закрываем соединение
-                console.warn(`[AI Panel] ${url} → 404 (попытка ${attempt}/${retries}), повтор через ${delayMs}мс...`);
-                await new Promise(r => setTimeout(r, delayMs));
-                continue;
+            if (response.ok || !retryableStatuses.has(response.status) || attempt === retries) {
+                // 401/403/404/422 — это ответ API, а не повод ждать перезапуска сервера.
+                return response;
             }
-
-            return response;
-
+            console.warn(`[AI Panel] ${url} → HTTP ${response.status}; повтор ${attempt}/${retries}`);
         } catch (error) {
             if (attempt === retries) throw error;
-            console.warn(`[AI Panel] ${url} → ошибка (попытка ${attempt}/${retries}): ${error.message}`);
-            await new Promise(r => setTimeout(r, delayMs));
+            console.warn(`[AI Panel] ${url} → ${error.name || 'network'}: ${error.message}; повтор ${attempt}/${retries}`);
+        } finally {
+            clearTimeout(timer);
         }
+        await new Promise(resolve => setTimeout(resolve, delayMs * attempt));
     }
 
-    throw new Error(`Не удалось получить ответ от ${url} после ${retries} попыток`);
+    throw new Error(`Не удалось получить ответ от ${url}`);
 }
 
 export class AIPanel {
@@ -925,7 +917,6 @@ export class AIPanel {
             const data = await res.json();
             this.lastDataQuality = data;
             this.renderDataQuality('aiDataQualityPanel', data);
-            this.loadTrainingManager();
             return data;
         } catch (e) {
             console.error('data quality', e);
@@ -986,66 +977,9 @@ export class AIPanel {
     }
 
     async trainDelayModel() {
-        if (this.trainingInProgress) {
-            console.warn('Обучение уже выполняется');
-            return { success: false, error: 'busy' };
-        }
-        this.trainingInProgress = true;
-        try {
-            if (typeof showLoading === 'function') showLoading('Синхронизация фактов и обучение...');
-
-            const q = await this.checkDataQuality();
-            if (q && q.ready_to_train === false) {
-                if (typeof showNotification === 'function') {
-                    showNotification(
-                        'Обучение',
-                        q.message || `Мало данных (${q.trainable_samples || 0}). Нужно ≥ 20 completed с actual_end.`,
-                        'warning'
-                    );
-                }
-                return { success: false, analysis: q };
-            }
-
-            await authFetch(`${this.API_BASE}/ai/sync-training-data`, { method: 'POST' });
-
-            const res = await authFetch(`${this.API_BASE}/ai/train/delay-model-from-db`, { method: 'POST' });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok || data.success === false) {
-                const msg = data.detail || data.message || data.error || `HTTP ${res.status}`;
-                if (typeof showNotification === 'function') showNotification('Обучение', msg, 'error');
-                if (data.analysis) this.renderDataQuality('aiDataQualityPanel', data.analysis);
-                return { success: false, ...data };
-            }
-
-            if (typeof showNotification === 'function') {
-                showNotification(
-                    'Обучение',
-                    `Модель обучена на ${data.samples || data.analysis?.trainable_samples || 'N'} фактах`,
-                    'success'
-                );
-            }
-
-            try {
-                const ex = await authFetch(`${this.API_BASE}/ai/explain/feature-importance`);
-                if (ex.ok) {
-                    this.lastExplanation = await ex.json();
-                    if (typeof this.renderFeatureImportance === 'function') {
-                        this.renderFeatureImportance('aiExplainPanel', this.lastExplanation);
-                    }
-                }
-            } catch (_) {}
-
-            return { success: true, ...data };
-        } catch (e) {
-            console.error(e);
-            if (typeof showNotification === 'function') {
-                showNotification('Обучение', e.message || String(e), 'error');
-            }
-            return { success: false, error: String(e) };
-        } finally {
-            this.trainingInProgress = false;
-            if (typeof hideLoading === 'function') hideLoading();
-        }
+        // Один безопасный путь обучения для всех кнопок:
+        // versioned manager, chronological holdout, dataset_kind и отдельные артефакты demo.
+        return this.runManagedTraining();
     }
 
     /**
