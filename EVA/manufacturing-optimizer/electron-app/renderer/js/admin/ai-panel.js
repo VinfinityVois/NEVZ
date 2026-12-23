@@ -25,7 +25,11 @@ async function authFetch(url, options = {}) {
     // Every diagnostic request must finish. A stalled local service must never
     // leave the AI / ML workspace in a permanent loading state.
     const requestOptions = { ...options };
-    const timeoutMs = Math.max(1000, Number(requestOptions.timeout) || 10000);
+    const method = String(requestOptions.method || 'GET').toUpperCase();
+    // Read-only diagnostics get a short deadline. Training and other POST
+    // operations may legitimately take longer and receive a separate ceiling.
+    const defaultTimeout = method === 'GET' || method === 'HEAD' ? 10000 : 120000;
+    const timeoutMs = Math.max(1000, Number(requestOptions.timeout) || defaultTimeout);
     delete requestOptions.timeout;
     if (!requestOptions.signal && typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
         requestOptions.signal = AbortSignal.timeout(timeoutMs);
