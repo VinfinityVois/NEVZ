@@ -434,25 +434,30 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Validate Windows visual QA script syntax
+      - name: Validate Windows helper scripts syntax
         shell: pwsh
         run: |
-          $scriptPath = "EVA/manufacturing-optimizer/electron-app/scripts/nevz-visual-qa.ps1"
-          if (-not (Test-Path $scriptPath)) {
-            throw "Visual QA script not found: $scriptPath"
+          $scriptPaths = @(
+            "EVA/manufacturing-optimizer/electron-app/scripts/nevz-visual-qa.ps1",
+            "EVA/manufacturing-optimizer/electron-app/scripts/start-demo.ps1"
+          )
+
+          foreach ($scriptPath in $scriptPaths) {
+            if (-not (Test-Path $scriptPath)) {
+              throw "PowerShell helper script not found: $scriptPath"
+            }
+
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $scriptPath,
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+
+            if ($errors.Count -gt 0) {
+              $errors | Format-List *
+              throw "PowerShell parser reported $($errors.Count) syntax error(s) in $scriptPath."
+            }
+            Write-Host "PowerShell syntax valid: $scriptPath"
           }
-
-          $tokens = $null
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile(
-            $scriptPath,
-            [ref]$tokens,
-            [ref]$errors
-          ) | Out-Null
-
-          if ($errors.Count -gt 0) {
-            $errors | Format-List *
-            throw "PowerShell parser reported $($errors.Count) syntax error(s)."
-          }
-
-          Write-Host "Windows visual QA launcher syntax is valid."
