@@ -53,9 +53,13 @@
     const raw = root.dataset.nevzRaw || '';
     const text = (raw || root.innerText || '').trim();
     if (!text || /^загрузка/i.test(text)) return null;
+
     let chunks = text.split(/\n{2,}/).map((c) => c.trim()).filter(Boolean);
     if (chunks.length < 2) {
-      chunks = text.split(/\n(?=(?:ML |Модел|Isolation|Rule |Вычислительн|Predictor|Runtime|delay_|anomaly_|rule_|ml_|predictor_))/i).map((c) => c.trim()).filter(Boolean);
+      chunks = text
+        .split(/\n(?=(?:ML |Модел|Isolation|Rule |Вычислительн|Predictor|Runtime|delay_|anomaly_|rule_|ml_|predictor_))/i)
+        .map((c) => c.trim())
+        .filter(Boolean);
     }
     if (chunks.length < 2) chunks = [text];
     return chunks;
@@ -64,12 +68,14 @@
   function buildBlocks(chunks) {
     const found = [];
     const used = new Set();
+
     chunks.forEach((chunk) => {
       const known = matchKnown(chunk);
       const lines = chunk.split(/\n/).map((l) => l.trim()).filter(Boolean);
       let title = known ? known.title : (lines[0] || 'Компонент');
       if (/загружено\s+компонент/i.test(title) || /^\d+\s*\/\s*\d+/.test(title)) return;
       if (/недостающ/i.test(title) && lines.length < 2) return;
+
       const desc = lines.slice(known ? 0 : 1).join(' ') || chunk;
       const keyMatch = chunk.match(/\b[a-z_][a-z0-9_]{3,}\b/);
       const state = detectState(chunk);
@@ -77,17 +83,33 @@
       const id = known ? known.title : title;
       if (used.has(id)) return;
       used.add(id);
-      found.push({ title, desc: desc.slice(0, 280), key: keyMatch ? keyMatch[0] : '', state, icon, action: /техническая|диагностик/i.test(chunk) });
+      found.push({
+        title,
+        desc: desc.slice(0, 280),
+        key: keyMatch ? keyMatch[0] : '',
+        state,
+        icon,
+        action: /техническая|диагностик/i.test(chunk)
+      });
     });
+
     const totalHint = (chunks.join('\n').match(/(\d+)\s*\/\s*(\d+)/) || [])[2];
     const expectFive = totalHint === '5' || found.some((b) => KNOWN.some((k) => k.title === b.title));
     if (expectFive) {
       KNOWN.forEach((k) => {
         if ([...used].some((u) => u === k.title)) return;
-        found.push({ title: k.title, desc: 'Компонент не обнаружен в текущем ответе статуса.', key: k.keys[0], state: 'error', icon: k.icon, action: true });
+        found.push({
+          title: k.title,
+          desc: 'Компонент не обнаружен в текущем ответе статуса.',
+          key: k.keys[0],
+          state: 'error',
+          icon: k.icon,
+          action: true
+        });
         used.add(k.title);
       });
     }
+
     return found.length ? found : null;
   }
 
@@ -96,8 +118,10 @@
     const summary = document.createElement('div');
     summary.className = 'nevz-ml-models-summary';
     summary.innerHTML = '<span>Загружено компонентов</span><strong>' + okCount + ' / ' + blocks.length + '</strong>';
+
     const frag = document.createDocumentFragment();
     frag.appendChild(summary);
+
     blocks.forEach((b) => {
       const card = document.createElement('article');
       card.className = 'nevz-ml-card';
@@ -106,7 +130,7 @@
         '<div class="nevz-ml-card-top">' +
           '<div class="nevz-ml-card-icon is-' + b.state + '">' + icon + '</div>' +
           '<div class="nevz-ml-card-body">' +
-            '<div class="nevz-ml-card-status is-' + b.state + '"><span class="nevz-ml-card-status-dot"></span>' + (b.state === 'error' ? 'Ошибка' : b.state === 'warn' ? 'Внимание' : 'Работает') + '</div>' +
+            '<div class="nevz-ml-card-status is-' + b.state + '"><span class="nevz-ml-card-status-dot"></span>' + statusLabel(b.state) + '</div>' +
             '<h4 class="nevz-ml-card-title">' + escapeHtml(b.title) + '</h4>' +
             '<p class="nevz-ml-card-desc">' + escapeHtml(b.desc) + '</p>' +
             (b.key ? '<span class="nevz-ml-card-key">' + escapeHtml(b.key) + '</span>' : '') +
@@ -115,6 +139,7 @@
         (b.action ? '<button type="button" class="nevz-ml-card-action">' + ICONS.chevron + ' Техническая диагностика</button>' : '');
       frag.appendChild(card);
     });
+
     root.innerHTML = '';
     root.appendChild(frag);
     root.dataset.nevzEnhanced = '1';
@@ -154,54 +179,10 @@
     root.dataset.nevzEnhanced = '1';
   }
 
-  function syncRecHeight() {
-    const row = document.querySelector('.nevz-ai-diag-rec-row');
-    if (!row) return;
-    const left = row.querySelector('.nevz-ai-diag-grid');
-    const rec = row.querySelector('.nevz-ai-rec-card');
-    if (!left || !rec) return;
-    if (window.matchMedia('(max-width: 1100px)').matches) {
-      rec.style.height = '';
-      rec.style.maxHeight = '420px';
-      return;
+  function  {
+    
     }
-    const h = left.getBoundingClientRect().height;
-    if (h > 80) {
-      rec.style.height = Math.round(h) + 'px';
-      rec.style.maxHeight = Math.round(h) + 'px';
-    }
-  }
 
-  function run() {
-    enhanceModels(document.getElementById('aiModelStatus'));
-    enhanceEngine(document.getElementById('aiEngineStatus'));
-    syncRecHeight();
-  }
-
-  function observe(id, handler) {
-    const el = document.getElementById(id);
-    if (!el) return;
-    const mo = new MutationObserver(() => {
-      if (!el.querySelector('.nevz-ml-card')) {
-        el.dataset.nevzEnhanced = '';
-        el.dataset.nevzRaw = (el.innerText || '').trim();
-      }
-      handler(el);
-      syncRecHeight();
-    });
-    mo.observe(el, { childList: true, subtree: true, characterData: true });
-  }
-
-  function boot() {
-    run();
-    observe('aiModelStatus', enhanceModels);
-    observe('aiEngineStatus', enhanceEngine);
-    const row = document.querySelector('.nevz-ai-diag-rec-row');
-    if (row) {
-      const left = row.querySelector('.nevz-ai-diag-grid');
-      if (left && typeof ResizeObserver !== 'undefined') new ResizeObserver(() => syncRecHeight()).observe(left);
-      window.addEventListener('resize', syncRecHeight);
-    }
     let n = 0;
     const t = setInterval(() => { n += 1; run(); if (n > 25) clearInterval(t); }, 1200);
   }

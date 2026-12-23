@@ -597,3 +597,20 @@ html[data-theme="light"] #dashboard-tab #progressCanvas {
   max-width: 220px !important;
   max-height: 220px !important;
 }
+
+
+/* Force AI optimization content full width of content-body */
+html[data-theme="light"] #ai-tab,
+html[data-theme="light"] #ai-optimization,
+html[data-theme="light"] #ai-optimization .page-header,
+html[data-theme="light"] #ai-optimization .nevz-ai-live-results,
+html[data-theme="light"] #ai-optimization .nevz-ai-diag-rec-row {
+  width: 100% !important;
+  max-width: none !important;
+  box-sizing: border-box !important;
+}
+html[data-theme="light"] .content-body > #ai-tab,
+html[data-theme="light"] .tab-pane#ai-tab {
+  width: 100% !important;
+  max-width: none !important;
+}

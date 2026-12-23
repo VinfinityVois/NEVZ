@@ -688,3 +688,156 @@ html[data-theme="light"] #calendar-tab #calendarPreviewBtn {
   align-items: center !important;
   gap: 6px !important;
 }
+
+/* axis spacing fix */
+html[data-theme="light"] #calendar-tab .nv-cal-axis span {
+  white-space: nowrap;
+  padding: 0 1px;
+  overflow: hidden;
+  text-overflow: clip;
+}
+html[data-theme="light"] #calendar-tab .nv-cal-axis-wrap {
+  flex: 1 1 220px;
+  min-width: 180px;
+  max-width: 420px;
+  margin-left: auto;
+}
+html[data-theme="light"] #calendar-tab #calendarCreateAllPostsBtn,
+html[data-theme="light"] #calendar-tab .calendar-add-profile .btn-ghost {
+  white-space: normal !important;
+  text-align: left !important;
+  line-height: 1.35 !important;
+  height: auto !important;
+  min-height: 36px !important;
+  padding: 8px 12px !important;
+  color: var(--c-blue) !important;
+  border: 1px dashed #93c5fd !important;
+  background: #f8fbff !important;
+}
+html[data-theme="light"] #calendar-tab #calendarRemoveProfileBtn {
+  white-space: normal !important;
+  line-height: 1.35 !important;
+  height: auto !important;
+}
+html[data-theme="light"] #calendar-tab .calendar-profile-panel .calendar-panel-body {
+  gap: 10px;
+}
+html[data-theme="light"] #calendar-tab .calendar-add-profile {
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+html[data-theme="light"] #calendar-tab .calendar-add-profile .btn-outline,
+html[data-theme="light"] #calendar-tab .calendar-add-profile #calendarAddProfileBtn {
+  grid-column: 1 / -1;
+}
+html[data-theme="light"] #calendar-tab #calendarCreateAllPostsBtn {
+  grid-column: 1 / -1;
+}
+
+
+/* === Hard fixes: button overflow + readable 24h axis === */
+html[data-theme="light"] #calendar-tab #calendarCreateAllPostsBtn {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  white-space: normal !important;
+  word-break: break-word !important;
+  overflow-wrap: anywhere !important;
+  overflow: visible !important;
+  text-overflow: unset !important;
+  line-height: 1.35 !important;
+  height: auto !important;
+  min-height: 40px !important;
+  padding: 10px 12px !important;
+  margin: 0 !important;
+  color: #2563eb !important;
+  background: #f8fbff !important;
+  border: 1px dashed #93c5fd !important;
+  border-radius: 10px !important;
+  font-size: 12.5px !important;
+  font-weight: 650 !important;
+  text-align: left !important;
+}
+
+html[data-theme="light"] #calendar-tab #calendarRemoveProfileBtn {
+  white-space: normal !important;
+  word-break: break-word !important;
+  height: auto !important;
+  line-height: 1.35 !important;
+  padding: 8px 12px !important;
+}
+
+html[data-theme="light"] #calendar-tab .calendar-add-profile {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 8px !important;
+}
+
+html[data-theme="light"] #calendar-tab .calendar-add-profile #calendarAddProfileBtn,
+html[data-theme="light"] #calendar-tab .calendar-add-profile #calendarCreateAllPostsBtn {
+  grid-column: 1 / -1 !important;
+}
+
+/* Time axis: large & readable */
+html[data-theme="light"] #calendar-tab .nv-cal-week-toolbar {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: flex-end !important;
+  justify-content: space-between !important;
+  gap: 12px 16px !important;
+  width: 100% !important;
+}
+
+html[data-theme="light"] #calendar-tab .nv-cal-axis-wrap {
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  margin: 4px 0 0 !important;
+}
+
+html[data-theme="light"] #calendar-tab .nv-cal-axis {
+  display: grid !important;
+  grid-template-columns: repeat(13, minmax(0, 1fr)) !important;
+  gap: 0 !important;
+  width: 100% !important;
+  color: #64748b !important;
+  font-size: 11px !important;
+  font-weight: 650 !important;
+  font-variant-numeric: tabular-nums !important;
+  letter-spacing: 0 !important;
+  line-height: 1.2 !important;
+}
+
+html[data-theme="light"] #calendar-tab .nv-cal-axis span {
+  display: block !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  padding: 0 1px !important;
+  font-size: 11px !important;
+  color: #64748b !important;
+}
+
+html[data-theme="light"] #calendar-tab .nv-cal-axis-bar {
+  height: 10px !important;
+  margin-top: 6px !important;
+  border-radius: 999px !important;
+  background: #e2e8f0 !important;
+}
+
+/* Prefer fewer labels if space is tight — show every 2 hours clearly */
+html[data-theme="light"] #calendar-tab .nv-cal-axis-readable {
+  display: flex !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  color: #475569 !important;
+  font-size: 12px !important;
+  font-weight: 650 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+html[data-theme="light"] #calendar-tab .nv-cal-axis-readable span {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}

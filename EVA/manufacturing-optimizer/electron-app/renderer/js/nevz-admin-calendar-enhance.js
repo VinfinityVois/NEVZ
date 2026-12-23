@@ -23,10 +23,9 @@
         '<button type="button" class="nv-cal-week-tab" data-nv-cal-tab="breaks">Правила прерывания</button>' +
       '</div>' +
       '<div class="nv-cal-axis-wrap">' +
-        '<div class="nv-cal-axis">' +
-          '<span>00:00</span><span>02:00</span><span>04:00</span><span>06:00</span>' +
-          '<span>08:00</span><span>10:00</span><span>12:00</span><span>14:00</span>' +
-          '<span>16:00</span><span>18:00</span><span>20:00</span><span>22:00</span><span>24:00</span>' +
+        '<div class="nv-cal-axis-readable" aria-hidden="false">' +
+          '<span>00:00</span><span>04:00</span><span>08:00</span><span>12:00</span>' +
+          '<span>16:00</span><span>20:00</span><span>24:00</span>' +
         '</div>' +
         '<div class="nv-cal-axis-bar" aria-hidden="true"></div>' +
       '</div>';
