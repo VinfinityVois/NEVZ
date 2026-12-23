@@ -77,7 +77,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 & $PythonExe -c "import fastapi, uvicorn; print('FastAPI/Uvicorn: OK')"
 if ($LASTEXITCODE -ne 0) {
-    throw "The selected Python does not have FastAPI/Uvicorn installed: $PythonExe"
+    throw "The selected Python does not have FastAPI/Uvicorn installed: $PythonExe. Repair the environment with: py -3.11 -m venv .venv311; .\.venv311\Scripts\python.exe -m pip install -r .\requirements.txt"
 }
 
 New-Item -ItemType Directory -Force -Path $DemoRoot | Out-Null
