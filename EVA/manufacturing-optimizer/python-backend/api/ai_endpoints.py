@@ -1269,9 +1269,13 @@ class RunScenarioRequest(BaseModel):
 
 class RunMultipleScenariosRequest(BaseModel):
     base_plan: Dict[str, Any]
-    scenarios: List[ScenarioRequest]
+    scenarios: List[ScenarioRequest] = Field(..., min_items=1, max_items=8)
     brigades: List[BrigadeIn] = []
     resources: List[ResourceIn] = []
+
+
+class RunMultipleScenariosFromDbRequest(BaseModel):
+    scenarios: List[ScenarioRequest] = Field(..., min_items=1, max_items=4)
 
 
 @router.get("/scenarios/templates")
@@ -1363,6 +1367,56 @@ def run_scenario_from_db(scenario: ScenarioRequest):
     except Exception as e:
         logger.exception("Ошибка симуляции из БД")
         raise HTTPException(status_code=400, detail=str(e))
+
+@router.post("/scenarios/run-multiple-from-db")
+def run_multiple_scenarios_from_db(req: RunMultipleScenariosFromDbRequest):
+    """Сравнить до четырёх сценариев на одном актуальном плане из текущей БД."""
+    if not HAS_SIMULATOR:
+        raise HTTPException(status_code=503, detail="Модуль симуляции недоступен")
+
+    try:
+        base_plan = build_ai_plan_from_db()
+        simulator = ScenarioSimulator()
+        scenarios = [
+            {
+                "name": item.name,
+                "description": item.description,
+                "task_delays": item.task_delays,
+                "disabled_brigades": item.disabled_brigades,
+                "duration_multipliers": item.duration_multipliers,
+            }
+            for item in req.scenarios
+        ]
+        result = simulator.run_multiple_scenarios(
+            base_plan=base_plan,
+            scenarios=scenarios,
+            brigades=base_plan.get("brigades", []),
+            resources=[],
+        )
+
+        # Не отправляем в renderer несколько полных копий плана (до 600 задач
+        # на каждый вариант). Для UI достаточно сравнимых метрик и рекомендаций.
+        compact_results = []
+        for item in result.get("results", []):
+            full = item.pop("full_result", None) or {}
+            item["comparison"] = full.get("comparison") or {}
+            item["affected_tasks"] = full.get("affected_tasks") or []
+            item["reassigned_tasks"] = full.get("reassigned_tasks") or []
+            item["recommendations"] = full.get("recommendations") or []
+            item["new_plan_task_count"] = len((full.get("new_plan") or {}).get("tasks") or [])
+            compact_results.append(item)
+
+        return {
+            **result,
+            "source": "database",
+            "base_plan_task_count": len(base_plan.get("tasks") or []),
+            "results": compact_results,
+            "safety": "preview_only_no_database_writes",
+        }
+    except Exception as exc:
+        logger.exception("Ошибка пакетной симуляции сценариев из БД")
+        raise HTTPException(status_code=400, detail=str(exc))
+
 
 @router.post("/scenarios/run-multiple")
 def run_multiple_scenarios(req: RunMultipleScenariosRequest):
