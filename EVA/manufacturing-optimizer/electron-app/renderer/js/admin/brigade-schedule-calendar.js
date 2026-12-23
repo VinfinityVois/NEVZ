@@ -232,6 +232,7 @@
       linked.forEach(function (brigade) {
         var line = document.createElement('button'); line.type = 'button'; line.className = 'nevz-resource-mini';
         line.dataset.selectBrigade = brigade.id;
+        line.dataset.dropBrigade = brigade.id;
         line.textContent = brigade.name + ' · ' + brigadeStatus(brigade)[0]; content.appendChild(line);
       });
       details.append(summary,content); groupsRoot.appendChild(details);
@@ -243,6 +244,7 @@
       row.type = 'button';
       row.className = 'nevz-resource-card' + (state.selectedBrigade === String(brigade.id) ? ' is-selected' : '');
       row.dataset.selectBrigade = brigade.id;
+      row.dataset.dropBrigade = brigade.id;
       row.innerHTML = '<span class="nevz-resource-avatar">' + esc(String(brigade.name || 'Б').slice(0,1)) + '</span>' +
         '<span class="nevz-resource-card-copy"><strong>' + esc(brigade.name || ('Бригада ' + brigade.id)) +
         '</strong><small>' + forBrigade(brigade.id).length + ' операций в плане</small></span>' +
@@ -540,22 +542,30 @@
     });
     host.addEventListener('dragover',function (event) {
       var cell = event.target.closest('[data-calendar-day]');
-      if (!cell) return;
-      event.preventDefault(); cell.classList.add('is-drop-target');
+      var brigade = event.target.closest('[data-drop-brigade]');
+      var target = cell || brigade;
+      if (!target) return;
+      event.preventDefault(); target.classList.add('is-drop-target');
       if (event.dataTransfer) event.dataTransfer.dropEffect = state.drag && state.drag.type === 'operation' ? 'copy' : 'move';
     });
     host.addEventListener('dragleave',function (event) {
-      var cell = event.target.closest('[data-calendar-day]');
-      if (cell && !cell.contains(event.relatedTarget)) cell.classList.remove('is-drop-target');
+      var target = event.target.closest('[data-calendar-day], [data-drop-brigade]');
+      if (target && !target.contains(event.relatedTarget)) target.classList.remove('is-drop-target');
     });
     host.addEventListener('drop',function (event) {
       var cell = event.target.closest('[data-calendar-day]');
-      if (!cell || !state.drag) return;
-      event.preventDefault(); cell.classList.remove('is-drop-target');
+      var brigadeTarget = event.target.closest('[data-drop-brigade]');
+      if ((!cell && !brigadeTarget) || !state.drag) return;
+      event.preventDefault();
+      (cell || brigadeTarget).classList.remove('is-drop-target');
+      var targetBrigade = cell ? cell.dataset.calendarBrigade : brigadeTarget.dataset.dropBrigade;
+      var targetDay = cell ? cell.dataset.calendarDay : null;
       if (state.drag.type === 'task') {
         var task = tasks().find(function (item) { return idOf(item) === state.drag.id; });
-        if (task) moveTask(task,cell.dataset.calendarDay,cell.dataset.calendarBrigade);
-      } else addOperationToCell(state.drag.id,cell.dataset.calendarDay,cell.dataset.calendarBrigade);
+        if (task) moveTask(task,targetDay || dateTimeInput(startOf(task)).date,targetBrigade);
+      } else {
+        addOperationToCell(state.drag.id,targetDay || state.weekStart,targetBrigade);
+      }
       state.drag = null;
     });
     host.addEventListener('dragend',function () {
