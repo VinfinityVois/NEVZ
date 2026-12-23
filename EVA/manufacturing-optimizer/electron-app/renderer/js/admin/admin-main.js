@@ -135,7 +135,13 @@ async function tryLoadFromBootstrap() {
   try {
     const auth = window.electronAPI?.storage?.get('auth') || null;
     if (!auth?.token || !window.electronAPI?.bootstrap?.get) return false;
-    const cache = await window.electronAPI.bootstrap.get();
+    const cache = await Promise.race([
+      window.electronAPI.bootstrap.get(),
+      new Promise((_, reject) => window.setTimeout(
+        () => reject(new Error('Bootstrap cache timeout')),
+        3000
+      ))
+    ]);
     if (!cache?.ready || cache.authToken !== auth.token) return false;
     return applyBootstrapCache(cache);
   } catch (error) {
@@ -971,18 +977,37 @@ async function loadAllData() {
   try {
     // Все независимые источники читаем одним параллельным пакетом.
     // Раньше операции ожидались отдельно, а остальные данные начинали грузиться только после них.
-    const [allOpsRaw, brigsRaw, worksRaw, stats] = await Promise.all([
+    const sources = await Promise.allSettled([
       api.getOperations(),
       api.getBrigades(),
       api.getWorkers(),
-      api.getStatistics().catch(() => null),
+      api.getStatistics(),
     ]);
+    const [opsResult, brigadesResult, workersResult, statsResult] = sources;
+    const unwrap = (result, fallback) => result.status === 'fulfilled' ? result.value : fallback;
+    const allOpsRaw = unwrap(opsResult, []);
+    const brigsRaw = unwrap(brigadesResult, []);
+    const worksRaw = unwrap(workersResult, []);
+    const stats = unwrap(statsResult, null);
 
     const allOps = Array.isArray(allOpsRaw)
       ? allOpsRaw
       : allOpsRaw?.items || allOpsRaw?.operations || [];
     const brigs = Array.isArray(brigsRaw) ? brigsRaw : brigsRaw?.items || brigsRaw?.data || [];
     const works = Array.isArray(worksRaw) ? worksRaw : worksRaw?.items || worksRaw?.data || [];
+
+    const failedSources = [
+      ['Операции', opsResult],
+      ['Бригады', brigadesResult],
+      ['Рабочие', workersResult],
+      ['Статистика', statsResult],
+    ].filter(([, result]) => result.status === 'rejected');
+    if (failedSources.length) {
+      console.warn('[Admin] Не все источники данных доступны:', failedSources.map(([name, result]) => ({
+        name,
+        error: result.reason?.message || String(result.reason || 'unknown')
+      })));
+    }
 
     allOperationsCache = allOps.slice().sort((a, b) => (a.id || 0) - (b.id || 0));
     window.allOperationsCache = allOperationsCache;
@@ -1028,6 +1053,14 @@ async function loadAllData() {
       AdminState.workers.length,
       'рабочих'
     );
+    if (failedSources.length && typeof showNotification === 'function') {
+      showNotification(
+        'Частичная загрузка',
+        'Не удалось загрузить: ' + failedSources.map(([name]) => name).join(', ') +
+          '. Остальные разделы доступны; нажмите «Обновить» после восстановления API.',
+        'warning'
+      );
+    }
 
     // 4) CPM и AI — в фоне, не блокируют UI
     Promise.resolve()
