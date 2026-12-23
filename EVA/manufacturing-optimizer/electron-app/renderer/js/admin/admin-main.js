@@ -1986,7 +1986,7 @@ function renderOperationsTable() {
               <td style="color:#64748b;">${op.location || '—'}</td>
               <td>${op.time_reserve || 0} ч</td>
               <td>
-                  <span class="status-badge ${op.status}">${statusText[op.status] || op.status}</span>
+                  <span class="status-badge ${op.status} status-${op.status}" data-status="${op.status}">${statusText[op.status] || op.status}</span>
               </td>
               <td class="deadline-cell ${deadlineClass}">
                   ${deadlineText}
