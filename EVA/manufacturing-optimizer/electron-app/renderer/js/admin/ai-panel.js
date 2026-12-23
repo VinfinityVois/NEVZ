@@ -71,6 +71,10 @@ export class AIPanel {
         this.lastComparison = null;
         this.lastBottlenecks = [];
         this.lastExplanation = null;   // ← NEW
+        this.scenarioTemplates = [];
+        this.scenarioQueue = [];
+        this.scenarioResults = null;
+        this.scenarioRunInProgress = false;
         this.API_BASE = 'http://127.0.0.1:8000';
         // Load training lifecycle state as soon as the admin AI panel is created.
         Promise.resolve().then(() => this.loadTrainingManager());
@@ -1984,6 +1988,296 @@ export class AIPanel {
         if (!element) return;
         element.textContent = String(message ?? '');
         element.dataset.state = ['idle', 'loading', 'success', 'warning', 'error'].includes(state) ? state : 'idle';
+    }
+
+    async initScenarioWorkspace() {
+        const panel = document.getElementById('ai-scenario');
+        if (!panel || panel.dataset.initialized === 'true') return;
+        panel.dataset.initialized = 'true';
+
+        const brigadeSelect = document.getElementById('aiScenarioBrigade');
+        if (brigadeSelect) {
+            const brigades = (typeof AdminState !== 'undefined' && Array.isArray(AdminState.brigades))
+                ? AdminState.brigades : [];
+            brigadeSelect.innerHTML = '<option value="">Не отключать бригаду</option>' +
+                brigades.map((brigade) => {
+                    const id = String(brigade.id ?? '');
+                    const name = String(brigade.name || ('Бригада №' + id));
+                    return `<option value="${id.replace(/[&<>"']/g, '')}">${name.replace(/[&<>"']/g, '')}</option>`;
+                }).join('');
+        }
+
+        document.getElementById('aiScenarioTemplate')?.addEventListener('change', (event) => {
+            const template = this.scenarioTemplates.find((item) => item.name === event.target.value);
+            if (!template) return;
+            const name = document.getElementById('aiScenarioName');
+            const description = document.getElementById('aiScenarioDescription');
+            const operationId = document.getElementById('aiScenarioOperationId');
+            const extraDays = document.getElementById('aiScenarioExtraDays');
+            const multiplier = document.getElementById('aiScenarioDurationMultiplier');
+            if (name) name.value = template.name || '';
+            if (description) description.value = template.description || '';
+            const delay = Object.entries(template.task_delays || {})[0];
+            const durationChange = Object.entries(template.duration_multipliers || {})[0];
+            if (delay) {
+                if (operationId) operationId.value = delay[0];
+                if (extraDays) extraDays.value = delay[1];
+            } else if (extraDays) extraDays.value = '';
+            if (durationChange) {
+                if (operationId) operationId.value = durationChange[0];
+                if (multiplier) multiplier.value = durationChange[1];
+            } else if (multiplier) multiplier.value = '1';
+            if (brigadeSelect && Array.isArray(template.disabled_brigades) && template.disabled_brigades.length) {
+                brigadeSelect.value = String(template.disabled_brigades[0]);
+            } else if (brigadeSelect) {
+                brigadeSelect.value = '';
+            }
+        });
+
+        document.getElementById('aiScenarioAddBtn')?.addEventListener('click', () => this.addScenarioVariant());
+        document.getElementById('aiScenarioRunBtn')?.addEventListener('click', () => this.runScenarioComparison());
+        document.getElementById('aiScenarioQueue')?.addEventListener('click', (event) => {
+            const remove = event.target.closest('[data-ai-scenario-remove]');
+            if (!remove) return;
+            const index = Number(remove.dataset.aiScenarioRemove);
+            if (Number.isInteger(index)) {
+                this.scenarioQueue.splice(index, 1);
+                this.renderScenarioQueue();
+            }
+        });
+
+        this.renderScenarioQueue();
+        await this.loadScenarioTemplates();
+    }
+
+    async loadScenarioTemplates() {
+        const select = document.getElementById('aiScenarioTemplate');
+        const status = document.getElementById('aiScenarioStatus');
+        if (!select) return [];
+        try {
+            const response = await authFetch(`${this.API_BASE}/ai/scenarios/templates`);
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
+            this.scenarioTemplates = Array.isArray(payload.templates) ? payload.templates : [];
+            const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[char]));
+            select.innerHTML = '<option value="">Выберите тип сценария…</option>' +
+                this.scenarioTemplates.map((template) =>
+                    `<option value="${escapeHtml(template.name)}">${escapeHtml(template.name)}</option>`
+                ).join('');
+            if (status) {
+                status.textContent = `Загружено шаблонов: ${this.scenarioTemplates.length}. Сценарии запускаются на копии текущего плана.`;
+                status.dataset.state = 'success';
+            }
+            return this.scenarioTemplates;
+        } catch (error) {
+            if (status) {
+                status.textContent = 'Шаблоны сценариев недоступны: ' + (error.message || error);
+                status.dataset.state = 'error';
+            }
+            return [];
+        }
+    }
+
+    addScenarioVariant() {
+        if (this.scenarioQueue.length >= 4) {
+            if (typeof showNotification === 'function') showNotification('Сценарии', 'Можно сравнить не более четырёх вариантов за один запуск.', 'warning');
+            return false;
+        }
+
+        const templateName = document.getElementById('aiScenarioTemplate')?.value || '';
+        const template = this.scenarioTemplates.find((item) => item.name === templateName) || {};
+        const name = (document.getElementById('aiScenarioName')?.value || template.name || '').trim();
+        const description = (document.getElementById('aiScenarioDescription')?.value || template.description || '').trim();
+        const operationId = (document.getElementById('aiScenarioOperationId')?.value || '').trim();
+        const extraDays = Number(document.getElementById('aiScenarioExtraDays')?.value || 0);
+        const multiplier = Number(document.getElementById('aiScenarioDurationMultiplier')?.value || 1);
+        const brigadeId = document.getElementById('aiScenarioBrigade')?.value || '';
+
+        if (!name) {
+            if (typeof showNotification === 'function') showNotification('Сценарии', 'Укажите название варианта.', 'warning');
+            return false;
+        }
+        if (operationId && !/^[A-Za-z0-9_-]{1,80}$/.test(operationId)) {
+            if (typeof showNotification === 'function') showNotification('Сценарии', 'Номер операции должен содержать только буквы, цифры, дефис или подчёркивание.', 'warning');
+            return false;
+        }
+        if (extraDays < 0 || !Number.isFinite(extraDays)) {
+            if (typeof showNotification === 'function') showNotification('Сценарии', 'Задержка не может быть отрицательной.', 'warning');
+            return false;
+        }
+        if (!Number.isFinite(multiplier) || multiplier <= 0 || multiplier > 10) {
+            if (typeof showNotification === 'function') showNotification('Сценарии', 'Множитель длительности должен быть больше 0 и не выше 10.', 'warning');
+            return false;
+        }
+        if ((extraDays > 0 || multiplier !== 1) && !operationId) {
+            if (typeof showNotification === 'function') showNotification('Сценарии', 'Для задержки или изменения длительности укажите номер операции.', 'warning');
+            return false;
+        }
+
+        const taskDelays = { ...(template.task_delays || {}) };
+        const durationMultipliers = { ...(template.duration_multipliers || {}) };
+        if (operationId && extraDays > 0) taskDelays[operationId] = extraDays;
+        if (operationId && multiplier !== 1) durationMultipliers[operationId] = multiplier;
+        const disabledBrigades = new Set((template.disabled_brigades || []).map(String));
+        if (brigadeId) disabledBrigades.add(String(brigadeId));
+
+        if (!Object.keys(taskDelays).length && !Object.keys(durationMultipliers).length && !disabledBrigades.size) {
+            if (typeof showNotification === 'function') showNotification('Сценарии', 'Добавьте задержку, множитель длительности или отключённую бригаду.', 'warning');
+            return false;
+        }
+
+        this.scenarioQueue.push({
+            name,
+            description,
+            task_delays: taskDelays,
+            duration_multipliers: durationMultipliers,
+            disabled_brigades: [...disabledBrigades],
+        });
+        this.renderScenarioQueue();
+
+        const extraInput = document.getElementById('aiScenarioExtraDays');
+        const multiplierInput = document.getElementById('aiScenarioDurationMultiplier');
+        const brigadeSelect = document.getElementById('aiScenarioBrigade');
+        if (extraInput) extraInput.value = '';
+        if (multiplierInput) multiplierInput.value = '1';
+        if (brigadeSelect) brigadeSelect.value = '';
+        const status = document.getElementById('aiScenarioStatus');
+        if (status) {
+            status.textContent = `Вариант добавлен. В очереди: ${this.scenarioQueue.length}/4.`;
+            status.dataset.state = 'success';
+        }
+        return true;
+    }
+
+    renderScenarioQueue() {
+        const host = document.getElementById('aiScenarioQueue');
+        const runButton = document.getElementById('aiScenarioRunBtn');
+        if (!host) return;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        if (!this.scenarioQueue.length) {
+            host.innerHTML = '<div class="nevz-ai-scenario-empty">Очередь пуста. Добавьте один или несколько вариантов для сравнения.</div>';
+        } else {
+            host.innerHTML = this.scenarioQueue.map((scenario, index) => {
+                const effects = [];
+                Object.entries(scenario.task_delays || {}).forEach(([id, days]) => effects.push(`Операция #${id}: +${days} дн.`));
+                Object.entries(scenario.duration_multipliers || {}).forEach(([id, value]) => effects.push(`Операция #${id}: ×${value}`));
+                (scenario.disabled_brigades || []).forEach((id) => effects.push(`Бригада #${id}: недоступна`));
+                return `
+                    <article class="nevz-ai-scenario-queue-item">
+                        <div><strong>${escapeHtml(scenario.name)}</strong><span>${escapeHtml(effects.join(' · '))}</span></div>
+                        <button type="button" class="btn btn-ghost btn-sm" data-ai-scenario-remove="${index}" aria-label="Удалить вариант">Удалить</button>
+                    </article>`;
+            }).join('');
+        }
+        if (runButton) runButton.disabled = this.scenarioRunInProgress || !this.scenarioQueue.length;
+    }
+
+    async runScenarioComparison() {
+        if (this.scenarioRunInProgress) return null;
+        if (!this.scenarioQueue.length) {
+            if (typeof showNotification === 'function') showNotification('Сценарии', 'Сначала добавьте хотя бы один вариант.', 'warning');
+            return null;
+        }
+        this.scenarioRunInProgress = true;
+        const runButton = document.getElementById('aiScenarioRunBtn');
+        const status = document.getElementById('aiScenarioStatus');
+        const resultsHost = document.getElementById('aiScenarioResults');
+        if (runButton) runButton.disabled = true;
+        if (resultsHost) resultsHost.innerHTML = '<div class="nevz-ai-scenario-loading" role="status">Строим базовый план и рассчитываем варианты на одинаковом наборе операций…</div>';
+        if (status) {
+            status.textContent = 'Выполняется сценарная симуляция…';
+            status.dataset.state = 'loading';
+        }
+        try {
+            const response = await authFetch(`${this.API_BASE}/ai/scenarios/run-multiple-from-db`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ scenarios: this.scenarioQueue })
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok || payload.success === false) {
+                throw new Error(payload.detail || payload.message || `HTTP ${response.status}`);
+            }
+            this.scenarioResults = payload;
+            this.renderScenarioResults(payload);
+            if (status) {
+                status.textContent = `Сравнение завершено: ${(payload.results || []).length} вариантов · базовый план: ${Number(payload.base_plan_task_count) || 0} задач.`;
+                status.dataset.state = 'success';
+            }
+            return payload;
+        } catch (error) {
+            if (resultsHost) resultsHost.innerHTML = `<div class="nevz-ai-scenario-empty is-error" role="alert">${String(error.message || error).replace(/[&<>"']/g, '')}</div>`;
+            if (status) {
+                status.textContent = 'Сценарная симуляция не выполнена: ' + (error.message || error);
+                status.dataset.state = 'error';
+            }
+            return { success: false, error: String(error) };
+        } finally {
+            this.scenarioRunInProgress = false;
+            this.renderScenarioQueue();
+        }
+    }
+
+    renderScenarioResults(payload) {
+        const host = document.getElementById('aiScenarioResults');
+        if (!host) return;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const format = (value) => Number.isFinite(Number(value))
+            ? Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 2 })
+            : '—';
+        const label = {
+            none: 'Нет влияния', low: 'Низкое', medium: 'Среднее',
+            high: 'Высокое', critical: 'Критическое'
+        };
+        const results = Array.isArray(payload.results) ? payload.results : [];
+        if (!results.length) {
+            host.innerHTML = '<div class="nevz-ai-scenario-empty">Модуль не вернул результатов. Проверьте параметры сценариев.</div>';
+            return;
+        }
+        const rows = results.map((item, index) => {
+            const comparison = item.comparison || {};
+            const recommendations = Array.isArray(item.recommendations) ? item.recommendations : [];
+            const affected = Array.isArray(item.affected_tasks) ? item.affected_tasks : [];
+            const reassigned = Array.isArray(item.reassigned_tasks) ? item.reassigned_tasks : [];
+            const details = [
+                ...affected.map((task) => `Операция #${task.task_id}: ${format(task.old_duration)} → ${format(task.new_duration)} дн.`),
+                ...reassigned.map((task) => `Бригада для #${task.task_id}: ${task.from_brigade} → ${task.to_brigade}`)
+            ];
+            const recommendationHtml = recommendations.map((rec) =>
+                `<li><strong>${escapeHtml(rec.severity || 'info')}</strong> · ${escapeHtml(rec.message || '')}<br><span>${escapeHtml(rec.suggestion || '')}</span></li>`
+            ).join('');
+            return `
+                <article class="nevz-ai-scenario-result">
+                    <div class="nevz-ai-scenario-result-head">
+                        <div><span class="nevz-ai-scenario-index">ВАРИАНТ ${index + 1}</span><h4>${escapeHtml(item.name || 'Сценарий')}</h4></div>
+                        <span class="nevz-ai-scenario-impact is-${escapeHtml(item.impact_level || (item.error ? 'error' : 'none'))}">${escapeHtml(label[item.impact_level] || (item.error ? 'Ошибка' : 'Без влияния'))}</span>
+                    </div>
+                    ${item.error ? `<p class="nevz-ai-scenario-error">${escapeHtml(item.error)}</p>` : `
+                        <div class="nevz-ai-scenario-metrics">
+                            <div><span>Было</span><strong>${format(comparison.original_duration_days)} дн.</strong></div>
+                            <div><span>Стало</span><strong>${format(comparison.new_duration_days)} дн.</strong></div>
+                            <div><span>Сдвиг срока</span><strong>${Number(comparison.delay_days) > 0 ? '+' : ''}${format(comparison.delay_days)} дн.</strong></div>
+                            <div><span>Критический путь</span><strong>${comparison.critical_path_changed ? 'Изменился' : 'Без изменений'}</strong></div>
+                        </div>
+                        <p class="nevz-ai-scenario-detail">${escapeHtml(details.join(' · ') || 'Нет отдельных переназначений или изменённых операций.')}</p>
+                        ${recommendationHtml ? `<details class="nevz-ai-scenario-recommendations"><summary>Рекомендации (${recommendations.length})</summary><ul>${recommendationHtml}</ul></details>` : ''}
+                    `}
+                </article>`;
+        }).join('');
+        const successful = results.filter((item) => !item.error);
+        host.innerHTML = `
+            <div class="nevz-ai-scenario-results-summary">
+                <strong>Результаты сценарного анализа</strong>
+                <span>${successful.length} из ${results.length} вариантов рассчитано · ${Number(payload.base_plan_task_count) || 0} операций в базовом плане</span>
+            </div>
+            <div class="nevz-ai-scenario-results-grid">${rows}</div>
+            <p class="nevz-ai-scenario-safety">Предварительная симуляция на копии плана. Исходные операции, назначения и производственная БД не изменялись.</p>`;
     }
 
     async loadProductionPostsDraft() {
