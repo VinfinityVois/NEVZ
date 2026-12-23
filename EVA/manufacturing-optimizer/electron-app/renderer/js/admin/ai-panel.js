@@ -962,7 +962,12 @@ export class AIPanel {
             const activeVersion = escapeHtml(data.active_version || 'Не опубликована');
             const datasetKind = data.dataset_kind === 'synthetic_demo' ? 'Демо / синтетика' : 'Производственные данные';
             const datasetSummary = document.getElementById('mlDatasetSummary');
-            if (datasetSummary) datasetSummary.textContent = datasetKind;
+            if (datasetSummary) {
+                datasetSummary.dataset.datasetKind = datasetKind;
+                const sampleCount = datasetSummary.dataset.sampleCount;
+                datasetSummary.textContent = [datasetKind, sampleCount ? sampleCount + ' образцов' : ''].filter(Boolean).join(' · ');
+                datasetSummary.dataset.state = datasetSummary.dataset.qualityState || 'info';
+            }
             const latestStatus = String(latest.status || 'Нет запусков');
             const minSamples = Number(data.min_samples) || 40;
 
@@ -1083,7 +1088,13 @@ export class AIPanel {
         if (!data || data.status === 'error') {
             const datasetSummary = document.getElementById('mlDatasetSummary');
             if (datasetSummary) {
-                datasetSummary.textContent = 'Недоступно';
+                datasetSummary.dataset.qualityState = 'error';
+                const parts = [
+                    datasetSummary.dataset.datasetKind || '',
+                    datasetSummary.dataset.sampleCount ? datasetSummary.dataset.sampleCount + ' образцов' : '',
+                    'качество недоступно'
+                ].filter(Boolean);
+                datasetSummary.textContent = parts.join(' · ') || 'Недоступно';
                 datasetSummary.dataset.state = 'error';
             }
             el.innerHTML = `<div class="nevz-ai-empty-state is-error" role="alert">${escapeHtml(data?.message || data?.detail || 'Нет данных')}</div>`;
@@ -1093,7 +1104,13 @@ export class AIPanel {
         const datasetSummary = document.getElementById('mlDatasetSummary');
         if (datasetSummary) {
             const sampleCount = Number(data.trainable_samples) || 0;
-            datasetSummary.textContent = sampleCount.toLocaleString('ru-RU') + ' образцов';
+            datasetSummary.dataset.sampleCount = sampleCount.toLocaleString('ru-RU');
+            datasetSummary.dataset.qualityState = ready ? 'success' : 'warning';
+            const parts = [
+                datasetSummary.dataset.datasetKind || '',
+                datasetSummary.dataset.sampleCount + ' образцов'
+            ].filter(Boolean);
+            datasetSummary.textContent = parts.join(' · ');
             datasetSummary.dataset.state = ready ? 'success' : 'warning';
         }
         const skipped = data.skipped || {};
