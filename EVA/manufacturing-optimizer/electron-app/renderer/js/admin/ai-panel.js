@@ -961,6 +961,8 @@ export class AIPanel {
 
             const activeVersion = escapeHtml(data.active_version || 'Не опубликована');
             const datasetKind = data.dataset_kind === 'synthetic_demo' ? 'Демо / синтетика' : 'Производственные данные';
+            const datasetSummary = document.getElementById('mlDatasetSummary');
+            if (datasetSummary) datasetSummary.textContent = datasetKind;
             const latestStatus = String(latest.status || 'Нет запусков');
             const minSamples = Number(data.min_samples) || 40;
 
@@ -1068,6 +1070,12 @@ export class AIPanel {
             return;
         }
         const ready = data.ready_to_train === true;
+        const datasetSummary = document.getElementById('mlDatasetSummary');
+        if (datasetSummary) {
+            const sampleCount = Number(data.trainable_samples) || 0;
+            datasetSummary.textContent = sampleCount.toLocaleString('ru-RU') + ' образцов';
+            datasetSummary.dataset.state = ready ? 'success' : 'warning';
+        }
         const skipped = data.skipped || {};
         const delayStats = data.delay_stats || {};
         const skippedHtml = Object.entries(skipped).map(([key, value]) => `
@@ -1118,15 +1126,26 @@ export class AIPanel {
                 5,
                 1200
             );
-            if (!response.ok) return this.getDefaultModelStatus();
-            return await response.json();
+            if (!response.ok) {
+                const detail = await response.text().catch(() => '');
+                return {
+                    ...this.getDefaultModelStatus(),
+                    status_available: false,
+                    status_error: `API ${response.status}${detail ? ': ' + detail.slice(0, 400) : ''}`
+                };
+            }
+            return { ...(await response.json()), status_available: true };
         } catch (error) {
-            console.warn('[AI Panel] Статус моделей недоступен, fallback:', error.message);
-            return this.getDefaultModelStatus();
+            console.warn('[AI Panel] Статус моделей недоступен:', error.message);
+            return {
+                ...this.getDefaultModelStatus(),
+                status_available: false,
+                status_error: error.message || 'Не удалось получить статус моделей'
+            };
         }
     }
 
-        /**
+    /**
      * Ожидание готовности сервера перед первым запросом
      */
         async waitForServer(maxWaitMs = 15000) {
@@ -1150,6 +1169,7 @@ export class AIPanel {
 
     getDefaultModelStatus() {
         return {
+            status_available: false,
             ml_runtime_available: false,
             predictor_available: false,
             delay_model_loaded: false,
@@ -1909,98 +1929,260 @@ export class AIPanel {
         const container = document.getElementById(containerId);
         if (!container) return;
 
+        const safeText = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
         const items = [
             {
                 key: 'ml_runtime_available',
                 errorKey: 'ml_runtime_error',
                 label: 'ML Runtime · scikit-learn',
-                description: 'Среда ML-инференса и обучения.',
+                group: 'Вычислительная среда',
+                description: 'Python runtime и библиотеки для обучения и инференса.',
                 activeDescription: 'Scikit-learn доступен для обучения и прогнозирования.',
-                icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5M4 19h16"/><path d="m7 15 3-4 3 2 5-7"/></svg>'
+                diagnostics: () => [
+                    ['Модуль', status?.has_sklearn === true ? 'scikit-learn доступен' : 'scikit-learn не подтверждён'],
+                    ['Состояние Predictor', status?.predictor_available ? 'инициализирован' : 'не инициализирован'],
+                    ['Причина', status?.ml_runtime_error || '—']
+                ]
             },
             {
                 key: 'predictor_available',
-                label: 'Предиктор длительности',
-                description: 'Модуль прогнозирования длительности операций.',
-                activeDescription: 'Предиктор доступен в текущем AI Engine.',
-                icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 6-7"/><path d="M16 6h4v4"/></svg>'
+                label: 'ML Predictor',
+                group: 'Вычислительная среда',
+                description: 'Общий модуль подготовки признаков и выполнения ML-прогнозов.',
+                activeDescription: 'Predictor инициализирован в текущем AI Engine.',
+                diagnostics: () => [
+                    ['Число признаков', status?.feature_count ?? '—'],
+                    ['Каталог моделей', status?.model_dir || '—'],
+                    ['Каталог существует', status?.model_dir_exists == null ? '—' : (status.model_dir_exists ? 'да' : 'нет')]
+                ]
             },
             {
                 key: 'delay_model_loaded',
                 errorKey: 'delay_model_load_error',
                 artifactKey: 'delay_artifact_exists',
                 label: 'Модель задержек',
-                description: 'Оценивает риск отклонения фактической длительности от плана.',
-                activeDescription: 'Обученная модель загружена и готова к прогнозированию.',
-                icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/><path d="M4.9 4.9 3.5 3.5"/></svg>'
+                group: 'Модели прогнозирования',
+                description: 'Gradient Boosting · оценивает ожидаемое отклонение длительности от плана.',
+                activeDescription: 'Артефакт модели задержек загружен и готов к инференсу.',
+                diagnostics: () => [
+                    ['Артефакт', status?.delay_artifact_exists == null ? '—' : (status.delay_artifact_exists ? 'найден' : 'не найден')],
+                    ['Путь', status?.model_dir ? status.model_dir + '/delay_model.joblib' : '—'],
+                    ['Обучающих образцов', status?.delay_training_samples ?? '—'],
+                    ['Обучена', status?.delay_model_trained_at || '—'],
+                    ['Ошибка загрузки', status?.delay_model_load_error || '—'],
+                    ['Ошибка метаданных', status?.delay_meta_load_error || '—']
+                ]
             },
             {
                 key: 'anomaly_model_loaded',
                 errorKey: 'anomaly_model_load_error',
                 artifactKey: 'anomaly_artifact_exists',
-                label: 'Isolation Forest · ML',
-                description: 'Обученная модель выявления статистических аномалий.',
-                activeDescription: 'Isolation Forest загружен и готов к анализу.',
-                icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3"/><path d="M16 4h3a1 1 0 0 1 1 1v3"/><path d="M20 16v3a1 1 0 0 1-1 1h-3"/><path d="M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="10.5" cy="10.5" r="3.5"/><path d="m13 13 3.5 3.5"/></svg>'
+                label: 'Isolation Forest',
+                group: 'Модели обнаружения',
+                description: 'Поиск статистически нетипичных сочетаний срока, трудозатрат и состава бригады.',
+                activeDescription: 'Обученный артефакт Isolation Forest загружен.',
+                diagnostics: () => [
+                    ['Артефакт', status?.anomaly_artifact_exists == null ? '—' : (status.anomaly_artifact_exists ? 'найден' : 'не найден')],
+                    ['Путь', status?.model_dir ? status.model_dir + '/anomaly_model.joblib' : '—'],
+                    ['Ошибка загрузки', status?.anomaly_model_load_error || '—']
+                ]
             },
             {
                 key: 'rule_anomaly_detector_available',
-                label: 'Анализ отклонений · Rules',
-                description: 'Правила контроля сроков, блокировок и простоя.',
-                activeDescription: 'Эвристический контроль отклонений подключён.',
-                icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 3.5 19h17L12 3Z"/><path d="M12 9v4m0 3h.01"/></svg>'
+                label: 'Rule Anomaly Detector',
+                group: 'Контрольные механизмы',
+                description: 'Детерминированные правила отклонений, независимые от ML-артефактов.',
+                activeDescription: 'Контроль отклонений по правилам доступен.',
+                diagnostics: () => [
+                    ['Тип', 'Правила и эвристики'],
+                    ['Независимость', 'Не требует обученного ML-артефакта']
+                ]
             }
         ];
 
-        const activeCount = items.filter(item => Boolean(status?.[item.key])).length;
-        const percent = Math.round((activeCount / items.length) * 100);
-        container.classList.add('nevz-ml-models');
+        if (status?.status_available === false) {
+            const reason = safeText(status?.status_error || 'Нет достоверного ответа от /ai/models/status');
+            container.innerHTML = `
+                <div class="nv-ml-status-unavailable" role="alert">
+                    <strong>Не удалось получить реестр моделей</strong>
+                    <p>${reason}</p>
+                    <small>Ни один компонент не помечен как «не загружен»: backend не вернул статус.</small>
+                </div>`;
+            const runtimeSummary = document.getElementById('mlRuntimeSummary');
+            const modelSummary = document.getElementById('mlModelReadySummary');
+            if (runtimeSummary) runtimeSummary.textContent = 'Нет ответа';
+            if (modelSummary) modelSummary.textContent = '— / —';
+            return;
+        }
 
-        const safeText = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
-            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-        }[char]));
-        const cards = items.map(item => {
-            const active = Boolean(status?.[item.key]);
+        const activeCount = items.filter(item => status?.[item.key] === true).length;
+        const percent = Math.round((activeCount / items.length) * 100);
+        const runtimeSummary = document.getElementById('mlRuntimeSummary');
+        const modelSummary = document.getElementById('mlModelReadySummary');
+        if (runtimeSummary) {
+            runtimeSummary.textContent = status?.ml_runtime_available
+                ? (status?.predictor_available ? 'Доступен' : 'Runtime без Predictor')
+                : 'Недоступен';
+        }
+        if (modelSummary) modelSummary.textContent = `${activeCount} / ${items.length}`;
+
+        const cards = items.map((item) => {
+            const active = status?.[item.key] === true;
             const loadError = item.errorKey ? String(status?.[item.errorKey] || '').trim() : '';
             const artifactExists = item.artifactKey ? status?.[item.artifactKey] : null;
-            let description = item.activeDescription;
-            if (!active) {
-                if (loadError) description = 'Причина: ' + loadError;
-                else if (artifactExists === false) {
-                    description = item.description + ' Файл модели отсутствует в каталоге backend.';
-                } else {
-                    description = item.description + ' Модель не загружена; проверьте путь и журнал backend.';
-                }
+            let stateLabel = active ? 'РАБОТАЕТ' : 'НЕ ГОТОВА';
+            let stateClass = active ? 'is-active' : 'is-idle';
+            let description = active ? item.activeDescription : item.description;
+
+            if (!active && artifactExists === false) {
+                stateLabel = 'НЕТ ФАЙЛА';
+                stateClass = 'is-error';
+                description = 'Артефакт модели отсутствует в ожидаемом каталоге.';
+            } else if (!active && loadError) {
+                stateLabel = 'ОШИБКА ЗАГРУЗКИ';
+                stateClass = 'is-error';
+                description = 'Backend обнаружил ошибку при чтении артефакта.';
+            } else if (!active && item.key === 'ml_runtime_available' && status?.ml_runtime_error) {
+                stateLabel = 'RUNTIME ERROR';
+                stateClass = 'is-error';
+                description = 'Среда ML не готова. Причина приведена в диагностике.';
+            } else if (!active && item.key === 'predictor_available') {
+                stateLabel = 'PREDICTOR OFFLINE';
+                stateClass = 'is-warning';
+                description = 'Общий Predictor не инициализирован.';
+            } else if (!active && (item.key === 'delay_model_loaded' || item.key === 'anomaly_model_loaded') && artifactExists === true) {
+                stateLabel = 'НЕ ЗАГРУЖЕНА';
+                stateClass = 'is-warning';
+                description = 'Файл найден, но модель не загружена в память.';
             }
-            return '<article class="nevz-ml-card ' + (active ? 'is-active' : 'is-idle') + '">' +
-                '<div class="nevz-ml-card-top">' +
-                    '<span class="nevz-ml-icon">' + item.icon + '</span>' +
-                    '<span class="nevz-ml-state ' + (active ? 'is-active' : 'is-idle') + '">' +
-                        '<span class="nevz-ml-state-dot" aria-hidden="true"></span>' +
-                        (active ? 'Активна' : 'Не загружена') +
-                    '</span>' +
-                '</div>' +
-                '<div class="nevz-ml-card-title">' + safeText(item.label) + '</div>' +
-                '<p>' + safeText(description) + '</p>' +
-                '<div class="nevz-ml-card-footer"><span class="nevz-ml-key">' + safeText(item.key) + '</span></div>' +
-            '</article>';
+
+            const diagnosticRows = item.diagnostics().map(([label, value]) => `
+                <div class="nv-ml-diagnostic-row"><dt>${safeText(label)}</dt><dd>${safeText(value)}</dd></div>`
+            ).join('');
+            return `
+                <article class="nv-ml-model-card ${stateClass}">
+                    <div class="nv-ml-model-card-top">
+                        <span class="nv-ml-model-family">${safeText(item.group)}</span>
+                        <span class="nv-ml-model-state ${stateClass}"><i></i>${safeText(stateLabel)}</span>
+                    </div>
+                    <h4>${safeText(item.label)}</h4>
+                    <p>${safeText(description)}</p>
+                    <div class="nv-ml-model-card-bottom">
+                        <code>${safeText(item.key)}</code>
+                        <details class="nv-ml-model-details">
+                            <summary>Техническая диагностика</summary>
+                            <dl>${diagnosticRows}</dl>
+                        </details>
+                    </div>
+                </article>`;
         }).join('');
 
-        container.innerHTML =
-            '<div class="nevz-ml-overview">' +
-                '<div class="nevz-ml-overview-heading">' +
-                    '<span class="nevz-ml-overview-label">Готовность ML</span>' +
-                    '<strong>' + activeCount + '<span> / ' + items.length + '</span></strong>' +
-                '</div>' +
-                '<div class="nevz-ml-progress" role="progressbar" aria-label="Загруженные ML-модули" ' +
-                     'aria-valuemin="0" aria-valuemax="' + items.length + '" aria-valuenow="' + activeCount + '">' +
-                    '<span style="width:' + percent + '%"></span>' +
-                '</div>' +
-                '<span class="nevz-ml-overview-caption">' +
-                    (activeCount === items.length ? 'Все модули загружены' : 'Загружено модулей: ' + activeCount + ' из ' + items.length) +
-                '</span>' +
-            '</div>' +
-            '<div class="nevz-ml-grid">' + cards + '</div>';
+        container.innerHTML = `
+            <div class="nv-ml-registry-summary">
+                <div><span class="nv-ml-registry-label">ЗАГРУЖЕНО КОМПОНЕНТОВ</span><strong>${activeCount}<small> / ${items.length}</small></strong></div>
+                <div class="nv-ml-registry-progress" role="progressbar" aria-label="Готовность ML-компонентов"
+                    aria-valuemin="0" aria-valuemax="${items.length}" aria-valuenow="${activeCount}">
+                    <span style="width:${percent}%"></span>
+                </div>
+                <span>${activeCount === items.length ? 'Все компоненты готовы' : 'Недостающие компоненты показаны с диагностикой'}</span>
+            </div>
+            <div class="nv-ml-model-grid">${cards}</div>
+            <div class="nv-ml-runtime-footnote">
+                <span>Каталог артефактов</span><code>${safeText(status?.model_dir || 'Backend не сообщил путь')}</code>
+                <span>ML Runtime</span><code>${status?.ml_runtime_available ? 'available' : 'unavailable'}</code>
+            </div>`;
+    }
+
+    async refreshMLWorkspace() {
+        const button = document.getElementById('mlWorkspaceRefreshBtn');
+        const engineTile = document.getElementById('mlEngineHealth');
+        const updated = document.getElementById('mlWorkspaceUpdated');
+        if (button) {
+            button.disabled = true;
+            button.textContent = 'Обновление…';
+        }
+        if (engineTile) engineTile.textContent = 'Проверка…';
+
+        try {
+            const [engineResult, modelResult] = await Promise.allSettled([
+                this.getEngineStatus(),
+                this.getModelStatus()
+            ]);
+            const engineStatus = engineResult.status === 'fulfilled' ? engineResult.value : null;
+            const modelStatus = modelResult.status === 'fulfilled'
+                ? modelResult.value
+                : { ...this.getDefaultModelStatus(), status_available: false, status_error: String(modelResult.reason || 'Ошибка запроса') };
+
+            if (engineTile) {
+                engineTile.textContent = engineStatus?.status === 'ok' ? 'Доступно' : 'Нет ответа';
+                engineTile.dataset.state = engineStatus?.status === 'ok' ? 'success' : 'error';
+            }
+            this.renderModelStatus('aiModelStatus', modelStatus);
+
+            const sections = await Promise.allSettled([
+                this.loadTrainingManager(),
+                this.checkDataQuality(),
+                this.loadFeatureImportance()
+            ]);
+            if (updated) {
+                const time = new Date();
+                updated.textContent = 'Обновлено: ' + time.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                updated.dataset.state = 'success';
+            }
+            return { engineStatus, modelStatus, sections };
+        } finally {
+            if (button) {
+                button.disabled = false;
+                button.textContent = 'Обновить диагностику';
+            }
+        }
+    }
+
+    async runAnomalyDiagnostics() {
+        const host = document.getElementById('mlAnomalyDiagnostics');
+        const button = document.getElementById('mlAnomalyScanBtn');
+        if (!host) return null;
+        const safeText = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        if (button) {
+            button.disabled = true;
+            button.textContent = 'Проверка…';
+        }
+        host.innerHTML = '<div class="nv-ml-loading-state">Анализируются активные операции…</div>';
+        try {
+            const response = await authFetch(`${this.API_BASE}/ai/anomalies/detect`, { method: 'POST' });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
+            const anomalies = Array.isArray(payload.anomalies) ? payload.anomalies : [];
+            const checked = Number(payload.checked) || 0;
+            const rows = anomalies.map((item) => `
+                <article class="nv-ml-anomaly-row">
+                    <div><strong>${safeText(item.op_number || item.task_id)}</strong><span>${safeText(item.name || 'Операция без названия')}</span></div>
+                    <p>${safeText(item.message || 'Нетипичное сочетание признаков')}</p>
+                    <small>Schedule ratio: ${safeText(item.schedule_ratio)} · Labor intensity: ${safeText(item.labor_intensity)} · Score: ${safeText(item.anomaly_score)}</small>
+                </article>`
+            ).join('');
+            host.innerHTML = `
+                <div class="nv-ml-anomaly-summary">
+                    <div><span>Проверено</span><strong>${checked.toLocaleString('ru-RU')}</strong></div>
+                    <div><span>Аномалий</span><strong>${anomalies.length.toLocaleString('ru-RU')}</strong></div>
+                    <p>${safeText(payload.message || 'Проверка завершена.')}${checked > 0 && checked < 10 ? ' Малая выборка: результат предварительный.' : ''}</p>
+                </div>
+                <div class="nv-ml-anomaly-list">${rows || '<div class="nv-ml-empty-state">Аномалии не обнаружены в проверенной выборке.</div>'}</div>
+                <small class="nv-ml-disclaimer">Isolation Forest не является классификатором с размеченными целями: список выбросов требует проверки специалистом и сам по себе не доказывает ошибку операции.</small>`;
+            return payload;
+        } catch (error) {
+            host.innerHTML = `<div class="nv-ml-status-unavailable" role="alert"><strong>Диагностика не выполнена</strong><p>${safeText(error.message || error)}</p></div>`;
+            return { success: false, error: error.message || String(error) };
+        } finally {
+            if (button) {
+                button.disabled = false;
+                button.textContent = 'Проверить операции';
+            }
+        }
     }
 
     setAiConfigStatus(element, message, state = 'idle') {
