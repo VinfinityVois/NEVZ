@@ -996,10 +996,10 @@ def train_delay_model(req: dict = Body(default=None)):
     historical = req.get("historical") or []
     if not historical:
         raise HTTPException(status_code=400, detail="historical пуст — передайте факты или используйте from-db")
-    if len(historical) < 20:
+    if len(historical) < 40:
         return {
             "success": False,
-            "message": f"Мало данных ({len(historical)}). Нужно ≥ 20.",
+            "message": f"Мало данных ({len(historical)}). Нужно ≥ 40 подтверждённых фактов.",
         }
     engine = get_engine()
     result = engine.predictor.train_delay_model(historical=historical, save=True)
