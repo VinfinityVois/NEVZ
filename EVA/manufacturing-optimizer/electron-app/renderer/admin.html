@@ -1,27 +1,1769 @@
 <!DOCTYPE html>
-<html lang="ru" data-theme="light">
+<html lang="ru" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#f4f7fb">
+    <meta name="theme-color" content="#0a1220">
+<link rel="stylesheet" href="../node_modules/@fontsource/inter/400.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/inter/500.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/inter/600.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/inter/700.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/inter/800.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/manrope/400.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/manrope/500.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/manrope/600.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/manrope/700.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/manrope/800.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/jetbrains-mono/400.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/jetbrains-mono/500.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/jetbrains-mono/600.css>
+
+
+    <!-- <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:8000;"> -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; style-src-elem 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; font-src 'self' data:; img-src 'self' data:; connect-src 'self' http://127.0.0.1:8000;">
     <title>Manufacturing Optimizer · Администратор</title>
-    <link rel="stylesheet" href="css/themes/light.css" id="theme-stylesheet">
+    
+    <!-- Стили -->
+    <link rel="stylesheet" href="css/themes/dark.css" id="theme-stylesheet">
     <link rel="stylesheet" href="css/styles.css">
     <link rel="stylesheet" href="css/admin.css">
     <link rel="stylesheet" href="css/components.css">
     <link rel="stylesheet" href="css/animations.css">
     <link rel="stylesheet" href="css/nevz-workspace.css">
+    <!-- Локальный Handsontable -->
+    <link rel="stylesheet" href="js/libs/handsontable.full.min.css">
+    <!-- Внешние библиотеки -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/handsontable@14.0.0/dist/handsontable.full.min.css">
+    
+    <!-- Иконка -->
+    <link rel="icon" type="image/png" href="assets/icons/admin-icon.png">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/frappe-gantt@0.6.1/dist/frappe-gantt.css">
     <link rel="stylesheet" href="css/nevz-unified-dark.css">
     <link rel="stylesheet" href="css/nevz-admin-design-system.css">
     <link rel="stylesheet" href="css/nevz-admin-polish.css">
     <link rel="stylesheet" href="css/nevz-admin-ux-pass.css">
-    <link rel="stylesheet" href="css/nevz-admin-light-shell.css">
-    <script src="js/nevz-admin-light-bootstrap.js"></script>
     <link rel="icon" type="image/png" href="assets/icons/app-icon.png">
 </head>
 <body>
-<div class="admin-layout">
-  <p style="padding:24px;font-family:Inter,sans-serif">Временная заглушка. Полный admin.html восстанавливается — см. artifacts/admin.html в проекте Grok. Замените этот файл содержимым из artifacts/admin.html.</p>
+    <!-- 
+        ================================================================
+        ИНТЕРФЕЙС АДМИНИСТРАТОРА
+        ================================================================
+        Цвета: #d6e0e5 (фон), #414B4E (тёмный акцент), #0961f6 (синий акцент)
+    -->
+    
+    <div class="admin-layout">
+        
+        <!-- ===== БОКОВАЯ ПАНЕЛЬ ===== -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="logo-wrapper">
+                    <img class="logo-icon" src="assets/icons/app-icon.png" width="40" height="40" alt="MfgOptimizer">
+                    <span class="logo-text">MfgOptimizer</span>
+                </div>
+                <button class="sidebar-toggle" id="sidebarToggle" title="Свернуть панель">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path d="M15 6L9 12L15 18" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                </button>
+            </div>
+            
+            <nav class="sidebar-nav">
+                <a href="#ai" class="nav-item" data-tab="ai">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
+                        <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="currentColor" stroke-width="2"/>
+                        <path d="M2 17L12 22L22 17" stroke="currentColor" stroke-width="2"/>
+                        <path d="M2 12L12 17L22 12" stroke="currentColor" stroke-width="2"/>
+                    </svg>
+                    <span>AI / ML</span>
+                </a>
+                <a href="#dashboard" class="nav-item active" data-tab="dashboard">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
+                        <rect x="3" y="3" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/>
+                        <rect x="14" y="3" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/>
+                        <rect x="3" y="14" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/>
+                        <rect x="14" y="14" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/>
+                    </svg>
+                    <span>Аналитика</span>
+                </a>
+                <a href="#gantt" class="nav-item" data-tab="gantt">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
+                        <rect x="2" y="4" width="20" height="16" rx="2" stroke="currentColor" stroke-width="2"/>
+                        <path d="M6 8v8M10 8v5M14 8v10M18 8v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <span>Производственный план</span>
+                </a>
+                <a href="#graph" class="nav-item" data-tab="graph">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
+                        <circle cx="6" cy="6" r="2" stroke="currentColor" stroke-width="2"/>
+                        <circle cx="18" cy="6" r="2" stroke="currentColor" stroke-width="2"/>
+                        <circle cx="6" cy="18" r="2" stroke="currentColor" stroke-width="2"/>
+                        <circle cx="18" cy="18" r="2" stroke="currentColor" stroke-width="2"/>
+                        <path d="M6 8L18 8M8 6L8 18M16 6L16 18M6 16L18 16" stroke="currentColor" stroke-width="2"/>
+                    </svg>
+                    <span>Граф процессов</span>
+                </a>
+
+                
+                
+                <a href="#simulation" class="nav-item" data-tab="simulation">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M4 19V5M4 19H21M7 15l4-5 3 3 6-7"/>
+                        <circle cx="7" cy="15" r="1"/><circle cx="11" cy="10" r="1"/><circle cx="14" cy="13" r="1"/><circle cx="20" cy="6" r="1"/>
+                    </svg>
+                    <span>Симулятор производства</span>
+                </a>
+
+                <a href="#calendar" class="nav-item" data-tab="calendar">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
+                        <rect x="3" y="4" width="18" height="17" rx="2" stroke="currentColor" stroke-width="2"/>
+                        <path d="M8 2V6M16 2V6M3 9H21M7 13H10M14 13H17M7 17H10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <span>Календарь и графики</span>
+                </a>
+
+                <a href="#operations" class="nav-item" data-tab="operations">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
+                        <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/>
+                        <path d="M3 9H21M9 3V21" stroke="currentColor" stroke-width="2"/>
+                    </svg>
+                    <span>Операции</span>
+                </a>
+                
+                <a href="#brigade-groups" class="nav-item" data-tab="brigade-groups">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
+                        <circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="2"/>
+                        <circle cx="16" cy="8" r="3" stroke="currentColor" stroke-width="2"/>
+                        <circle cx="8" cy="16" r="3" stroke="currentColor" stroke-width="2"/>
+                        <circle cx="16" cy="16" r="3" stroke="currentColor" stroke-width="2"/>
+                        <path d="M11 8H13M8 11V13M16 11V13M11 16H13" stroke="currentColor" stroke-width="2"/>
+                    </svg>
+                    <span>Группы бригад</span>
+                </a>
+
+                <a href="#brigades" class="nav-item" data-tab="brigades">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
+                        <circle cx="12" cy="8" r="3" stroke="currentColor" stroke-width="2"/>
+                        <path d="M5 20V19C5 15.6863 7.68629 13 11 13H13C16.3137 13 19 15.6863 19 19V20" stroke="currentColor" stroke-width="2"/>
+                        <circle cx="8" cy="6" r="2" stroke="currentColor" stroke-width="2"/>
+                        <circle cx="16" cy="6" r="2" stroke="currentColor" stroke-width="2"/>
+                    </svg>
+                    <span>Бригады</span>
+                </a>
+<a href="#brigades-schedule" class="nav-schedule-link" data-nav-page="brigades" data-open-subtab="brigades-schedule" aria-label="Открыть расписание: График бригад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>График бригад</span></a>
+                
+                <a href="#workers" class="nav-item" data-tab="workers">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
+                        <circle cx="12" cy="10" r="3" stroke="currentColor" stroke-width="2"/>
+                        <path d="M3 20V19C3 15.6863 5.68629 13 9 13H15C18.3137 13 21 15.6863 21 19V20" stroke="currentColor" stroke-width="2"/>
+                        <circle cx="20" cy="8" r="2" stroke="currentColor" stroke-width="2"/>
+                    </svg>
+                    <span>Рабочие</span>
+                </a>
+<a href="#workers-schedule" class="nav-schedule-link" data-nav-page="workers" data-open-subtab="workers-schedule" aria-label="Открыть расписание: График сотрудников"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>График сотрудников</span></a>
+                
+                
+                
+                <a href="#reports" class="nav-item" data-tab="reports">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
+                        <path d="M4 4H20V20H4V4Z" stroke="currentColor" stroke-width="2"/>
+                        <path d="M8 8H16M8 12H16M8 16H13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <span>Отчёты</span>
+                </a>
+
+                <a href="#messages" class="nav-item" data-tab="messages">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
+                        <path d="M18 8C18 6.41 17.37 4.88 16.24 3.76C15.12 2.63 13.59 2 12 2C10.41 2 8.88 2.63 7.76 3.76C6.63 4.88 6 6.41 6 8C6 15 3 17 3 17H21C21 17 18 15 18 8Z" stroke="currentColor" stroke-width="2"/>
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0" stroke="currentColor" stroke-width="2"/>
+                    </svg>
+                    <span>Сообщения</span>
+                </a>
+                
+                <a href="#settings" class="nav-item" data-tab="settings">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none">
+                        <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/>
+                        <path d="M19.4 15C19.7 14.1 19.9 13.1 19.9 12C19.9 10.9 19.7 9.9 19.4 9L21.3 7.5C21.6 7.2 21.6 6.7 21.4 6.4L19.4 2.9C19.2 2.6 18.8 2.5 18.5 2.6L16.3 3.5C15.4 2.8 14.3 2.3 13.2 2L12.8 0C12.7 -0.3 12.4 -0.5 12 -0.5C11.6 -0.5 11.3 -0.3 11.2 0L10.8 2C9.7 2.3 8.6 2.8 7.7 3.5L5.5 2.6C5.2 2.5 4.8 2.6 4.6 2.9L2.6 6.4C2.4 6.7 2.4 7.2 2.7 7.5L4.6 9C4.3 9.9 4.1 10.9 4.1 12C4.1 13.1 4.3 14.1 4.6 15L2.7 16.5C2.4 16.8 2.4 17.3 2.6 17.6L4.6 21.1C4.8 21.4 5.2 21.5 5.5 21.4L7.7 20.5C8.6 21.2 9.7 21.7 10.8 22L11.2 24C11.3 24.3 11.6 24.5 12 24.5C12.4 24.5 12.7 24.3 12.8 24L13.2 22C14.3 21.7 15.4 21.2 16.3 20.5L18.5 21.4C18.8 21.5 19.2 21.4 19.4 21.1L21.4 17.6C21.6 17.3 21.6 16.8 21.3 16.5L19.4 15Z" stroke="currentColor" stroke-width="2"/>
+                    </svg>
+                    <span>Настройки</span>
+                </a>
+            </nav>
+            <section class="admin-sidebar-summary" id="adminSidebarSummary" aria-label="Сводка производства">
+                <div class="admin-sidebar-summary__heading">
+                    <span>Сводка производства</span>
+                    <span class="admin-sidebar-summary__live" title="Данные из текущего состояния панели">●</span>
+                </div>
+                <div class="admin-sidebar-summary__grid">
+                    <div class="admin-sidebar-summary__metric">
+                        <strong data-summary="operations">0</strong>
+                        <span>Операций</span>
+                    </div>
+                    <div class="admin-sidebar-summary__metric">
+                        <strong data-summary="inProgress">0</strong>
+                        <span>В работе</span>
+                    </div>
+                    <div class="admin-sidebar-summary__metric">
+                        <strong data-summary="brigades">0</strong>
+                        <span>Бригад</span>
+                    </div>
+                    <div class="admin-sidebar-summary__metric">
+                        <strong data-summary="workers">0</strong>
+                        <span>Рабочих</span>
+                    </div>
+                </div>
+                <div class="admin-sidebar-summary__footer">
+                    <span>Ожидают: <b data-summary="pending">0</b></span>
+                    <span>Завершено: <b data-summary="completed">0</b></span>
+                </div>
+                <div class="admin-sidebar-summary__updated">Обновлено: <time data-summary="updated">—</time></div>
+            </section>
+
+            
+            <div class="sidebar-footer">
+                <div class="user-info" id="userInfo">
+                    <div class="user-avatar">А</div>
+                    <div class="user-details">
+                        <span class="user-name">Администратор</span>
+                        <span class="user-role">admin</span>
+                    </div>
+                </div>
+                <button class="logout-btn" id="logoutBtn" title="Выйти">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path d="M9 21H5C3.89543 21 3 20.1046 3 19V5C3 3.89543 3.89543 3 5 3H9" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M16 17L21 12L16 7" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M21 12H9" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                </button>
+            </div>
+        </aside>
+        
+        <!-- ===== ОСНОВНОЙ КОНТЕНТ ===== -->
+        <main class="main-content">
+            
+            <!-- Шапка -->
+            <header class="content-header">
+                <div class="header-left">
+                    <h1 class="page-title" id="pageTitle">Дашборд</h1>
+                    <div class="breadcrumbs" id="breadcrumbs">
+                        <span>Главная</span>
+                        <span class="separator">/</span>
+                        <span class="current">Дашборд</span>
+                    </div>
+                </div>
+                
+                <div class="header-actions">
+                    <!-- В секцию header-actions добавьте кнопку импорта с drag & drop -->
+                    <!-- <div class="import-area" id="importDropZone">
+                        <button class="btn btn-primary" id="importExcelBtn">
+                            <svg viewBox="0 0 20 20" fill="currentColor">
+                                <path d="M3 15H17V17H3V15Z"/>
+                                <path d="M13 5L10 2L7 5H9V11H11V5H13Z"/>
+                            </svg>
+                            Импорт Excel
+                        </button>
+                        <div class="drop-overlay" id="dropOverlay" style="display: none;">
+                            <svg viewBox="0 0 48 48" fill="none" width="48" height="48">
+                                <path d="M24 8V32M24 32L16 24M24 32L32 24M8 40H40" stroke="white" stroke-width="3" stroke-linecap="round"/>
+                            </svg>
+                            <p>Отпустите файл для импорта</p>
+                        </div>
+                    </div> -->
+                    <!-- Статус Python API -->
+                    <div class="api-status" id="apiStatus">
+                        <span class="status-dot"></span>
+                        <span class="status-text">API</span>
+                    </div>
+
+                    <div class="notif-wrap" style="position:relative;display:inline-flex;align-items:center;">
+                        <button type="button" class="btn btn-secondary" id="btnNotifPanel" title="Сообщения" style="position:relative;padding:8px 12px;">
+                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="display:block">
+                            <path d="M18 8C18 6.41 17.37 4.88 16.24 3.76C15.12 2.63 13.59 2 12 2C10.41 2 8.88 2.63 7.76 3.76C6.63 4.88 6 6.41 6 8C6 15 3 17 3 17H21C21 17 18 15 18 8Z" stroke="currentColor" stroke-width="2"/>
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0" stroke="currentColor" stroke-width="2"/>
+                          </svg>
+                          <span class="notif-dot" id="notifDot" style="display:none;position:absolute;top:2px;right:2px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#d93025;color:#fff;font-size:10px;font-weight:700;line-height:16px;text-align:center;">0</span>
+                        </button>
+                      </div>
+                    
+                    <!-- Кнопки действий -->
+                    <button class="btn btn-primary" id="importExcelBtn">
+                        <svg viewBox="0 0 20 20" fill="currentColor">
+                            <path d="M3 15H17V17H3V15Z"/>
+                            <path d="M13 5L10 2L7 5H9V11H11V5H13Z"/>
+                        </svg>
+                        Импорт Excel
+                    </button>
+                    
+                    <button class="btn btn-secondary" id="runOptimizationBtn">
+                        <svg viewBox="0 0 20 20" fill="currentColor">
+                            <path d="M4 16L16 10L4 4V16Z"/>
+                        </svg>
+                        AI Оптимизация
+                    </button>
+                    
+                    <button class="btn btn-outline" id="refreshBtn">
+                        <svg viewBox="0 0 20 20" fill="currentColor">
+                            <path d="M17 10C17 13.866 13.866 17 10 17C6.13401 17 3 13.866 3 10C3 6.13401 6.13401 3 10 3C12.4853 3 14.6153 4.28355 15.8995 6.22265L13 9H17V5L15.3846 6.61538C13.9379 4.40775 11.1465 3 8 3C4.13401 3 1 6.13401 1 10C1 13.866 4.13401 17 8 17C11.866 17 15 13.866 15 10H17Z"/>
+                        </svg>
+                        Обновить
+                    </button>
+                </div>
+            </header>
+            
+            <!-- Контент вкладок -->
+            <div class="content-body">
+                
+                <!-- ===== ВКЛАДКА ДАШБОРД ===== -->
+                <div class="tab-pane active" id="dashboard-tab">
+                    
+                    <!-- Карточки статистики -->
+                    <!-- Карточки статистики -->
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-icon blue">
+                                <svg viewBox="0 0 24 24" fill="none">
+                                    <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/>
+                                    <path d="M3 9H21M9 3V21" stroke="currentColor" stroke-width="2"/>
+                                </svg>
+                            </div>
+                            <div class="stat-content">
+                                <span class="stat-value" id="totalOps">--</span>
+                                <span class="stat-label">Всего операций</span>
+                                <span class="stat-trend positive" id="opsTrend">—</span>
+                            </div>
+                        </div>
+                        
+                        <div class="stat-card" id="cardCompleted" style="cursor:pointer;" title="Сравнение по периодам">
+                            <div class="stat-icon green">
+                                <svg viewBox="0 0 24 24" fill="none">
+                                    <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/>
+                                    <path d="M8 12L11 15L16 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                                </svg>
+                            </div>
+                            <div class="stat-content">
+                                <span class="stat-value" id="completedOps">--</span>
+                                <span class="stat-label">Завершено</span>
+                                <span class="stat-trend" id="completedTrend">—</span>
+                            </div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="stat-icon orange">
+                                <svg viewBox="0 0 24 24" fill="none">
+                                    <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/>
+                                    <path d="M12 6V12L16 14" stroke="currentColor" stroke-width="2"/>
+                                </svg>
+                            </div>
+                            <div class="stat-content">
+                                <span class="stat-value" id="inProgressOps">--</span>
+                                <span class="stat-label">В процессе</span>
+                                <span class="stat-trend" id="inProgressTrend">—</span>
+                            </div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="stat-icon purple">
+                                <svg viewBox="0 0 24 24" fill="none">
+                                    <circle cx="12" cy="8" r="3" stroke="currentColor" stroke-width="2"/>
+                                    <path d="M5 20V19C5 15.6863 7.68629 13 11 13H13C16.3137 13 19 15.6863 19 19V20" stroke="currentColor" stroke-width="2"/>
+                                </svg>
+                            </div>
+                            <div class="stat-content">
+                                <span class="stat-value" id="activeBrigadesCount">--</span>
+                                <span class="stat-label">Активных бригад</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Алерты -->
+                    
+                    
+                    <!-- Графики -->
+                    <!-- Верх: прогресс + сводка -->
+                    <div class="charts-row" style="display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:16px;align-items:stretch;">
+                        <div class="chart-card progress-card" id="progressCard">
+                            <div class="chart-header">
+                                <h3>Прогресс производства</h3>
+                            </div>
+                            <div class="progress-chart-wrap">
+                                <canvas id="progressCanvas"></canvas>
+                                <div id="progressCenterLabel" class="progress-center">
+                                    <span id="progressPctBig">—</span>
+                                    <span class="progress-center-sub">завершено</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="chart-card" style="padding:16px;">
+                            <div class="chart-header" style="margin-bottom:10px;">
+                                <h3 style="margin:0;font-size:15px;">Статусы и алерты</h3>
+                            </div>
+                            <div id="statusMiniBars" style="display:flex;flex-direction:column;gap:10px;"></div>
+                            <div id="dashboardAlerts" style="margin-top:14px;"></div>
+                        </div>
+                    </div>
+
+                    <!-- Низ: загрузка бригад на всю ширину -->
+                    <div class="chart-card" style="margin-top:16px;margin-bottom:24px;padding:16px;">
+                        <div class="chart-header" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                            <h3 style="margin:0;font-size:15px;">Загрузка бригад (топ-12)</h3>
+                            <span style="font-size:11px;color:#64748b;">
+                                <span style="color:#ef4444;">●</span> ≥90%
+                                <span style="color:#f59e0b;margin-left:6px;">●</span> 70–89%
+                                <span style="color:#3b82f6;margin-left:6px;">●</span> &lt;70%
+                            </span>
+                        </div>
+                        <div style="height:280px;">
+                            <canvas id="brigadeLoadCanvas"></canvas>
+                        </div>
+                    </div>
+                    
+                    <!-- Критический путь и рекомендации -->
+                    <div class="bottom-row">
+                        <div class="info-card">
+                            <div class="card-header">
+                                <h3>📊 Критический путь</h3>
+                                <span class="badge badge-primary" id="criticalPathLength">0 операций</span>
+                            </div>
+                            <div class="card-body" id="criticalPathInfo">
+                                <p class="text-secondary">Загрузка данных...</p>
+                            </div>
+                        </div>
+                        
+                        <div class="info-card">
+                            <div class="card-header">
+                                <h3>🤖 Рекомендации AI</h3>
+                                <button class="btn-ghost" id="refreshRecommendationsBtn">
+                                    <svg viewBox="0 0 20 20" fill="currentColor" width="16">
+                                        <path d="M17 10C17 13.866 13.866 17 10 17C6.13401 17 3 13.866 3 10C3 6.13401 6.13401 3 10 3"/>
+                                    </svg>
+                                </button>
+                            </div>
+                            <div class="card-body" id="aiRecommendationsDash">
+                                <p class="text-secondary">Нажмите "AI Оптимизация" для получения рекомендаций</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- ===== ВКЛАДКА ГРАФ ПРОЦЕССОВ ===== -->
+                <!-- ===== ВКЛАДКА ГРАФ ПРОЦЕССОВ (RPG СТИЛЬ) ===== -->
+            <!-- ===== ВКЛАДКА ГРАФ ПРОЦЕССОВ ===== -->
+                <div class="tab-pane" id="graph-tab">
+                    <div class="graph-rpg-container">
+                        <!-- Холст для графа -->
+                        <div id="cyGraph" role="region" aria-label="Граф зависимостей производственных операций" tabindex="0"></div>
+                        
+                        <!-- Загрузка -->
+                        <div class="graph-loading" id="graphLoading" role="status" aria-live="polite" aria-atomic="true">
+                            <div class="spinner"></div>
+                            <p>Построение графа процессов...</p>
+                        </div>
+                        
+                        <!-- Верхняя панель инструментов -->
+                        <div class="graph-toolbar-top">
+                            <div class="graph-toolbar-group">
+                                <button type="button" class="graph-toolbar-btn" aria-controls="cyGraph" onclick="window.cy?.fit(50)" title="Вписать всё">
+                                    <svg viewBox="0 0 20 20" fill="currentColor" width="18" height="18">
+                                        <rect x="2" y="2" width="16" height="16" rx="2" stroke="currentColor" stroke-width="1.5" fill="none"/>
+                                    </svg>
+                                    Вписать
+                                </button>
+                                <button type="button" class="graph-toolbar-btn" aria-controls="cyGraph" onclick="window.cy?.center(); window.cy?.zoom(1)" title="Сбросить вид">
+                                    <svg viewBox="0 0 20 20" fill="currentColor" width="18" height="18">
+                                        <circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.5" fill="none"/>
+                                        <circle cx="10" cy="10" r="2" fill="currentColor"/>
+                                    </svg>
+                                    Сбросить
+                                </button>
+                            </div>
+                            
+                            <div class="graph-toolbar-group">
+                                <select id="graphLayoutSelect" class="graph-select" aria-label="Алгоритм расположения графа" onchange="changeGraphLayout(this.value)">
+                                    <option value="dagre:LR">➡️ Dagre слева→направо</option>
+                                    <option value="dagre:TB">⬇️ Dagre сверху→вниз</option>
+                                    <option value="elk">🌳 ELK иерархия</option>
+                                    <option value="fcose">🔷 fCoSE компоненты</option>
+                                    <option value="cose-bilkent">⚡ CoSE-Bilkent</option>
+                                    <option value="cola">🌀 Cola (медленно 300+)</option>
+                                    <option value="breadthfirst">🌳 Дерево (встроенный)</option>
+                                    <option value="cose">🔄 Cose (встроенный)</option>
+                                </select>
+                            </div>
+                            
+                            <div class="graph-toolbar-group">
+                                <label class="graph-filter"><input type="checkbox" id="toggleCriticalPath" checked aria-controls="cyGraph"> Критический путь</label>
+                                <label class="graph-filter"><input type="checkbox" id="toggleAdvantagePath" aria-controls="cyGraph"> Выгодный (кратчайший) путь</label>
+                                <label class="graph-checkbox">
+                                    <input type="checkbox" id="showCompleted" checked aria-controls="cyGraph" onchange="toggleCompleted(this.checked)"> Показывать завершённые
+                                </label>
+                                <!-- <span class="dep-tag" onclick="focusOperationByNumber(436)">#436</span> -->
+                            </div>
+                        </div>
+                        
+                        <!-- Легенда -->
+                        <div class="graph-rpg-legend">
+                            <h4>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style="vertical-align:-2px;margin-right:6px">
+                                <rect x="3" y="3" width="7" height="7" rx="1.5" fill="#10b981"/>
+                                <rect x="14" y="3" width="7" height="7" rx="1.5" fill="#3b82f6"/>
+                                <rect x="3" y="14" width="7" height="7" rx="1.5" fill="#94a3b8"/>
+                                <rect x="14" y="14" width="7" height="7" rx="1.5" fill="#ef4444"/>
+                            </svg>
+                            Легенда
+                            </h4>
+                            <div class="legend-items">
+                            <div class="legend-item">
+                                <svg class="legend-icon" width="18" height="18" viewBox="0 0 18 18">
+                                <rect x="2" y="2" width="14" height="14" rx="4" fill="#10b981"/>
+                                <path d="M5.5 9.2l2.2 2.2 4.6-4.8" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                                </svg>
+                                <span>Завершено</span>
+                            </div>
+                            <div class="legend-item">
+                                <svg class="legend-icon" width="18" height="18" viewBox="0 0 18 18">
+                                <rect x="2" y="2" width="14" height="14" rx="4" fill="#3b82f6"/>
+                                <circle cx="9" cy="9" r="3.2" fill="none" stroke="#fff" stroke-width="1.6"/>
+                                <path d="M9 6.5v2.8l1.8 1.2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+                                </svg>
+                                <span>В работе</span>
+                            </div>
+                            <div class="legend-item">
+                                <svg class="legend-icon" width="18" height="18" viewBox="0 0 18 18">
+                                <rect x="2" y="2" width="14" height="14" rx="4" fill="#94a3b8"/>
+                                <circle cx="9" cy="9" r="3" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="2.5 2"/>
+                                </svg>
+                                <span>Ожидает</span>
+                            </div>
+                            <div class="legend-item">
+                                <svg class="legend-icon" width="18" height="18" viewBox="0 0 18 18">
+                                <rect x="2" y="2" width="14" height="14" rx="4" fill="#ef4444"/>
+                                <rect x="6" y="7.5" width="6" height="5" rx="1" fill="none" stroke="#fff" stroke-width="1.4"/>
+                                <path d="M7.5 7.5V6.2a1.5 1.5 0 013 0V7.5" stroke="#fff" stroke-width="1.4" fill="none"/>
+                                </svg>
+                                <span>Заблокировано</span>
+                            </div>
+                            <div class="legend-item">
+                                <svg class="legend-icon" width="18" height="18" viewBox="0 0 18 18">
+                                <rect x="2" y="2" width="14" height="14" rx="4" fill="#64748b" stroke="#f59e0b" stroke-width="2.5"/>
+                                <path d="M9 5.5v4M9 12.2h.01" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round"/>
+                                </svg>
+                                <span>Критический путь</span>
+                            </div>
+                            <div class="legend-item">
+                                <svg class="legend-icon" width="28" height="12" viewBox="0 0 28 12">
+                                <line x1="2" y1="6" x2="20" y2="6" stroke="#10b981" stroke-width="2.5" stroke-linecap="round"/>
+                                <path d="M18 3l5 3-5 3" fill="#10b981"/>
+                                </svg>
+                                <span>Путь открыт</span>
+                            </div>
+                            <div class="legend-item">
+                                <svg class="legend-icon" width="28" height="12" viewBox="0 0 28 12">
+                                <line x1="2" y1="6" x2="20" y2="6" stroke="#94a3b8" stroke-width="2.2" stroke-dasharray="4 3" stroke-linecap="round"/>
+                                <path d="M18 3l5 3-5 3" fill="#94a3b8"/>
+                                </svg>
+                                <span>Путь заблокирован</span>
+                            </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Контролы зума -->
+                        <div class="graph-controls">
+                            <button type="button" class="graph-control-btn" aria-label="Приблизить граф" aria-controls="cyGraph" onclick="window.cy?.zoom(window.cy.zoom() * 1.3)" title="Приблизить">
+                                <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16">
+                                    <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.5" fill="none"/>
+                                    <path d="M13 13L18 18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                                    <path d="M6 9h6M9 6v6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                                </svg>
+                            </button>
+                            <button type="button" class="graph-control-btn" aria-label="Отдалить граф" aria-controls="cyGraph" onclick="window.cy?.zoom(window.cy.zoom() * 0.7)" title="Отдалить">
+                                <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16">
+                                    <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.5" fill="none"/>
+                                    <path d="M13 13L18 18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                                    <path d="M6 9h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                                </svg>
+                            </button>
+                        </div>
+                        
+                        <!-- Панель информации об узле -->
+                        <div class="graph-node-info" id="nodeInfoPanel">
+                            <div class="node-info-header">
+                                <h4 id="nodeName">Операция</h4>
+                                <button type="button" class="node-info-close" aria-label="Закрыть сведения об операции" onclick="hideNodeInfo()">&times;</button>
+                            </div>
+                            <div class="node-info-body" id="nodeDetails">
+                                <!-- Динамическое содержимое -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ===== ВКЛАДКА ГАНТТ ===== -->
+                <div class="tab-pane" id="gantt-tab">
+                    <div class="gantt-tab-header">
+                        <div class="gantt-heading">
+                            <h2>Диаграмма Ганта</h2>
+                            <span id="ganttScheduleInfo" class="gantt-schedule-info">Подготовка расписания…</span>
+                        </div>
+                        <div class="gantt-controls">
+                            <label class="gantt-control">
+                                <span>Группировка</span>
+                                <select id="ganttGroupBy" class="input" onchange="renderGantt()">
+                                    <option value="none">Без группировки</option>
+                                    <option value="post">По постам</option>
+                                    <option value="brigade">По бригадам</option>
+                                    <option value="status">По статусам</option>
+                                </select>
+                            </label>
+                            <label class="gantt-control">
+                                <span>Масштаб</span>
+                                <select id="ganttViewMode" class="input" onchange="changeGanttView(this.value)">
+                                    <option value="Day">День</option>
+                                    <option value="Week" selected>Неделя</option>
+                                    <option value="Month">Месяц</option>
+                                </select>
+                            </label>
+                            <label class="gantt-check-control">
+                                <input type="checkbox" id="ganttShowDeps" checked onchange="renderGantt()">
+                                Связи
+                            </label>
+                            <label class="gantt-check-control">
+                                <input type="checkbox" id="ganttEditMode" onchange="toggleGanttEditMode(this.checked)">
+                                Редактирование
+                            </label>
+                            <button class="btn btn-outline btn-sm" onclick="renderGantt()">Обновить</button>
+                        </div>
+                    </div>
+                    <div class="gantt-viewport">
+                        <div id="ganttChart"></div>
+                    </div>
+                    <div class="gantt-legend">
+                        <span><i class="gantt-legend-critical"></i>Критический путь</span>
+                        <span><i class="gantt-legend-completed"></i>Завершено</span>
+                        <span><i class="gantt-legend-progress"></i>В работе</span>
+                        <span><i class="gantt-legend-pending"></i>Ожидает</span>
+                    </div>
+                </div>
+                
+                <!-- ===== КАЛЕНДАРЬ ПРОИЗВОДСТВА ===== -->
+                <div class="tab-pane" id="calendar-tab">
+                    <div class="calendar-page-header">
+                        <div>
+                            <h2>Календарь производства</h2>
+                            <p>Настройка графиков предприятия, шести постов, бригад, оборудования и правил выполнения операций.</p>
+                        </div>
+                        <div class="calendar-page-actions">
+                            <button type="button" class="btn btn-secondary" id="calendarSaveBtn">Сохранить календарь</button>
+                            <button type="button" class="btn btn-primary" id="calendarPreviewBtn">Сохранить и построить план</button>
+                        </div>
+                    </div>
+                    <div id="calendarStatus" class="calendar-status is-info" role="status">Загрузка календаря…</div>
+                    <div class="calendar-settings-grid">
+                        <section class="card calendar-profile-panel">
+                            <div class="card-header"><h3 class="card-title">Профиль ресурса</h3></div>
+                            <div class="calendar-panel-body">
+                                <label class="calendar-field">
+                                    <span>Выбранный календарь</span>
+                                    <select id="calendarProfileSelect" class="input"></select>
+                                </label>
+                                <button type="button" class="btn btn-ghost" id="calendarRemoveProfileBtn">Удалить выбранный профиль ресурса</button>
+                                <div class="calendar-add-profile">
+                                    <label class="calendar-field">
+                                        <span>Тип ресурса</span>
+                                        <select id="calendarNewProfileType" class="input">
+                                            <option value="post">Пост</option>
+                                            <option value="brigade">Бригада</option>
+                                            <option value="equipment">Оборудование</option>
+                                        </select>
+                                    </label>
+                                    <label class="calendar-field">
+                                        <span>ID ресурса</span>
+                                        <input id="calendarNewProfileId" class="input" type="text" placeholder="Например, 1 или BR-01">
+                                    </label>
+                                    <button type="button" class="btn btn-outline" id="calendarAddProfileBtn">Добавить профиль</button>
+                                    <button type="button" class="btn btn-ghost" id="calendarCreateAllPostsBtn">Создать профили постов 1–6 из графика предприятия</button>
+                                </div>
+                                <label class="calendar-field">
+                                    <span>Часовой пояс предприятия</span>
+                                    <select id="calendarTimezone" class="input">
+                                        <option value="Europe/Moscow">Europe/Moscow (UTC+03:00)</option>
+                                        <option value="Europe/Kaliningrad">Europe/Kaliningrad</option>
+                                        <option value="Europe/Samara">Europe/Samara</option>
+                                        <option value="Asia/Yekaterinburg">Asia/Yekaterinburg</option>
+                                        <option value="Asia/Novosibirsk">Asia/Novosibirsk</option>
+                                    </select>
+                                </label>
+                                <label class="calendar-field">
+                                    <span>Горизонт планирования, дней</span>
+                                    <input id="calendarHorizonDays" class="input" type="number" min="1" max="730" value="90">
+                                </label>
+                                <label class="calendar-check">
+                                    <input id="calendarInheritBrigade" type="checkbox" checked>
+                                    Бригады без отдельного графика наследуют график предприятия
+                                </label>
+                                <label class="calendar-check">
+                                    <input id="calendarAutoBalanceBrigades" type="checkbox">
+                                    Автоматически перераспределять операции между доступными бригадами с учётом их смен и загрузки
+                                </label>
+                            </div>
+                        </section>
+                        <section class="card calendar-week-panel">
+                            <div class="card-header">
+                                <h3 class="card-title">Недельный график смен</h3>
+                                <span class="calendar-hint">Пустой день считается нерабочим</span>
+                            </div>
+                            <div class="calendar-panel-body">
+                                <div id="calendarWeekEditor" class="calendar-week-editor"></div>
+                            </div>
+                        </section>
+                    </div>
+                    <div class="calendar-secondary-grid">
+                        <section class="card">
+                            <div class="card-header"><h3 class="card-title">Исключения и особые даты</h3></div>
+                            <div class="calendar-panel-body">
+                                <div class="calendar-inline-fields">
+                                    <label class="calendar-field"><span>Дата</span><input id="calendarExceptionDate" type="date" class="input"></label>
+                                    <label class="calendar-field"><span>Название смены</span><input id="calendarExceptionName" type="text" class="input" value="Особая смена"></label>
+                                    <label class="calendar-field"><span>Начало</span><input id="calendarExceptionStart" type="time" class="input" value="08:00"></label>
+                                    <label class="calendar-field"><span>Окончание</span><input id="calendarExceptionEnd" type="time" class="input" value="16:00"></label>
+                                </div>
+                                <div class="calendar-inline-fields">
+                                    <label class="calendar-field"><span>Перерыв с</span><input id="calendarExceptionBreakStart" type="time" class="input"></label>
+                                    <label class="calendar-field"><span>Перерыв до</span><input id="calendarExceptionBreakEnd" type="time" class="input"></label>
+                                    <label class="calendar-check"><input id="calendarExceptionClosed" type="checkbox"> Сделать выходным</label>
+                                    <button type="button" class="btn btn-outline" id="calendarAddExceptionBtn">Добавить дату</button>
+                                </div>
+                                <div id="calendarExceptionsList" class="calendar-list"></div>
+                            </div>
+                        </section>
+                        <section class="card">
+                            <div class="card-header"><h3 class="card-title">Техническое обслуживание и простои</h3></div>
+                            <div class="calendar-panel-body">
+                                <div class="calendar-inline-fields">
+                                    <label class="calendar-field"><span>Ресурс</span><select id="calendarMaintenanceResource" class="input"></select></label>
+                                    <label class="calendar-field"><span>Начало</span><input id="calendarMaintenanceStart" type="datetime-local" class="input"></label>
+                                    <label class="calendar-field"><span>Окончание</span><input id="calendarMaintenanceEnd" type="datetime-local" class="input"></label>
+                                    <button type="button" class="btn btn-outline" id="calendarAddMaintenanceBtn">Добавить окно</button>
+                                </div>
+                                <div id="calendarMaintenanceList" class="calendar-list"></div>
+                            </div>
+                        </section>
+                    </div>
+                    <section class="card calendar-policies-panel">
+                        <div class="card-header">
+                            <h3 class="card-title">Правила прерывания операций</h3>
+                            <span class="calendar-hint">Настраивается отдельно для каждой операции</span>
+                        </div>
+                        <div class="calendar-panel-body">
+                            <div class="calendar-policy-toolbar">
+  <label class="calendar-policy-search"><span>Поиск операции</span><input type="search" class="input input-sm" id="calendarPolicySearch" placeholder="Номер, название операции…"></label>
+  <label class="calendar-policy-filter"><span>Правило прерывания</span><select class="input input-sm" id="calendarPolicyFilter"><option value="">Все правила</option><option value="continuous">Непрерывная</option><option value="interruptible">Прерываемая</option><option value="phase_boundary">По этапам</option></select></label>
+  <span class="calendar-policy-count" id="calendarPolicyCount" aria-live="polite">Все операции</span>
 </div>
+<div class="calendar-policy-matrix-head" aria-hidden="true"><span>Операция</span><span>Правило прерывания</span><span>Этапы, ч</span></div>
+<div id="calendarPolicies" class="calendar-policies"></div>
+                        </div>
+                    </section>
+                    <section class="card calendar-result-panel">
+                        <div class="card-header">
+                            <h3 class="card-title">Результат расчёта и загрузка ресурсов</h3>
+                            <div class="calendar-plan-actions">
+                                <button type="button" class="btn btn-secondary btn-sm" id="calendarSavePlanBtn" disabled>Сохранить версию плана</button>
+                                <button type="button" class="btn btn-ghost btn-sm" id="calendarPlanHistoryBtn">История планов</button>
+                            </div>
+                        </div>
+                        <div class="calendar-panel-body">
+                            <div id="calendarResultSummary" class="calendar-result-summary">После расчёта здесь появятся сроки и загрузка постов и бригад.</div>
+                            <div id="calendarTimeline" class="calendar-timeline" aria-label="Почасовая диаграмма производственного расписания"></div>
+                            <div id="calendarLoadTable" class="calendar-load-table"></div>
+                            <div id="calendarPlanHistory" class="calendar-plan-history" hidden></div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- ===== ВКЛАДКА ОПЕРАЦИИ ===== -->
+                <!-- ===== ВКЛАДКА ОПЕРАЦИИ ===== -->
+                <div class="tab-pane" id="operations-tab">
+                    <div class="table-toolbar">
+                        <div class="toolbar-left">
+                            <button class="btn btn-primary btn-sm" id="addOperationBtn">
+                                <svg viewBox="0 0 20 20" fill="currentColor" width="16">
+                                    <path d="M10 4V16M4 10H16" stroke="currentColor" stroke-width="1.5"/>
+                                </svg>
+                                Добавить
+                            </button>
+                            <button class="btn btn-outline btn-sm" id="editOperationBtn" disabled>
+                                <svg viewBox="0 0 20 20" fill="currentColor" width="16">
+                                    <path d="M14 2L18 6L7 17H3V13L14 2Z" stroke="currentColor" stroke-width="1.5" fill="none"/>
+                                </svg>
+                                Изменить
+                            </button>
+                            <button class="btn btn-outline btn-sm btn-danger" id="deleteOperationBtn" disabled>
+                                <svg viewBox="0 0 20 20" fill="currentColor" width="16">
+                                    <path d="M4 5H16M8 8V14M12 8V14M5 5L6 17H14L15 5H5Z" stroke="currentColor" stroke-width="1.5"/>
+                                </svg>
+                                Удалить
+                            </button>
+                        </div>
+                        <div class="toolbar-right">
+                            <select id="filterStatus" class="input input-sm" aria-label="Фильтр по статусу" style="width: 140px;">
+                                <option value="">Все статусы</option>
+                                <option value="pending">Доступна</option>
+                                <option value="in_progress">В работе</option>
+                                <option value="completed">Завершено</option>
+                                <option value="blocked">Заблокировано</option>
+                            </select>
+                            <select id="filterBrigade" class="input input-sm" aria-label="Фильтр по бригаде" style="width: 160px;">
+                                <option value="">Все бригады</option>
+                            </select>
+                            <input type="text" class="input input-sm" id="searchOperations" aria-label="Поиск по операциям" placeholder="Поиск: операция, бригада, пост..." style="width: 260px;">
+                            <button class="btn btn-outline btn-sm" id="exportOperationsBtn">
+                                <svg viewBox="0 0 20 20" fill="currentColor" width="16">
+                                    <path d="M3 15H17V17H3V15Z"/>
+                                    <path d="M10 3V13M7 10L10 13L13 10" stroke="currentColor" stroke-width="1.5" fill="none"/>
+                                </svg>
+                                Экспорт
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="nevz-bulk-toolbar" id="operationsBulkToolbar" hidden role="region" aria-live="polite" aria-label="Действия с выбранными операциями">
+                        <div class="nevz-bulk-summary">
+                            <span class="nevz-bulk-checkmark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span>
+                            <strong id="bulkSelectionCount">0 выбрано</strong>
+                            <span class="nevz-bulk-hint">Выбранные операции можно вернуть в доступные</span>
+                        </div>
+                        <div class="nevz-bulk-actions">
+                            <button type="button" class="btn btn-primary" id="bulkSetAvailableBtn">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                                Сделать доступными
+                            </button>
+                            <button type="button" class="btn btn-outline" id="bulkClearSelectionBtn">Снять выделение</button>
+                        </div>
+                    </div>
+                    <div class="table-container" id="operationsTableContainer" style="overflow-x: auto;">
+                        <table class="table" aria-label="Список производственных операций" style="min-width: 1320px;">
+                            <caption class="sr-only">Производственные операции с постами, трудоёмкостью, исполнителями, сроками и статусами.</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="nevz-select-cell"><input type="checkbox" id="selectAllOperationsPage" aria-label="Выбрать все операции на текущей странице"></th>
+                                    <th scope="col">ID</th>
+                                    <th scope="col">Пост</th>
+                                    <th scope="col">Номер</th>
+                                    <th scope="col">Предш.</th>
+                                    <th scope="col">Послед.</th>
+                                    <th scope="col">Название</th>
+                                    <th scope="col">Чертёж</th>
+                                    <th scope="col">Трудоём.</th>
+                                    <th scope="col">Люди</th>
+                                    <th scope="col">Время</th>
+                                    <th scope="col">Бригада</th>
+                                    <th scope="col">Место</th>
+                                    <th scope="col">Резерв</th>
+                                    <th scope="col">Статус</th>
+                                    <th scope="col">Срок (ДД)</th>
+                                    <th scope="col"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="operationsTableBody">
+                                <!-- Данные загружаются динамически -->
+                                <tr><td colspan="17" style="text-align: center; padding: 40px;">Загрузка операций...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <!-- Пагинация -->
+                    <div class="pagination" id="operationsPagination">
+                        <button class="page-btn" id="prevPage" disabled>←</button>
+                        <span class="page-info" id="pageInfo">Страница 1 из 1</span>
+                        <button class="page-btn" id="nextPage" disabled>→</button>
+                    </div>
+                </div>
+                
+                <!-- ===== ВКЛАДКА БРИГАДЫ ===== -->
+                <!-- ===== ВКЛАДКА БРИГАДЫ ===== -->
+<div class="tab-pane" id="brigades-tab">
+<div class="nv-subtabs" role="tablist" aria-label="Разделы бригад" data-nv-tab-group="brigades-workspace">
+<button type="button" class="nv-subtab-button is-active" role="tab" id="brigades-list-tab" aria-controls="brigades-list" aria-selected="true" data-nv-tab-target="brigades-list">Бригады</button>
+<button type="button" class="nv-subtab-button" role="tab" id="brigades-schedule-tab" aria-controls="brigades-schedule" aria-selected="false" data-nv-tab-target="brigades-schedule" tabindex="-1">Расписание</button>
+</div>
+<div class="nv-subtab-panel is-active" id="brigades-list" data-nv-tab-panel="brigades-list">
+    <!-- ПАНЕЛЬ ПОИСКА И СОРТИРОВКИ -->
+    <div style="display: flex; gap: 16px; margin-bottom: 20px; align-items: center; background: white; padding: 16px; border-radius: 12px;">
+        <div style="flex: 1; max-width: 350px;">
+            <div style="position: relative;">
+                <input type="text" id="brigadeSearch" class="input" placeholder="🔍 Поиск по названию или описанию..." 
+                       style="padding-left: 36px;">
+            </div>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+            <label style="color: #64748b; font-size: 13px;">Сортировка:</label>
+            <select id="brigadeSort" class="input" style="width: 220px;">
+                <option value="default">По умолчанию</option>
+                <option value="importance_desc">🔥 Важность (высокая → низкая)</option>
+                <option value="importance_asc">🔹 Важность (низкая → высокая)</option>
+                <option value="name_asc">📋 Название (А → Я)</option>
+                <option value="name_desc">📋 Название (Я → А)</option>
+                <option value="workers_desc">👥 Рабочих (больше → меньше)</option>
+                <option value="load_desc">📊 Загрузка (высокая → низкая)</option>
+            </select>
+        </div>
+        <div>
+            <button class="btn btn-primary btn-sm" id="addBrigadeBtn" type="button">
+                + Создать бригаду
+            </button>
+        </div>
+        <div>
+            <span id="brigadeCount" style="color: #64748b; font-size: 13px;"></span>
+        </div>
+    </div>
+    
+    <!-- СЕТКА БРИГАД -->
+    <div class="brigades-grid" id="brigadesGrid"></div>
+</div>
+<section class="nv-subtab-panel nv-schedule-info-panel" id="brigades-schedule" data-nv-tab-panel="brigades-schedule" hidden>
+  <div id="brigadeScheduleBoard" class="nevz-brigade-schedule-board" aria-live="polite">
+    <div class="nevz-schedule-loading"><span class="nevz-schedule-loader"></span><strong>Подготавливаем календарь бригад…</strong><span>Загружаем сохранённый план, состав бригад и доступные операции.</span></div>
+  </div>
+</section>
+</div>
+
+                <!-- ===== ВКЛАДКА ГРУППЫ БРИГАД ===== -->
+                <div class="tab-pane" id="brigade-groups-tab">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+                        <h2>👥 Группы бригад</h2>
+                        
+                    </div>
+                    
+                    <div id="brigadeGroupsContainer">
+                        <!-- Группы бригад загружаются динамически -->
+                        <div style="text-align:center;padding:40px;color:#666;">
+                            Загрузка групп бригад...
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- ===== ВКЛАДКА РАБОЧИЕ ===== -->
+                <!-- ===== ВКЛАДКА РАБОЧИЕ ===== -->
+<div class="tab-pane" id="workers-tab">
+<div class="nv-subtabs" role="tablist" aria-label="Разделы сотрудников" data-nv-tab-group="workers-workspace">
+<button type="button" class="nv-subtab-button is-active" role="tab" id="workers-list-tab" aria-controls="workers-list" aria-selected="true" data-nv-tab-target="workers-list">Сотрудники</button>
+<button type="button" class="nv-subtab-button" role="tab" id="workers-schedule-tab" aria-controls="workers-schedule" aria-selected="false" data-nv-tab-target="workers-schedule" tabindex="-1">Расписание</button>
+</div>
+<div class="nv-subtab-panel is-active" id="workers-list" data-nv-tab-panel="workers-list">
+    <!-- ПАНЕЛЬ ПОИСКА И ФИЛЬТРАЦИИ -->
+    <div style="display: flex; gap: 16px; margin-bottom: 20px; align-items: center; background: white; padding: 16px; border-radius: 12px; flex-wrap: wrap;">
+        <div style="flex: 1; min-width: 250px;">
+            <div style="position: relative;">
+                <input type="text" id="workerSearch" class="input" placeholder="🔍 Поиск по имени, должности или логину..." 
+                       style="padding-left: 36px;">
+            </div>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+            <label style="color: #64748b; font-size: 13px;">Бригада:</label>
+            <select id="workerBrigadeFilter" class="input" style="width: 200px;">
+                <option value="">Все бригады</option>
+            </select>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+            <label style="color: #64748b; font-size: 13px;">Статус:</label>
+            <select id="workerStatusFilter" class="input" style="width: 150px;">
+                <option value="">Все статусы</option>
+                <option value="online">🟢 Онлайн</option>
+                <option value="busy">🟡 Занят</option>
+                <option value="offline">⚪ Офлайн</option>
+            </select>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+            <label style="color: #64748b; font-size: 13px;">Сортировка:</label>
+            <select id="workerSort" class="input" style="width: 200px;">
+                <option value="default">По умолчанию</option>
+                <option value="name_asc">Имя (А → Я)</option>
+                <option value="name_desc">Имя (Я → А)</option>
+                <option value="brigade_asc">Бригада (А → Я)</option>
+                <option value="status_online">Статус (онлайн → офлайн)</option>
+                <option value="brigadier_first">Бригадиры сначала</option>
+            </select>
+        </div>
+        <div>
+            <button class="btn btn-primary btn-sm" id="addWorkerBtn">
+                <svg viewBox="0 0 20 20" fill="currentColor" width="16">
+                    <path d="M10 4V16M4 10H16" stroke="currentColor" stroke-width="1.5"/>
+                </svg>
+                Добавить рабочего
+            </button>
+        </div>
+        <div style="margin-left: auto;">
+            <span id="workerCount" style="color: #64748b; font-size: 13px;"></span>
+        </div>
+    </div>
+    
+    <!-- СЕТКА РАБОЧИХ -->
+    <div class="workers-grid" id="workersGrid"></div>
+</div>
+<section class="nv-subtab-panel nv-schedule-info-panel" id="workers-schedule" data-nv-tab-panel="workers-schedule" hidden>
+<div class="nv-schedule-info-card"><div class="nv-schedule-info-icon" aria-hidden="true">◷</div><div class="nv-schedule-info-copy"><span class="nv-schedule-eyebrow">РАСПИСАНИЕ РЕСУРСОВ</span><h2>Расписание сотрудников</h2><p>В текущей модели график сотрудника определяется расписанием назначенной бригады. Персональные исключения и индивидуальные смены не подключены к интерфейсу и не будут имитироваться.</p><p class="nv-schedule-note">Для индивидуальных графиков потребуется отдельное расширение функциональности. В рамках текущего оформления данные и бизнес-правила не меняются.</p><button type="button" class="btn btn-primary" data-ui-go-tab="calendar">Открыть календарь производства</button></div></div>
+</section>
+</div>
+
+<div id="messages-tab" class="tab-pane">
+
+    <div class="page-head row-between">
+      <div>
+        <h1>Сообщения</h1>
+        <p class="page-sub">Диалоги с бригадами и сотрудниками</p>
+      </div>
+    </div>
+<div class="nv-subtabs" role="tablist" aria-label="Разделы сообщений" data-nv-tab-group="messages-workspace">
+<button type="button" class="nv-subtab-button is-active" role="tab" id="messages-chats-tab" aria-controls="messages-chats" aria-selected="true" data-nv-tab-target="messages-chats">Чаты</button>
+<button type="button" class="nv-subtab-button" role="tab" id="messages-requests-tab" aria-controls="messages-requests" aria-selected="false" data-nv-tab-target="messages-requests" tabindex="-1">Заявки сотрудников</button>
+</div>
+
+    <div class="nv-subtab-panel" id="messages-requests" data-nv-tab-panel="messages-requests" hidden><section class="card admin-requests-panel" id="adminRequestsPanel" aria-labelledby="adminRequestsTitle">
+      <div class="card-header">
+        <div class="admin-requests-heading">
+          <h3 id="adminRequestsTitle">Заявки сотрудников</h3>
+          <span class="admin-requests-count" id="adminRequestsCount" aria-live="polite">—</span>
+        </div>
+        <div class="admin-requests-toolbar">
+          <label class="sr-only" for="adminRequestsStatus">Фильтр заявок</label>
+          <select class="input input-sm" id="adminRequestsStatus">
+            <option value="open">Открытые</option>
+            <option value="all">Все заявки</option>
+          </select>
+          <button type="button" class="btn btn-outline btn-sm" id="refreshAdminRequestsBtn" aria-label="Обновить заявки" title="Обновить заявки">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 7v5h-5"></path><path d="M4 17v-5h5"></path>
+              <path d="M5.5 9A7 7 0 0 1 18 6l2 1"></path><path d="M4 17l2 1a7 7 0 0 0 12.5-3"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="admin-requests-list" id="adminRequestsList" aria-live="polite">
+          <p class="muted">Заявки появятся здесь после обращения сотрудника.</p>
+        </div>
+      </div>
+    </section></div>
+    <div class="nv-subtab-panel is-active" id="messages-chats" data-nv-tab-panel="messages-chats"><div class="chat-layout">
+      <aside class="chat-list-pane">
+        <div class="chat-list-toolbar">
+          <input type="search" class="input" id="chatSearch" placeholder="Поиск…">
+          <button type="button" class="btn btn-primary btn-sm" id="btnChatNew">＋ Диалог</button>
+        </div>
+        <div class="chat-thread-list" id="chatThreadList">
+          <p class="muted">Нет диалогов</p>
+        </div>
+      </aside>
+      <div class="chat-main-pane">
+        <div class="chat-main-head">
+          <strong id="chatPeerName">Выберите диалог</strong>
+          <button type="button" class="btn btn-outline btn-sm" id="btnChatDelete" title="Удалить диалог">🗑 Удалить</button>
+          <div class="muted" id="chatPeerMeta"></div>
+        </div>
+        <div class="chat-messages" id="chatMessages"></div>
+        <div class="chat-compose" style="grid-template-columns: 160px 1fr auto; gap:8px;">
+            <select class="input" id="chatTemplate">
+              <option value="">— шаблон —</option>
+            </select>
+            <textarea class="input textarea" id="chatBody" rows="2" placeholder="Сообщение…"></textarea>
+            <button type="button" class="btn btn-primary" id="btnChatSend">Отправить</button>
+          </div>
+      </div>
+    </div></div>
+  </div>
+                
+
+                <div class="tab-pane" id="simulation-tab">
+                    <div class="simulation-page">
+                        <header class="simulation-page-header">
+                            <div>
+                                <span class="simulation-eyebrow">NEVZ · DIGITAL PRODUCTION</span>
+                                <h2>Производственный симулятор</h2>
+                                <p>Изолированное виртуальное выполнение операций на копии текущего плана. Основная база не изменяется.</p>
+                            </div>
+                            <div class="simulation-state-pill" id="simulationState" role="status" aria-live="polite" aria-atomic="true" data-state="stopped">Остановлено</div>
+                        </header>
+                        <section class="simulation-control-section">
+                            <div class="simulation-control-main">
+                                <div class="simulation-clock-block">
+                                    <span>Виртуальное время</span>
+                                    <strong id="simulationClock">—</strong>
+                                    <small id="simulationStatus" data-state="info" role="status" aria-live="polite" aria-atomic="true">Ожидание запуска</small>
+                                </div>
+                                <div class="simulation-control-actions">
+                                    <label class="simulation-speed-control">Горизонт<select id="simulationHorizon" class="input"><option value="1">Сутки</option><option value="30" selected>Месяц</option><option value="90">3 месяца</option><option value="180">Полгода</option><option value="365">Год</option></select></label>
+                                    <label class="simulation-auto-events"><input id="simulationAutoEvents" type="checkbox" checked> Автоматические события</label>
+                                    <label class="simulation-speed-control">Скорость
+                                        <select id="simulationSpeed" class="input">
+                                            <option value="1">1× · Реальное время</option>
+                                            <option value="10">10× · Ускорение</option>
+                                            <option value="60">60× · Быстрый прогон</option>
+                                            <option value="600" selected>600× · Демонстрация</option>
+                                        </select>
+                                    </label>
+                                    <button class="btn btn-primary" id="simulationStart">Запустить</button>
+                                    <button class="btn btn-outline" id="simulationPause" disabled>Пауза</button>
+                                    <button class="btn btn-outline" id="simulationResume" disabled>Продолжить</button>
+                                    <button class="btn btn-outline" id="simulationStep" disabled>Шаг</button>
+                                    <button class="btn btn-ghost" id="simulationStop" disabled>Остановить</button>
+                                    <label class="simulation-step-control">Шаг, мин.
+                                        <input id="simulationStepMinutes" class="input" type="number" min="1" max="10080" value="60">
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="simulation-progress-line" id="simulationProgressBar" role="progressbar" aria-label="Выполнение плана симуляции" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0 процентов"><div id="simulationProgress"></div></div>
+                            <div class="simulation-progress-meta"><span>Выполнение плана</span><strong id="simulationProgressText">0%</strong></div>
+                            <p class="simulation-calendar-note" id="simulationCalendarNote">Симуляция изолирована от рабочей БД.</p>
+                        </section>
+                        <section class="simulation-kpi-grid">
+                            <article><span>Всего операций</span><strong id="simulationTotal">0</strong></article>
+                            <article><span>Завершено</span><strong id="simulationCompleted">0</strong></article>
+                            <article><span>В работе</span><strong id="simulationActive">0</strong></article>
+                            <article><span>Ожидает</span><strong id="simulationWaiting">0</strong></article>
+                        </section>
+                        <div class="simulation-two-column">
+                            <section class="simulation-panel">
+                                <div class="simulation-section-heading"><div><h3>Производственные посты</h3><p>Занятость и техническая доступность</p></div><span>6 постов</span></div>
+                                <div id="simulationPosts" class="simulation-resource-grid"></div>
+                            </section>
+                            <section class="simulation-panel">
+                                <div class="simulation-section-heading"><div><h3>Бригады</h3><p>Назначения и текущая занятость</p></div><span>Ресурсы</span></div>
+                                <div id="simulationBrigades" class="simulation-resource-grid"></div>
+                            </section>
+                        </div>
+                        <section class="simulation-panel simulation-shifts-panel">
+                            <div class="simulation-section-heading"><div><h3>Загрузка шести смен</h3><p>Распределение операций и текущая занятость сменных окон</p></div><span>6 смен · 24/7</span></div>
+                            <div id="simulationShifts" class="simulation-shift-grid"></div>
+                        </section>
+                        <div class="simulation-two-column simulation-bottom-grid">
+                            <section class="simulation-panel">
+                                <div class="simulation-section-heading"><div><h3>Поток операций</h3><p>Статус, назначенные ресурсы и прогресс</p></div><span>Live</span></div>
+                                <div id="simulationTasks" class="simulation-task-list"></div>
+                            </section>
+                            <section class="simulation-panel">
+                                <div class="simulation-section-heading"><div><h3>События производства</h3><p>Сбои, задержки и восстановление</p></div><span>Журнал</span></div>
+                                <div class="simulation-event-form">
+                                    <label>Событие<select id="simulationEventType" class="input">
+                                        <option value="post_failure">Поломка поста</option>
+                                        <option value="brigade_unavailable">Недоступность бригады</option>
+                                        <option value="material_delay">Задержка комплектующих</option>
+                                        <option value="operation_delay">Увеличение длительности операции</option>
+                                    </select></label>
+                                    <label>Объект<select id="simulationEventTarget" class="input"></select></label>
+                                    <label>Длительность, мин.<input id="simulationEventDuration" class="input" type="number" min="1" max="43200" value="120"></label>
+                                    <button id="simulationInjectEvent" class="btn btn-outline" type="button">Внести событие</button>
+                                </div>
+                                <div id="simulationEvents" class="simulation-event-list"></div>
+                            </section>
+                        </div>
+                        <p class="simulation-disclaimer">Демонстрационная дискретно-событийная модель. Синтетические данные остаются синтетическими. Текущая версия использует непрерывные виртуальные часы; сменный календарь и реальные телеметрические источники не подменяются.</p>
+                    </div>
+                </div>
+
+                <!-- ===== ДЕМОНСТРАЦИОННАЯ БИБЛИОТЕКА ЧЕРТЕЖЕЙ ===== -->
+<div id="drawings-tab" class="tab-pane nevz-drawings-tab">
+    <div class="nevz-page-heading">
+        <div><span class="nevz-eyebrow">ТЕХНИЧЕСКАЯ ДОКУМЕНТАЦИЯ</span><h2>Чертежи и конструкторские материалы</h2><p>Просмотр привязанных к операциям изображений и файлов.</p></div>
+        <label class="btn btn-primary nevz-upload-button">Добавить изображение<input id="nevzDrawingUpload" type="file" accept="image/*,.pdf" multiple hidden></label>
+    </div>
+    <div class="nevz-demo-notice"><strong>Демонстрационный режим.</strong> Эскизы ниже условные и предназначены только для проверки интерфейса. Они не являются конструкторской документацией и не могут использоваться для изготовления деталей.</div>
+    <div class="nevz-drawing-grid" id="nevzDrawingGrid">
+        <article class="nevz-drawing-card"><div class="nevz-drawing-preview"><svg viewBox="0 0 520 300" role="img" aria-label="Демонстрационный эскиз колёсной пары"><g fill="none" stroke="#75b9d8" stroke-width="2"><path d="M70 150H450M100 80V220M420 80V220M100 90H420M100 210H420"/><circle cx="130" cy="150" r="62"/><circle cx="390" cy="150" r="62"/><circle cx="130" cy="150" r="12"/><circle cx="390" cy="150" r="12"/><path d="M130 88V212M390 88V212M192 150H328M70 70H450M70 230H450M70 65v10M450 65v10M70 225v10M450 225v10"/></g><g fill="#9bd3ec" font-size="12" font-family="monospace"><text x="210" y="137">ОСЬ</text><text x="210" y="170">ЭСКИЗ · DEMO</text><text x="230" y="55">A — A</text><text x="230" y="255">КОЛЁСНАЯ ПАРА</text></g></svg></div><div class="nevz-drawing-meta"><div><strong>Колёсная пара</strong><span>ДЕМО-ЧР-001 · Общий вид</span></div><span class="nevz-file-type">SVG</span></div></article>
+        <article class="nevz-drawing-card"><div class="nevz-drawing-preview"><svg viewBox="0 0 520 300" role="img" aria-label="Демонстрационный эскиз тележки"><g fill="none" stroke="#75b9d8" stroke-width="2"><rect x="95" y="75" width="330" height="150" rx="8"/><path d="M125 110H395V190H125zM160 75V225M360 75V225M95 150H425M125 110L160 75M395 110L360 75M125 190L160 225M395 190L360 225"/><circle cx="145" cy="245" r="18"/><circle cx="375" cy="245" r="18"/><path d="M145 227V210M375 227V210M75 60H445M75 55v10M445 55v10"/></g><g fill="#9bd3ec" font-size="12" font-family="monospace"><text x="225" y="52">B — B</text><text x="210" y="145">РАМА</text><text x="205" y="165">ТЕЛЕЖКИ</text><text x="200" y="285">ЭСКИЗ · DEMO</text></g></svg></div><div class="nevz-drawing-meta"><div><strong>Рама тележки</strong><span>ДЕМО-ЧР-002 · Схема узла</span></div><span class="nevz-file-type">SVG</span></div></article>
+        <article class="nevz-drawing-card"><div class="nevz-drawing-preview"><svg viewBox="0 0 520 300" role="img" aria-label="Демонстрационный эскиз тормозного узла"><g fill="none" stroke="#75b9d8" stroke-width="2"><circle cx="260" cy="150" r="95"/><circle cx="260" cy="150" r="65"/><circle cx="260" cy="150" r="18"/><path d="M260 55V245M165 150H355M193 83L327 217M327 83L193 217"/><path d="M360 105h55v90h-55zM355 115h-25M355 185h-25M260 35v20M260 245v20"/></g><g fill="#9bd3ec" font-size="12" font-family="monospace"><text x="375" y="95">КОЛОДКА</text><text x="215" y="145">УЗЕЛ</text><text x="205" y="165">ТОРМОЗА</text><text x="200" y="285">ЭСКИЗ · DEMO</text></g></svg></div><div class="nevz-drawing-meta"><div><strong>Тормозной узел</strong><span>ДЕМО-ЧР-003 · Схема сборки</span></div><span class="nevz-file-type">SVG</span></div></article>
+    </div>
+    <div class="nevz-uploaded-drawings" id="nevzUploadedDrawings" aria-live="polite"></div>
+</div>
+
+<!-- ===== ВКЛАДКА AI ОПТИМИЗАЦИЯ ===== -->
+                <!-- AI Tab -->
+<div id="ai-tab" class="tab-pane">
+<div class="nv-subtabs" role="tablist" aria-label="Разделы AI-оптимизации" data-nv-tab-group="ai-workspace">
+  <button type="button" class="nv-subtab-button is-active" role="tab" id="ai-optimization-tab" aria-controls="ai-optimization" aria-selected="true" data-nv-tab-target="ai-optimization">Оптимизация</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="ai-qwen-tab" aria-controls="ai-qwen" aria-selected="false" data-nv-tab-target="ai-qwen" tabindex="-1">Qwen чат</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="ai-ml-tab" aria-controls="ai-ml" aria-selected="false" data-nv-tab-target="ai-ml" tabindex="-1">ML и диагностика</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="ai-config-tab" aria-controls="ai-config" aria-selected="false" data-nv-tab-target="ai-config" tabindex="-1">Конфигурация</button>
+  
+</div>
+
+    <div class="nv-subtab-panel" id="ai-qwen" data-nv-tab-panel="ai-qwen" hidden><section class="qwen-assistant-panel" id="qwenAssistantPanel">
+        <div class="qwen-assistant-header">
+            <div><span class="qwen-eyebrow">QWEN · PRODUCTION COPILOT</span><h3>Qwen — помощник производственного планирования</h3>
+            <p>Анализирует сводные данные текущей базы и состояние симулятора. Не изменяет расписание и базу данных.</p></div>
+            <button type="button" class="btn btn-outline btn-sm" id="qwenRefresh">Проверить подключение</button>
+        </div>
+        <div id="qwenStatus" class="qwen-status" data-state="info">Проверка конфигурации модели…</div>
+        <div class="qwen-prompt-templates" id="qwenPromptTemplates" aria-label="Готовые запросы">
+  <div class="qwen-prompt-templates-heading"><strong>Быстрые запросы</strong><span>Выберите шаблон или напишите свой вопрос</span></div>
+  <div class="qwen-prompt-template-list">
+    <button type="button" class="qwen-prompt-template" data-qwen-template="Сделай сводку текущей загрузки шести производственных постов и бригад на ближайшую неделю. Выдели свободные ресурсы.">Загрузка постов и бригад</button>
+    <button type="button" class="qwen-prompt-template" data-qwen-template="Найди перегруженные бригады и посты. Для каждого узкого места укажи операции, период и возможную причину.">Найти перегрузки</button>
+    <button type="button" class="qwen-prompt-template" data-qwen-template="Проанализируй критический путь и укажи операции, задержка которых сильнее всего влияет на общий срок производства.">Критический путь</button>
+    <button type="button" class="qwen-prompt-template" data-qwen-template="Предложи выравнивание загрузки между шестью постами и бригадами без нарушения зависимостей операций.">Выровнять загрузку</button>
+    <button type="button" class="qwen-prompt-template" data-qwen-template="Сравни текущий производственный план с альтернативным распределением ресурсов. Покажи ожидаемые плюсы, риски и ограничения.">Сравнить варианты</button>
+    <button type="button" class="qwen-prompt-template" data-qwen-template="Проверь качество исходных данных: найди операции без длительности, срока, исполнителя или с противоречивыми зависимостями.">Проверить данные</button>
+  </div>
+</div>
+<div id="qwenMessages" class="qwen-messages" aria-live="polite">
+            <article class="qwen-message qwen-assistant"><strong>Qwen · NEVZ</strong><div>Я могу анализировать загрузку, задержки, узкие места и результаты симуляции. Сначала подключите локальную или облачную модель.</div></article>
+        </div>
+        <div class="qwen-composer"><textarea id="qwenPrompt" rows="2" maxlength="4000" placeholder="Например: проанализируй текущую загрузку постов и укажи потенциальные узкие места…"></textarea>
+        <button type="button" class="btn btn-primary" id="qwenSend">Отправить</button></div>
+        <small id="qwenSetupHint" class="qwen-setup-hint">Для локального запуска потребуется Ollama и модель Qwen.</small>
+    </section></div>
+
+    <div class="nv-subtab-panel is-active" id="ai-optimization" data-nv-tab-panel="ai-optimization"><div class="page-header nevz-ai-optimization-header">
+        <h2 class="page-title">🤖 AI Оптимизация</h2>
+        <div class="page-actions nevz-ai-optimization-actions">
+            <label class="ai-horizon-control">Горизонт оптимизации
+                <select id="aiOptimizationHorizon" class="input">
+                    <option value="1">Сутки</option>
+                    <option value="30" selected>Месяц</option>
+                    <option value="90">3 месяца</option>
+                    <option value="180">Полгода</option>
+                    <option value="365">Год</option>
+                </select>
+            </label>
+            <span id="aiOptimizationStatus" class="ai-optimization-status" role="status" aria-live="polite">Готов к расчёту</span>
+            <button class="btn btn-primary" onclick="runOptimization()">
+                <span>⚡ Запустить AI</span>
+            </button>
+            <button class="btn btn-secondary" id="trainModelBtn" onclick="trainAIModel()">
+                <span>🧠 Обучить модель</span>
+            </button>
+            <button class="btn btn-secondary" id="dataQualityBtn" onclick="checkAIDataQuality()">
+                <span>📊 Качество данных</span>
+            </button>
+        </div>
+    </div><section class="nevz-ai-live-overview" id="aiLiveDataOverview" aria-labelledby="aiLiveDataTitle">
+  <div class="nevz-ai-live-overview-head">
+    <div><span class="nevz-ai-live-eyebrow">LIVE PRODUCTION DATA</span><h3 id="aiLiveDataTitle">Состояние производственных данных</h3><p id="aiLiveDataMeta">Ожидание данных текущей базы…</p></div>
+    <button type="button" class="btn btn-outline btn-sm" id="aiLiveDataRefresh">Обновить данные</button>
+  </div>
+  <div class="nevz-ai-live-kpis">
+    <article class="nevz-ai-live-kpi"><span>Всего операций</span><strong id="aiLiveTotal">—</strong><small id="aiLiveTotalSub">из базы</small></article>
+    <article class="nevz-ai-live-kpi is-active"><span>В работе</span><strong id="aiLiveInProgress">—</strong><small>активное выполнение</small></article>
+    <article class="nevz-ai-live-kpi is-ready"><span>Доступны</span><strong id="aiLivePending">—</strong><small>ожидают назначения / старта</small></article>
+    <article class="nevz-ai-live-kpi is-done"><span>Завершены</span><strong id="aiLiveCompleted">—</strong><small>закрытые операции</small></article>
+    <article class="nevz-ai-live-kpi"><span>Бригады</span><strong id="aiLiveBrigades">—</strong><small>ресурсный состав</small></article>
+    <article class="nevz-ai-live-kpi"><span>Сотрудники</span><strong id="aiLiveWorkers">—</strong><small>доступный состав</small></article>
+  </div>
+  <div class="nevz-ai-live-footer">
+    <div><strong>Качество исходных данных</strong><span id="aiLiveQuality">Проверяем заполненность длительности…</span></div>
+    <div><strong>Последний календарный план</strong><span id="aiLivePlanSummary">Проверяем сохранённую версию…</span></div>
+  </div>
+</section>
+<div class="nevz-ai-live-results"><div class="card nevz-ai-plan-card nevz-ai-section-card">
+        <div class="card-header">
+            <h3 class="card-title">📈 Сводка плана</h3>
+        </div>
+        <div id="aiPlanSummary" class="nevz-ai-plan-summary-host nevz-ai-section-body" aria-live="polite">
+            <p class="nevz-ai-empty-placeholder">Запустите оптимизацию для получения сводки</p>
+        </div>
+    </div>
+    
+    <div class="card nevz-ai-section-card">
+        <div class="card-header">
+            <h3 class="card-title">🎯 ML-прогноз риска срыва срока</h3>
+        </div>
+        <div id="aiMlRiskPanel" class="nevz-ai-section-body" aria-live="polite">
+            <p class="nevz-ai-empty-placeholder">Запустите оптимизацию, чтобы обученная модель оценила риск по критическим работам</p>
+        </div>
+    </div>
+
+    <div class="card nevz-ai-section-card">
+        <div class="card-header">
+            <h3 class="card-title">🔥 Критический путь</h3>
+        </div>
+        <div id="aiCriticalPathChart" class="nevz-ai-section-body nevz-ai-critical-path-host" aria-live="polite">
+            <p class="nevz-ai-empty-placeholder">Запустите оптимизацию для построения графика</p>
+        </div>
+    </div>
+    <div class="card nevz-ai-section-card">
+        <div class="card-header">
+          <h3 class="card-title">🔗 Разрывы цепочки</h3>
+        </div>
+        <div id="aiGapsPanel" class="nevz-ai-section-body" aria-live="polite">
+          <p class="nevz-ai-empty-placeholder">Запустите оптимизацию для анализа связей</p>
+        </div>
+      </div>
+    
+    <div class="card nevz-ai-section-card">
+        <div class="card-header">
+            <h3 class="card-title">🔍 Аномальные операции (ML)</h3>
+        </div>
+        <div id="aiAnomalyPanel" class="nevz-ai-section-body" aria-live="polite">
+            <p class="nevz-ai-empty-placeholder">Запустите оптимизацию, чтобы проверить активные операции на аномалии</p>
+        </div>
+    </div>
+
+    <div class="card nevz-ai-section-card">
+        <div class="card-header">
+            <h3 class="card-title">⚠️ Анализ узких мест</h3>
+        </div>
+        <div id="aiBottleneckList" class="nevz-ai-section-body" aria-live="polite">
+            <p class="nevz-ai-empty-placeholder">Запустите оптимизацию для анализа</p>
+        </div>
+    </div>
+    
+    <div class="card nevz-ai-section-card">
+        <div class="card-header">
+            <h3 class="card-title">💡 Рекомендации</h3>
+        </div>
+        <div id="aiRecommendations" class="nevz-ai-section-body" aria-live="polite">
+            <p class="nevz-ai-empty-placeholder">Запустите оптимизацию для получения рекомендаций</p>
+        </div>
+    </div>
+</div></div>
+    
+    <div class="nv-subtab-panel" id="ai-ml" data-nv-tab-panel="ai-ml" hidden><section class="card nevz-ai-status-card">
+        <div class="card-header"><h3 class="card-title">📊 Статус системы</h3></div>
+        <div class="nevz-ai-status-card-body">
+            <div class="nevz-ai-system-status-grid">
+                <div class="nevz-ai-system-status-item">
+                    <h4 class="nevz-ai-system-status-heading">AI Engine</h4>
+                    <div id="aiEngineStatus" class="nevz-ai-system-status-value" role="status" aria-live="polite">Загрузка...</div>
+                </div>
+                <div class="nevz-ai-system-status-item">
+                    <h4 class="nevz-ai-system-status-heading">ML Модели</h4>
+                    <div id="aiModelStatus" class="nevz-ai-system-status-value" role="status" aria-live="polite">Загрузка...</div>
+                </div>
+                <div class="card nevz-ml-workspace">
+                    <div class="card-header nevz-ml-explainability-header">
+                        <h3 class="card-title">🔎 Объяснимость модели задержек</h3>
+                        <button type="button" class="btn btn-outline btn-sm"
+                                onclick="window.aiPanel&&window.aiPanel.loadFeatureImportance()">
+                            Обновить
+                        </button>
+                    </div>
+                    <section class="card nevz-ml-manager-section">
+                        <div class="nevz-ml-training-heading">
+                            <div>
+                                <h3 class="card-title nevz-ml-manager-title">ML Training Manager</h3>
+                                <p class="nevz-ml-manager-description">Ежедневный цикл обучения, независимая проверка качества и версии модели</p>
+                            </div>
+                            <button type="button" class="btn btn-primary btn-sm" id="mlTrainingRunBtn"
+                                onclick="window.aiPanel&&window.aiPanel.runManagedTraining()">Запустить проверку и обучение</button>
+                        </div>
+                        <div id="mlTrainingManagerPanel" class="nevz-ml-training-host">
+                            <div class="nevz-ml-loading" role="status">Загрузка состояния менеджера обучения…</div>
+                        </div>
+                        <button type="button" class="btn btn-ghost btn-sm nevz-ml-manager-refresh"
+                            onclick="window.aiPanel&&window.aiPanel.loadTrainingManager()">Обновить состояние</button>
+                    </section>
+                    <section class="card nevz-ml-manager-section">
+                        <h3 class="card-title nevz-ml-observability-title">Историческое качество ML</h3>
+                        <p class="nevz-ml-observability-description">Динамика MAE/RMSE, ошибки по производственным разрезам и сопоставление версий на общей проверочной выборке.</p>
+                        <div id="mlObservabilityPanel" class="nevz-ml-observability-host">
+                            <div class="nevz-ml-loading" role="status">Ожидание данных ML-аналитики…</div>
+                        </div>
+                    </section>
+                    <div id="aiDataQualityPanel" class="card nevz-ai-data-quality-card">
+                        <div class="nevz-ai-data-quality-placeholder">
+                            Нажмите «Качество данных» для анализа operations
+                        </div>
+                    </div>
+                    <div id="aiExplainPanel" class="nevz-ai-explain-host">
+                        <p class="nevz-ai-empty-placeholder">Обучите модель — появятся важности признаков.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section></div>
+    
+    <div class="nv-subtab-panel" id="ai-config" data-nv-tab-panel="ai-config" hidden><div class="card nevz-ai-config-card nevz-ai-posts-config">
+        <div class="card-header">
+            <h3 class="card-title">🏭 Конфигурация шести производственных постов</h3>
+        </div>
+        <div class="nevz-ai-config-body">
+            <div class="nevz-ai-config-intro">
+                <p>Черновик справочника: названия, активность, описание, мощность за смену и допустимые типы операций.</p>
+                <span class="nevz-ai-config-safety">Проверка без сохранения · не изменяет производственный план</span>
+            </div>
+            <div class="nevz-ai-config-actions">
+                <button type="button" class="btn btn-secondary" onclick="window.aiPanel&&window.aiPanel.loadProductionPostsDraft()">Загрузить текущие значения</button>
+                <button type="button" class="btn btn-primary" onclick="window.aiPanel&&window.aiPanel.validateProductionPostsDraft()">Проверить конфигурацию</button>
+            </div>
+            <label class="nevz-ai-config-label" for="productionPostsDraft">Шесть постов <span>JSON · массив из 6 объектов</span></label>
+            <textarea id="productionPostsDraft" class="nevz-ai-json-editor" rows="12" spellcheck="false" autocapitalize="off" autocomplete="off"
+                aria-describedby="productionPostsEditorHint"
+                placeholder='[{"id":1,"name":"Пост 1","is_active":true,"description":"","capacity_hours_per_shift":null,"allowed_operation_types":[]}]'></textarea>
+            <p id="productionPostsEditorHint" class="nevz-ai-config-hint">Поля: <code>id</code>, <code>name</code>, <code>is_active</code>, <code>description</code>, <code>capacity_hours_per_shift</code>, <code>allowed_operation_types</code>.</p>
+            <div id="productionPostsStatus" class="nevz-ai-config-status" data-state="idle" role="status" aria-live="polite">Черновик не загружен</div>
+            <pre id="productionPostsValidationResult" class="nevz-ai-config-result" aria-live="polite" hidden></pre>
+        </div>
+    </div>
+
+    <div class="card nevz-ai-config-card nevz-ai-calendar-config">
+        <div class="card-header">
+            <h3 class="card-title">🗓️ Производственный календарь — проверка интервалов</h3>
+        </div>
+        <div class="nevz-ai-config-body">
+            <div class="nevz-ai-config-intro">
+                <p>Предварительный расчёт по явно заданным рабочим интервалам. Значения не сохраняются и пока не влияют на AI-план.</p>
+                <span class="nevz-ai-config-safety">Preview only · не записывает календарь</span>
+            </div>
+            <label class="nevz-ai-config-label" for="productionCalendarIntervals">Рабочие интервалы <span>JSON · массив start/end</span></label>
+            <textarea id="productionCalendarIntervals" class="nevz-ai-json-editor nevz-ai-json-editor-compact" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off"
+                aria-describedby="productionCalendarEditorHint"
+                placeholder='[{"start":"2026-12-14T08:00:00","end":"2026-12-14T12:00:00"},{"start":"2026-12-14T13:00:00","end":"2026-12-14T17:00:00"}]'></textarea>
+            <p id="productionCalendarEditorHint" class="nevz-ai-config-hint">Каждый интервал задаётся парой ISO-дат: <code>start</code> и <code>end</code>. Промежутки между интервалами не считаются рабочим временем.</p>
+            <div class="nevz-ai-calendar-fields">
+                <div>
+                    <label class="nevz-ai-config-label" for="productionCalendarStart">Начало операции</label>
+                    <input id="productionCalendarStart" class="nevz-ai-config-input" type="datetime-local">
+                </div>
+                <div>
+                    <label class="nevz-ai-config-label" for="productionCalendarDuration">Длительность <span>рабочие часы</span></label>
+                    <input id="productionCalendarDuration" class="nevz-ai-config-input" type="number" min="0.01" step="0.25" placeholder="Например, 3">
+                </div>
+            </div>
+            <div class="nevz-ai-config-actions nevz-ai-calendar-actions">
+                <button type="button" class="btn btn-primary" onclick="window.aiPanel&&window.aiPanel.previewProductionCalendar()">Проверить календарь</button>
+                <span id="productionCalendarStatus" class="nevz-ai-config-status" data-state="idle" role="status" aria-live="polite">Ожидает ввод данных</span>
+            </div>
+            <div id="productionCalendarResult" class="nevz-ai-calendar-result" aria-live="polite"></div>
+        </div>
+    </div>
+
+    </div></div>
+                
+                <!-- ===== ВКЛАДКА ОТЧЁТЫ ===== -->
+                <div class="tab-pane" id="reports-tab">
+<div class="nv-subtabs" role="tablist" aria-label="Разделы отчётов" data-nv-tab-group="reports-workspace">
+  <button type="button" class="nv-subtab-button is-active" role="tab" id="reports-compare-tab" aria-controls="reports-compare" aria-selected="true" data-nv-tab-target="reports-compare">Сравнение</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="reports-catalog-tab" aria-controls="reports-catalog" aria-selected="false" data-nv-tab-target="reports-catalog" tabindex="-1">Отчёты</button>
+</div>
+
+                    <div class="nv-subtab-panel is-active" id="reports-compare" data-nv-tab-panel="reports-compare"><div class="reports-compare-wrap">
+                        <div class="report-card reports-compare-card">
+                            <h3 class="reports-compare-title">Сравнение по периодам</h3>
+                            <div id="reportPeriodTable">
+                                <p class="report-compare-empty">Откройте вкладку или обновите дашборд</p>
+                            </div>
+                        </div>
+                        <div class="report-card reports-compare-card">
+                            <h3 class="reports-compare-title">До и после AI-оптимизации</h3>
+                            <div id="reportOptimizeTable">
+                                <p class="report-compare-empty">Запустите AI оптимизацию</p>
+                            </div>
+                        </div>
+                    </div></div>
+
+                    <div class="nv-subtab-panel" id="reports-catalog" data-nv-tab-panel="reports-catalog" hidden><div class="reports-grid">
+                        <div class="report-card" data-report="efficiency">
+                            <h3>Отчёт по эффективности</h3>
+                            <p>Анализ производительности бригад и рабочих</p>
+                            <button type="button" class="btn btn-outline generate-report-btn">Сгенерировать</button>
+                        </div>
+                        <div class="report-card" data-report="timeline">
+                            <h3>Временная диаграмма</h3>
+                            <p>График выполнения операций во времени</p>
+                            <button type="button" class="btn btn-outline generate-report-btn">Сгенерировать</button>
+                        </div>
+                        <div class="report-card" data-report="resources">
+                            <h3>Использование ресурсов</h3>
+                            <p>Анализ загрузки бригад и рабочих</p>
+                            <button type="button" class="btn btn-outline generate-report-btn">Сгенерировать</button>
+                        </div>
+                        <div class="report-card" data-report="ai-analysis">
+                            <h3>AI Анализ</h3>
+                            <p>Детальный анализ и рекомендации от AI</p>
+                            <button type="button" class="btn btn-outline generate-report-btn">Сгенерировать</button>
+                        </div>
+                    </div></div>
+                </div>
+                
+                <!-- ===== ВКЛАДКА НАСТРОЙКИ ===== -->
+                <div class="tab-pane" id="settings-tab">
+                    <div class="page-head settings-page-header">
+<div class="nv-subtabs" role="tablist" aria-label="Разделы настроек" data-nv-tab-group="settings-workspace">
+  <button type="button" class="nv-subtab-button is-active" role="tab" id="settings-profile-tab" aria-controls="settings-profile" aria-selected="true" data-nv-tab-target="settings-profile">Профиль и система</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="settings-security-tab" aria-controls="settings-security" aria-selected="false" data-nv-tab-target="settings-security" tabindex="-1">Безопасность</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="settings-interface-tab" aria-controls="settings-interface" aria-selected="false" data-nv-tab-target="settings-interface" tabindex="-1">Интерфейс</button>
+</div>
+
+                      <h1 class="settings-page-title">Настройки</h1>
+                      <p class="page-sub settings-page-description">
+                        Профиль · интерфейс · безопасность
+                      </p>
+                    </div>
+                  
+                    <!-- Ряд 1: профиль + сводка аккаунта -->
+                    <div class="nv-subtab-panel is-active" id="settings-profile" data-nv-tab-panel="settings-profile"><div class="settings-top">
+                      <div class="card settings-profile">
+                        <div class="card-header">
+                          <h2>Данные администратора</h2>
+                          <span class="badge">сессия</span>
+                        </div>
+                        <div class="card-body settings-personal">
+                          <div class="avatar-block">
+                            <div class="user-avatar xl" id="settingsAvatar">А</div>
+                            <img id="settingsAvatarImg" class="avatar-preview" alt="" style="display:none;">
+                            <input type="file" id="avatarFileInput" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" hidden>
+                            <div class="avatar-actions">
+                              <button type="button" class="btn btn-outline" id="avatarChangeBtn">Сменить фото</button>
+                              <button type="button" class="btn btn-outline" id="avatarDeleteBtn">Удалить фото</button>
+                            </div>
+                            <span class="muted settings-local-hint">Хранится на этом ПК</span>
+                          </div>
+                          <div class="settings-fields full-readonly">
+                            <div class="form-group"><label for="settingsName">ФИО / имя</label><input class="input" id="settingsName" readonly></div>
+                            <div class="form-group"><label for="settingsLogin">Логин</label><input class="input" id="settingsLogin" readonly></div>
+                            <div class="form-group"><label for="settingsRole">Роль</label><input class="input" id="settingsRole" readonly value="admin"></div>
+                            <div class="form-group"><label for="settingsEmail">Email</label><input class="input" id="settingsEmail" readonly></div>
+                            <div class="form-group"><label for="settingsOnlineStatus">Статус</label><input class="input" id="settingsOnlineStatus" readonly value="В сети"></div>
+                          </div>
+                        </div>
+                      </div>
+                  
+                      <div class="card settings-qr">
+                        <div class="card-header"><h2>О системе</h2></div>
+                        <div class="card-body qr-body settings-about-body">
+                          <p class="qr-note settings-about-copy">
+                            Manufacturing Optimizer · НЭВЗ<br>
+                            API: <code id="settingsApiUrl">http://127.0.0.1:8000</code>
+                          </p>
+                          <p class="muted settings-build-info" id="settingsBuildInfo">v2.x · admin</p>
+                        </div>
+                      </div>
+                    </div></div>
+                  
+                    <!-- Ряд 2: пароль + уведомления -->
+                    <div class="nv-subtab-panel" id="settings-security" data-nv-tab-panel="settings-security" hidden><div class="settings-mid">
+                      <section class="card settings-password-card">
+                        <div class="card-header"><h2>Пароль администратора</h2><span class="badge">Backend</span></div>
+                        <div class="card-body settings-password-note">
+                          <div class="settings-security-icon" aria-hidden="true">⌑</div>
+                          <div class="settings-password-copy settings-password-options">
+  <div class="settings-password-intro">
+    <strong>Пароль администратора управляется через защищённую конфигурацию backend</strong>
+    <p>Пароль не хранится в SQLite и не меняется напрямую из этого окна. Введите новый пароль дважды. Приложение сформирует совместимый защищённый хеш локально; сам пароль не отправляется на сервер и не сохраняется в браузере.</p>
+  </div>
+  <div class="settings-password-methods settings-password-form">
+    <div class="settings-password-field">
+      <label for="newAdminPassword">Новый пароль</label>
+      <input type="password" id="newAdminPassword" class="input" autocomplete="new-password" placeholder="Введите новый пароль">
+      <small>Разрешена любая непустая длина. Ввод не отображается на экране.</small>
+    </div>
+    <div class="settings-password-field">
+      <label for="confirmAdminPassword">Повторите пароль</label>
+      <input type="password" id="confirmAdminPassword" class="input" autocomplete="new-password" placeholder="Повторите новый пароль">
+      <small>Повторный ввод нужен для проверки совпадения.</small>
+    </div>
+    <div class="settings-password-actions">
+      <button type="button" class="btn btn-primary" id="generateAdminPasswordHash">Сформировать защищённый хеш</button>
+      <button type="button" class="btn btn-outline" id="clearAdminPasswordFields">Очистить поля</button>
+    </div>
+    <div class="settings-password-form-status" id="adminPasswordFormStatus" role="status" aria-live="polite"></div>
+    <div class="settings-password-result" id="adminPasswordHashResult" hidden>
+      <div class="settings-password-result-heading"><strong>Хеш готов</strong><span>Скопируйте его в защищённую конфигурацию backend</span></div>
+      <input type="text" class="input settings-password-hash" id="adminPasswordHash" readonly aria-label="Сформированный хеш пароля">
+      <div class="settings-password-actions">
+        <button type="button" class="btn btn-outline" id="copyAdminPasswordHash">Скопировать хеш</button>
+        <span class="settings-password-copy-status" id="adminPasswordHashStatus" role="status" aria-live="polite"></span>
+      </div>
+    </div>
+  </div>
+  <p class="settings-security-footnote">Не добавляйте пароль, хеш или файл окружения в Git. Скопированный хеш вручную задайте в <code>NEVZ_ADMIN_PASSWORD_HASH</code> в защищённой конфигурации backend, перезапустите backend и проверьте вход. Не публикуйте сформированный хеш.</p>
+</div>
+                        </div>
+                      </section>
+                      <div class="card">
+                        <div class="card-header"><h2>Уведомления</h2></div>
+                        <div class="card-body form-stack check-row">
+                          <label><input type="checkbox" id="notifApp" checked> В приложении</label>
+                          <label><input type="checkbox" id="notifCritical" checked> Критический путь / сбои</label>
+                          <label><input type="checkbox" id="notifChat" checked> Новые сообщения</label>
+                          <label><input type="checkbox" id="notifAi" checked> AI / оптимизация</label>
+                        </div>
+                      </div>
+                    </div></div>
+                  
+                    <!-- Ряд 3: интерфейс (как у бригадира) -->
+                    <div class="nv-subtab-panel" id="settings-interface" data-nv-tab-panel="settings-interface" hidden><div class="card settings-ui">
+                      <div class="card-header"><h2>Интерфейс и дашборд</h2></div>
+                      <div class="card-body settings-ui-grid">
+                        <div class="form-group">
+                          <label for="settingsLang">Язык</label>
+                          <select class="input" id="settingsLang">
+                            <option value="ru" selected>Русский</option>
+                            <option value="en">English</option>
+                          </select>
+                        </div>
+                        <div class="form-group">
+                          <label for="settingsSidebarMode">Боковое меню</label>
+                          <select class="input" id="settingsSidebarMode">
+                            <option value="click">По клику</option>
+                            <option value="hover">При наведении</option>
+                            <option value="both">Клик и наведение</option>
+                          </select>
+                        </div>
+                        <div class="form-group">
+                          <label for="settingsDashDensity">Плотность дашборда</label>
+                          <select class="input" id="settingsDashDensity">
+                            <option value="comfortable">Обычная</option>
+                            <option value="compact">Компактная</option>
+                          </select>
+                        </div>
+                        <div class="form-group">
+                          <label for="themeSelect">Тема</label>
+                          <select class="input" id="themeSelect">
+                            <option value="dark" selected>Тёмная</option>
+                            <option value="light">Светлая</option>
+                          </select>
+                        </div>
+                        <div class="form-group check-row">
+                          <label><input type="checkbox" id="settingSidebarStartCollapsed"> При старте меню свёрнуто</label>
+                          <label><input type="checkbox" id="autoSave" checked> Автосохранение</label>
+                        </div>
+                        <div class="form-group settings-save-row">
+                          <button type="button" class="btn btn-primary" id="settingsSaveUiBtn">Сохранить настройки интерфейса</button>
+                        </div>
+                      </div>
+                    </div></div>
+                  </div>
+                
+            </div>
+        </main>
+    </div>
+    
+    <!-- Модальные окна -->
+    <div class="modal-overlay" id="modalOverlay" style="display: none;"></div>
+    
+    <!-- Модальное окно добавления/редактирования операции -->
+    <div class="modal" id="operationModal" style="display: none;">
+        <div class="modal-header">
+            <h3 id="modalTitle">Добавить операцию</h3>
+            <button class="modal-close">&times;</button>
+        </div>
+        <div class="modal-body">
+            <form id="operationForm">
+                <!-- Поля формы заполняются динамически -->
+            </form>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" id="cancelOperationBtn">Отмена</button>
+            <button class="btn btn-primary" id="saveOperationBtn">Сохранить</button>
+        </div>
+    </div>
+    
+    <!-- Уведомления -->
+    <div class="notifications-container" id="notificationsContainer"></div>
+    
+    <!-- Загрузочный оверлей -->
+    <div class="loading-overlay" id="loadingOverlay" style="display: none;">
+        <div class="loading-spinner"></div>
+        <p id="loadingText">Загрузка...</p>
+    </div>
+    
+    <div id="chatNewModal" class="chat-new-overlay" style="display:none;">
+        <div class="card nevz-peer-picker-modal">
+              <div class="nevz-peer-picker-header">
+                <strong>Новый диалог</strong>
+                <button type="button" class="btn-text" id="chatNewClose">✕</button>
+              </div>
+              <div class="nevz-peer-picker-body">
+                <input type="search" class="input" id="chatPeerSearch" placeholder="Поиск по имени, ID, бригаде…">
+                <div class="peer-picker-filters" id="chatPeerFilters">
+                  <button type="button" class="chip active" data-peer-filter="all">Все</button>
+                  <button type="button" class="chip" data-peer-filter="admin">Админы</button>
+                  <button type="button" class="chip" data-peer-filter="brigadier">Бригадиры</button>
+                  <button type="button" class="chip" data-peer-filter="worker">Сотрудники</button>
+                  <button type="button" class="chip" data-peer-filter="brigade">Бригады</button>
+                </div>
+                <p id="chatPeerSelectedLabel" class="muted nevz-peer-picker-selected">Никто не выбран</p>
+                <div class="peer-picker-list nevz-peer-picker-list" id="chatPeerList"></div>
+                <!-- <textarea class="input textarea" id="chatNewBody" rows="3" placeholder="Первое сообщение…"></textarea> -->
+                <button type="button" class="btn btn-primary" id="chatNewSend">Написать</button>
+              </div>
+            </div>
+          </div>
+          <input type="hidden" id="chatPeerValue" value="" />
+<!-- Скрипты -->
+<script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+<script src="https://unpkg.com/cytoscape-dagre@4.0.0/dist/cytoscape-dagre.min.js"></script>
+
+<!-- обязательно ДО fcose / cose-bilkent -->
+<script src="https://unpkg.com/layout-base/layout-base.js"></script>
+<script src="https://unpkg.com/cose-base/cose-base.js"></script>
+<script src="https://unpkg.com/cytoscape-fcose/cytoscape-fcose.js"></script>
+<script src="https://unpkg.com/cytoscape-cose-bilkent/cytoscape-cose-bilkent.js"></script>
+
+<!-- Cola: сначала webcola -->
+<script src="https://unpkg.com/webcola/WebCola/cola.min.js"></script>
+<script src="https://unpkg.com/cytoscape-cola/cytoscape-cola.js"></script>
+
+<!-- ELK: путь именно /dist/ -->
+<script src="https://cdn.jsdelivr.net/npm/elkjs@0.9.3/lib/elk.bundled.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cytoscape-elk@2.1.0/dist/cytoscape-elk.js"></script>
+
+<script>
+(function () {
+  if (typeof cytoscape === 'undefined') {
+    console.error('[graph] cytoscape не загружен');
+    return;
+  }
+  const list = [
+    ['dagre', window.cytoscapeDagre],
+    ['fcose', window.cytoscapeFcose],
+    ['cose-bilkent', window.cytoscapeCoseBilkent],
+    ['cola', window.cytoscapeCola],
+    ['elk', window.cytoscapeElk],
+  ];
+  window.__cyRegisteredLayouts = {};
+  list.forEach(([name, ext]) => {
+    if (!ext) {
+      console.warn('[graph] нет global:', name);
+      return;
+    }
+    try {
+      cytoscape.use(ext);
+      window.__cyRegisteredLayouts[name] = true;
+      console.log('[graph] OK', name);
+    } catch (e) {
+      window.__cyRegisteredLayouts[name] = true; // часто уже registered
+      console.log('[graph] use', name, String(e.message || e));
+    }
+  });
+})();
+</script>
+
+<!-- admin-main module is loaded below -->
+
+<script src="https://cdn.jsdelivr.net/npm/handsontable@14.0.0/dist/handsontable.full.min.js"></script>
+<script src="js/libs/handsontable.full.min.js"></script>
+
+<script type="module" src="js/api-client.js"></script>
+<script type="module" src="js/admin/admin-main.js"></script>
+<script type="module" src="js/admin/production-simulator.js"></script>
+<script type="module" src="js/admin/qwen-assistant.js"></script>
+<script type="module" src="js/admin/drawings-demo.js"></script>
+<script src="js/admin/nevz-responsive-ui.js"></script>
+<script src="../node_modules/animejs/lib/anime.min.js"></script>
+<script src="js/admin/nevz-admin-design.js"></script>
+
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    console.log('[Admin] Интерфейс администратора загружен');
+  });
+</script>
+
+<script src="https://unpkg.com/frappe-gantt@0.6.1/dist/frappe-gantt.min.js"></script>
+
+<script>
+    // document.getElementById('settingSidebarMode').value = localStorage.getItem('sidebarMode') || 'click';
+    const el = document.getElementById('settingSidebarMode');
+        if (el) el.value = '...';
+    document.getElementById('settingSidebarStartCollapsed').checked =
+    localStorage.getItem('sidebarCollapsed') === '1';
+</script>
+
+
+<script src="js/admin/nevz-admin-workspace-tabs.js"></script>
+<script src="js/admin/admin-password-config.js"></script>
+<script src="js/admin/nevz-ai-live-overview.js"></script>
+<script src="js/admin/brigade-schedule-calendar.js"></script>
 </body>
 </html>
