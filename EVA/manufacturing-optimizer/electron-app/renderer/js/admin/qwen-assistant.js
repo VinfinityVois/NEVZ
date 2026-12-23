@@ -32,7 +32,7 @@ function addMessage(role, content) {
   const row = document.createElement('article');
   row.className = 'qwen-message qwen-' + role;
   const title = document.createElement('strong');
-  title.textContent = role === 'user' ? 'Вы' : 'Qwen · NEVZ';
+  title.textContent = role === 'user' ? 'Вы' : (role === 'error' ? 'Qwen · ошибка' : 'Qwen · NEVZ');
   const body = document.createElement('div');
   body.textContent = content;
   row.append(title, body);
@@ -40,33 +40,117 @@ function addMessage(role, content) {
   box.scrollTop = box.scrollHeight;
 }
 async function checkStatus() {
+  const refresh = $('qwenRefresh');
+  if (refresh) refresh.disabled = true;
+  setQwenStatus('Проверяю доступность Qwen и наличие модели…', 'info');
   try {
     const state = await call('/status');
-    if (state.configured && state.reachable && state.model_available !== false) setQwenStatus('Подключён · ' + state.provider + ' · ' + state.model, 'success');
-    else if (state.configured && state.reachable && state.model_available === false) setQwenStatus('Сервис доступен, но модель не найдена: ' + (state.connection_error || state.model), 'warning');
-    else if (state.configured) setQwenStatus('Параметры заданы, но сервис недоступен: ' + (state.connection_error || 'проверьте сервер и модель'), 'warning');
-    else setQwenStatus('Не настроен. Выберите локальный Ollama или облачный Model Studio и задайте переменные окружения.', 'warning');
-    if ($('qwenSetupHint')) $('qwenSetupHint').textContent = state.setup_hint || '';
-  } catch (error) { setQwenStatus(error.message, 'error'); }
+    const detail = state.error || state.connection_error || '';
+    const provider = state.provider || 'Qwen';
+    const model = state.model || 'модель не указана';
+
+    if (!state.configured) {
+      setQwenStatus('Qwen не настроен · укажите провайдера и параметры подключения.', 'warning');
+    } else if (!state.reachable) {
+      setQwenStatus('Qwen недоступен · сервер не отвечает. ' + (detail || 'Проверьте, запущен ли Ollama или доступен ли облачный API.'), 'error');
+    } else if (state.model_available === false) {
+      const localHint = provider === 'ollama'
+        ? 'Установите модель командой: ollama pull ' + model
+        : 'Проверьте имя модели и права доступа API.';
+      setQwenStatus('Модель не установлена или недоступна · ' + model + '. ' + (detail || localHint), 'warning');
+    } else if (state.model_available === true) {
+      setQwenStatus('Qwen доступен · ' + provider + ' · ' + model, 'success');
+    } else {
+      setQwenStatus('Сервис доступен · ' + provider + ' · наличие модели будет подтверждено первым запросом.', 'warning');
+    }
+
+    if ($('qwenSetupHint')) {
+      $('qwenSetupHint').textContent = state.setup_hint || (
+        state.configured && state.reachable && state.model_available === false
+          ? (detail || 'Модель не найдена на сервере.')
+          : 'Статус подключения проверяется через backend.'
+      );
+    }
+  } catch (error) {
+    setQwenStatus('Не удалось проверить Qwen · ' + error.message, 'error');
+  } finally {
+    if (refresh) refresh.disabled = false;
+  }
 }
+
+function createThinkingMessage() {
+  const box = $('qwenMessages');
+  if (!box) return null;
+  const row = document.createElement('article');
+  row.className = 'qwen-message qwen-assistant qwen-thinking';
+  row.setAttribute('role', 'status');
+  row.setAttribute('aria-live', 'polite');
+
+  const title = document.createElement('strong');
+  title.textContent = 'Qwen · NEVZ';
+  const body = document.createElement('div');
+  body.className = 'qwen-thinking-content';
+  const indicator = document.createElement('span');
+  indicator.className = 'qwen-thinking-indicator';
+  indicator.setAttribute('aria-hidden', 'true');
+  const label = document.createElement('span');
+  label.textContent = 'Получил запрос · начинаю обработку…';
+  body.append(indicator, label);
+  row.append(title, body);
+  box.appendChild(row);
+  box.scrollTop = box.scrollHeight;
+  return { row, label };
+}
+
 async function send() {
   const input = $('qwenPrompt');
   const message = (input?.value || '').trim();
-  if (!message) return;
+  if (!message || send.inProgress) return;
+
   const button = $('qwenSend');
-  button.disabled = true;
+  send.inProgress = true;
+  if (button) {
+    button.disabled = true;
+    button.dataset.originalText = button.textContent;
+    button.textContent = 'Обрабатываю…';
+  }
   input.value = '';
   addMessage('user', message);
   history.push({ role: 'user', content: message });
-  setQwenStatus('Qwen анализирует актуальные производственные показатели…');
+  setQwenStatus('Запрос передан Qwen · ожидаю ответ модели…', 'info');
+
+  const thinking = createThinkingMessage();
+  const phases = [
+    'Анализирую запрос и его контекст…',
+    'Сопоставляю вопрос с производственными данными…',
+    'Формирую ответ…'
+  ];
+  let phaseIndex = 0;
+  const phaseTimer = thinking ? setInterval(() => {
+    phaseIndex = (phaseIndex + 1) % phases.length;
+    thinking.label.textContent = phases[phaseIndex];
+  }, 2400) : null;
+
   try {
     const result = await call('/chat', { message, history: history.slice(-10) });
+    if (phaseTimer) clearInterval(phaseTimer);
+    thinking?.row.remove();
     addMessage('assistant', result.answer);
     history.push({ role: 'assistant', content: result.answer });
-    setQwenStatus('Ответ получен · модель ' + result.model, 'success');
+    setQwenStatus('Ответ получен · модель ' + (result.model || 'Qwen'), 'success');
   } catch (error) {
-    setQwenStatus(error.message, 'error');
-  } finally { button.disabled = false; }
+    if (phaseTimer) clearInterval(phaseTimer);
+    thinking?.row.remove();
+    addMessage('error', 'Не удалось получить ответ: ' + error.message);
+    setQwenStatus('Ошибка запроса к Qwen · ' + error.message, 'error');
+  } finally {
+    send.inProgress = false;
+    if (button) {
+      button.disabled = false;
+      button.textContent = button.dataset.originalText || 'Отправить';
+      delete button.dataset.originalText;
+    }
+  }
 }
 function init() {
   if (!$('qwenSend')) return;
