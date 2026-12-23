@@ -82,7 +82,7 @@ body{height:100vh;overflow:hidden;background:#020617;color:#fff;font-family:syst
 
 <script>
 // Показ анимированного лого при старте, затем переход к основному сплэшу
-const INTRO_MS = 1850;
+const INTRO_MS = 550;
 setTimeout(() => {
   const intro = document.getElementById('introScreen');
   const main = document.getElementById('mainWrap');
@@ -97,8 +97,6 @@ setTimeout(() => {
   const el = document.getElementById('pct');
   const st = document.getElementById('status');
   const bar = document.getElementById('barFill');
-  const MIN_MS = 5500;
-  const t0 = Date.now();
 
   const setUi = (pct, text) => {
     const p = Math.max(0, Math.min(100, Number(pct) || 0));
@@ -107,44 +105,43 @@ setTimeout(() => {
     if (st && text) st.textContent = text;
   };
 
-  setUi(2, 'Запуск…');
+  setUi(4, 'Запуск серверной части…');
+  let done = false;
+  let unsubscribe = null;
 
-  // подписка СРАЗУ — до wait
-  const unsub = window.electronAPI?.bootstrap?.onProgress?.((data) => {
-    const pct = data.pct ?? 5;
-    let line = data.message || 'Загрузка…';
-    if (data.operations != null && data.stage && !String(data.stage).endsWith('done') && data.stage !== 'done') {
-      line = `${data.message || 'Загрузка'} — уже: ${data.operations} оп., ${data.brigades || 0} бригад, ${data.workers || 0} сотр.`;
+  const complete = (ready, message) => {
+    if (done) return;
+    done = true;
+    setUi(100, message || (ready ? 'Сервер готов. Ожидание входа…' : 'Backend запускается дольше обычного…'));
+  };
+
+  // Событие не несёт производственные данные — только состояние запуска API.
+  unsubscribe = window.electronAPI?.bootstrap?.onProgress?.((data) => {
+    if (!data) return;
+    setUi(data.pct ?? 10, data.message || 'Запуск…');
+    if (['ready', 'offline', 'error'].includes(data.stage)) {
+      complete(data.stage === 'ready', data.message);
     }
-    setUi(pct, line);
   });
 
-  try {
-    if (window.electronAPI?.bootstrap?.wait) {
-      await window.electronAPI.bootstrap.wait();
-    } else {
-      await new Promise((r) => setTimeout(r, 3000));
-    }
-  } catch (_) {
-    setUi(100, 'Ошибка загрузки');
+  // Poll health: событие может прийти до полной загрузки splash renderer.
+  const startedAt = Date.now();
+  while (!done && Date.now() - startedAt < 30000) {
+    try {
+      const ready = await window.electronAPI?.python?.isReady?.();
+      if (ready) {
+        complete(true, 'Сервер готов. Ожидание входа…');
+        break;
+      }
+    } catch (_) {}
+    await new Promise((resolve) => setTimeout(resolve, 250));
   }
 
-  if (typeof unsub === 'function') unsub();
+  if (!done) complete(false, 'Ожидание запуска API…');
+  if (typeof unsubscribe === 'function') unsubscribe();
 
-  const left = MIN_MS - (Date.now() - t0);
-  if (left > 0) await new Promise((r) => setTimeout(r, left));
-
-  const c = await window.electronAPI?.bootstrap?.get?.();
-  if (c?.ready) {
-    setUi(
-      100,
-      `Загружено: ${c.operations?.length || 0} операций, ${c.brigades?.length || 0} бригад, ${c.workers?.length || 0} сотрудников`
-    );
-  } else {
-    setUi(100, 'Готово');
-  }
-
-  await new Promise((r) => setTimeout(r, 700));
+  // Небольшая пауза оставляет время показать состояние, но не искусственно задерживает вход.
+  await new Promise((resolve) => setTimeout(resolve, 220));
   if (window.electronAPI?.splashDone) window.electronAPI.splashDone();
   else location.href = 'index.html';
 })();
