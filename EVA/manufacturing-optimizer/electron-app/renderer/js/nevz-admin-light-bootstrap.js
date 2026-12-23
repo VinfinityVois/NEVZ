@@ -1,4 +1,4 @@
-/*! NEVZ admin light shell bootstrap — forces light theme + loads design injector */
+/*! NEVZ admin light shell bootstrap — forces light theme until HTML head is fully switched */
 (function () {
   try {
     var html = document.documentElement;
@@ -19,18 +19,6 @@
       link.rel = 'stylesheet';
       link.href = 'css/nevz-admin-light-shell.css';
       document.head.appendChild(link);
-    }
-    // Load design injector after DOM is ready
-    function loadInject() {
-      if (document.querySelector('script[src*="nevz-admin-design-inject.js"]')) return;
-      var s = document.createElement('script');
-      s.src = 'js/nevz-admin-design-inject.js';
-      (document.body || document.documentElement).appendChild(s);
-    }
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', loadInject);
-    } else {
-      loadInject();
     }
   } catch (e) { /* no-op */ }
 })();

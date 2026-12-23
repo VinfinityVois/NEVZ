@@ -1,1 +1,410 @@
-html[data-theme="light"] #dashboard-tab{--d-border:#e8eef5;--d-text:#0f172a;--d-muted:#64748b;--d-faint:#94a3b8;--d-blue:#2563eb;--d-r:14px}html[data-theme="light"] #dashboard-tab .stats-grid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:14px!important;margin-bottom:16px!important}@media (max-width:1100px){html[data-theme="light"] #dashboard-tab .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}html[data-theme="light"] #dashboard-tab .stat-card{display:flex!important;align-items:flex-start!important;gap:12px!important;min-height:96px!important;padding:16px 18px!important;background:#fff!important;border:1px solid var(--d-border)!important;border-radius:var(--d-r)!important;box-shadow:0 1px 2px rgba(15,23,42,.04)!important;color:var(--d-text)!important}html[data-theme="light"] #dashboard-tab .stat-card:hover{background:#fff!important;border-color:#d0d7e2!important;box-shadow:0 2px 8px rgba(15,23,42,.06)!important}html[data-theme="light"] #dashboard-tab .stat-icon{display:grid!important;place-items:center;width:40px!important;height:40px!important;flex:0 0 40px;border-radius:10px!important;background:#eff6ff!important;color:var(--d-blue)!important}html[data-theme="light"] #dashboard-tab .stat-icon.green{background:#f0fdf4!important;color:#16a34a!important}html[data-theme="light"] #dashboard-tab .stat-icon.orange{background:#fffbeb!important;color:#d97706!important}html[data-theme="light"] #dashboard-tab .stat-icon.purple{background:#f5f3ff!important;color:#7c3aed!important}html[data-theme="light"] #dashboard-tab .stat-value{color:var(--d-text)!important;font-size:24px!important;font-weight:800!important}html[data-theme="light"] #dashboard-tab .stat-label{color:var(--d-muted)!important;font-size:12px!important;font-weight:600!important}html[data-theme="light"] #dashboard-tab .charts-row{display:grid!important;grid-template-columns:minmax(260px,340px) 1fr!important;gap:16px!important;align-items:stretch!important;margin-bottom:16px!important}html[data-theme="light"] #dashboard-tab .chart-card,html[data-theme="light"] #dashboard-tab .info-card{background:#fff!important;border:1px solid var(--d-border)!important;border-radius:var(--d-r)!important;box-shadow:0 1px 2px rgba(15,23,42,.04)!important;color:var(--d-text)!important;padding:16px!important}html[data-theme="light"] #dashboard-tab .bottom-row{display:grid!important;grid-template-columns:1fr 1fr!important;gap:16px!important;margin-bottom:24px!important}html[data-theme="light"] #dashboard-tab .progress-card{display:flex!important;flex-direction:column!important;height:100%!important;align-self:stretch!important}html[data-theme="light"] #dashboard-tab .progress-chart-wrap{flex:1 1 auto!important;min-height:0!important;width:100%!important;display:grid!important;place-items:center!important;container-type:size;position:relative!important}html[data-theme="light"] #dashboard-tab #progressCanvas{width:min(100cqmin,100%)!important;height:min(100cqmin,100%)!important;aspect-ratio:1/1!important}@supports not (width:1cqmin){html[data-theme="light"] #dashboard-tab .progress-chart-wrap{min-height:280px}html[data-theme="light"] #dashboard-tab #progressCanvas{width:min(100%,320px)!important;height:min(100%,320px)!important}}html[data-theme="light"] #dashboard-tab .btn-ghost:hover{background:#e2e8f0!important;color:var(--d-text)!important}html[data-theme="light"] #aiRecommendationsDash tr:hover td,html[data-theme="light"] #criticalPathInfo tr:hover td{background:#f8fafc!important;color:var(--d-text)!important}
+/* NEVZ Admin — Dashboard light polish (keeps original architecture) */
+
+html[data-theme="light"] #dashboard-tab {
+  --d-border: #e8eef5;
+  --d-text: #0f172a;
+  --d-muted: #64748b;
+  --d-faint: #94a3b8;
+  --d-blue: #2563eb;
+  --d-r: 14px;
+}
+
+/* Stats grid — original 4 cards, not squashed */
+html[data-theme="light"] #dashboard-tab .stats-grid {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+  margin-bottom: 16px !important;
+}
+
+@media (max-width: 1100px) {
+  html[data-theme="light"] #dashboard-tab .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+html[data-theme="light"] #dashboard-tab .stat-card {
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 12px !important;
+  min-height: 96px !important;
+  padding: 16px 18px !important;
+  background: #ffffff !important;
+  border: 1px solid var(--d-border) !important;
+  border-radius: var(--d-r) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  color: var(--d-text) !important;
+}
+
+html[data-theme="light"] #dashboard-tab .stat-card:hover {
+  background: #ffffff !important;
+  border-color: #d0d7e2 !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06) !important;
+}
+
+html[data-theme="light"] #dashboard-tab .stat-icon {
+  display: grid !important;
+  place-items: center;
+  width: 40px !important;
+  height: 40px !important;
+  flex: 0 0 40px;
+  border-radius: 10px !important;
+  background: #eff6ff !important;
+  color: var(--d-blue) !important;
+}
+
+html[data-theme="light"] #dashboard-tab .stat-icon.green {
+  background: #f0fdf4 !important;
+  color: #16a34a !important;
+}
+
+html[data-theme="light"] #dashboard-tab .stat-icon.orange {
+  background: #fffbeb !important;
+  color: #d97706 !important;
+}
+
+html[data-theme="light"] #dashboard-tab .stat-icon.purple {
+  background: #f5f3ff !important;
+  color: #7c3aed !important;
+}
+
+html[data-theme="light"] #dashboard-tab .stat-icon svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+}
+
+html[data-theme="light"] #dashboard-tab .stat-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+html[data-theme="light"] #dashboard-tab .stat-value {
+  color: var(--d-text) !important;
+  font-size: 24px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.03em !important;
+  line-height: 1.15 !important;
+}
+
+html[data-theme="light"] #dashboard-tab .stat-label {
+  color: var(--d-muted) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="light"] #dashboard-tab .stat-trend {
+  color: var(--d-faint) !important;
+  font-size: 12px !important;
+}
+
+html[data-theme="light"] #dashboard-tab .stat-trend.positive {
+  color: #16a34a !important;
+  font-weight: 650 !important;
+}
+
+/* Charts row: progress + statuses — keep original grid */
+html[data-theme="light"] #dashboard-tab .charts-row {
+  display: grid !important;
+  grid-template-columns: minmax(260px, 340px) 1fr !important;
+  gap: 16px !important;
+  align-items: stretch !important;
+  margin-bottom: 16px !important;
+}
+
+@media (max-width: 900px) {
+  html[data-theme="light"] #dashboard-tab .charts-row {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+html[data-theme="light"] #dashboard-tab .chart-card,
+html[data-theme="light"] #dashboard-tab .info-card {
+  background: #ffffff !important;
+  border: 1px solid var(--d-border) !important;
+  border-radius: var(--d-r) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  color: var(--d-text) !important;
+  padding: 16px !important;
+}
+
+html[data-theme="light"] #dashboard-tab .chart-card:hover,
+html[data-theme="light"] #dashboard-tab .info-card:hover {
+  background: #ffffff !important;
+  border-color: #d0d7e2 !important;
+}
+
+html[data-theme="light"] #dashboard-tab .chart-header,
+html[data-theme="light"] #dashboard-tab .card-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  margin-bottom: 12px !important;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+}
+
+html[data-theme="light"] #dashboard-tab .chart-header h3,
+html[data-theme="light"] #dashboard-tab .card-header h3 {
+  margin: 0 !important;
+  color: var(--d-text) !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #dashboard-tab .progress-chart-wrap {
+  position: relative;
+  width: min(100%, 220px);
+  margin: 8px auto;
+  aspect-ratio: 1;
+}
+
+html[data-theme="light"] #dashboard-tab .progress-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+html[data-theme="light"] #progressPctBig {
+  color: var(--d-text) !important;
+  font-size: 28px !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #dashboard-tab .progress-center-sub {
+  color: var(--d-muted) !important;
+  font-size: 12px !important;
+}
+
+html[data-theme="light"] #statusMiniBars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+html[data-theme="light"] #dashboardAlerts {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html[data-theme="light"] #dashboardAlerts > * {
+  background: #f8fafc !important;
+  border: 1px solid var(--d-border) !important;
+  border-radius: 12px !important;
+  color: var(--d-text) !important;
+  padding: 10px 12px !important;
+}
+
+html[data-theme="light"] #dashboardAlerts > *:hover {
+  background: #f1f5f9 !important;
+  color: var(--d-text) !important;
+}
+
+/* Brigade load full width card */
+html[data-theme="light"] #dashboard-tab .chart-card canvas {
+  max-width: 100%;
+}
+
+/* Bottom row: critical path + AI recommendations — ORIGINAL 2-col */
+html[data-theme="light"] #dashboard-tab .bottom-row {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 16px !important;
+  margin-top: 0 !important;
+  margin-bottom: 24px !important;
+  align-items: stretch !important;
+}
+
+@media (max-width: 900px) {
+  html[data-theme="light"] #dashboard-tab .bottom-row {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+html[data-theme="light"] #dashboard-tab .info-card .card-body {
+  color: var(--d-text) !important;
+  background: transparent !important;
+  padding: 0 !important;
+  min-height: 80px;
+}
+
+html[data-theme="light"] #dashboard-tab .info-card .text-secondary {
+  color: var(--d-muted) !important;
+}
+
+html[data-theme="light"] #dashboard-tab .badge {
+  background: #eff6ff !important;
+  color: var(--d-blue) !important;
+  border: 1px solid #bfdbfe !important;
+  border-radius: 999px !important;
+  font-weight: 650 !important;
+}
+
+html[data-theme="light"] #dashboard-tab .btn-ghost {
+  background: #f1f5f9 !important;
+  color: var(--d-muted) !important;
+  border: none !important;
+  border-radius: 8px !important;
+  width: 32px;
+  height: 32px;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+html[data-theme="light"] #dashboard-tab .btn-ghost:hover {
+  background: #e2e8f0 !important;
+  color: var(--d-text) !important;
+}
+
+html[data-theme="light"] #aiRecommendationsDash,
+html[data-theme="light"] #criticalPathInfo {
+  color: var(--d-text) !important;
+}
+
+html[data-theme="light"] #aiRecommendationsDash table,
+html[data-theme="light"] #criticalPathInfo table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  color: var(--d-text) !important;
+}
+
+html[data-theme="light"] #aiRecommendationsDash th,
+html[data-theme="light"] #criticalPathInfo th {
+  text-align: left;
+  color: var(--d-muted) !important;
+  background: #f8fafc !important;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--d-border);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+html[data-theme="light"] #aiRecommendationsDash td,
+html[data-theme="light"] #criticalPathInfo td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--d-border);
+  color: var(--d-text) !important;
+  background: #fff !important;
+}
+
+html[data-theme="light"] #aiRecommendationsDash tr:hover td,
+html[data-theme="light"] #criticalPathInfo tr:hover td {
+  background: #f8fafc !important;
+  color: var(--d-text) !important;
+}
+
+/* ─── Progress donut MUST be a perfect circle ───────────────── */
+html[data-theme="light"] #dashboard-tab .charts-row {
+  align-items: start !important;
+}
+
+html[data-theme="light"] #dashboard-tab .progress-card {
+  aspect-ratio: auto !important;
+  max-width: none !important;
+  width: auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  align-self: start !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+html[data-theme="light"] #dashboard-tab .progress-chart-wrap {
+  position: relative !important;
+  flex: 0 0 auto !important;
+  width: 220px !important;
+  height: 220px !important;
+  max-width: min(220px, 100%) !important;
+  max-height: 220px !important;
+  aspect-ratio: 1 / 1 !important;
+  margin: 12px auto !important;
+  display: block !important;
+}
+
+html[data-theme="light"] #dashboard-tab #progressCanvas {
+  display: block !important;
+  width: 220px !important;
+  height: 220px !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  aspect-ratio: 1 / 1 !important;
+  margin: 0 auto !important;
+}
+
+html[data-theme="light"] #dashboard-tab .progress-center,
+html[data-theme="light"] #dashboard-tab #progressCenterLabel {
+  position: absolute !important;
+  inset: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  pointer-events: none !important;
+  padding: 0 !important;
+}
+
+/* Progress circle fills height of statuses column (still a circle) */
+html[data-theme="light"] #dashboard-tab .charts-row {
+  align-items: stretch !important;
+}
+
+html[data-theme="light"] #dashboard-tab .progress-card {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  align-self: stretch !important;
+  aspect-ratio: auto !important;
+  max-width: none !important;
+}
+
+html[data-theme="light"] #dashboard-tab .progress-card .chart-header {
+  flex: 0 0 auto;
+}
+
+html[data-theme="light"] #dashboard-tab .progress-chart-wrap {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  height: auto !important;
+  max-width: none !important;
+  max-height: none !important;
+  aspect-ratio: auto !important;
+  margin: 8px 0 0 !important;
+  display: grid !important;
+  place-items: center !important;
+  container-type: size;
+  position: relative !important;
+}
+
+html[data-theme="light"] #dashboard-tab #progressCanvas {
+  /* diameter = min of available width & height of wrap */
+  width: min(100cqmin, 100%) !important;
+  height: min(100cqmin, 100%) !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  aspect-ratio: 1 / 1 !important;
+  margin: 0 !important;
+}
+
+@supports not (width: 1cqmin) {
+  html[data-theme="light"] #dashboard-tab .progress-chart-wrap {
+    min-height: 280px;
+  }
+  html[data-theme="light"] #dashboard-tab #progressCanvas {
+    width: min(100%, 320px) !important;
+    height: min(100%, 320px) !important;
+  }
+}

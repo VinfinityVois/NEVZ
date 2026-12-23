@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ru" data-theme="light">
+<html data-theme="light" lang="ru" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#f3f6fb">
+    <meta name="theme-color" content="#f4f7fb">
 <link rel="stylesheet" href="../node_modules/@fontsource/inter/400.css">
 <link rel="stylesheet" href="../node_modules/@fontsource/inter/500.css">
 <link rel="stylesheet" href="../node_modules/@fontsource/inter/600.css">
@@ -25,6 +25,7 @@
     
     <!-- Стили -->
     <link rel="stylesheet" href="css/themes/light.css" id="theme-stylesheet">
+    <script src="js/nevz-admin-light-bootstrap.js"></script>
     <link rel="stylesheet" href="css/styles.css">
     <link rel="stylesheet" href="css/admin.css">
     <link rel="stylesheet" href="css/components.css">
@@ -43,13 +44,11 @@
     <link rel="stylesheet" href="css/nevz-admin-design-system.css">
     <link rel="stylesheet" href="css/nevz-admin-polish.css">
     <link rel="stylesheet" href="css/nevz-admin-ux-pass.css">
-    <!-- Light ERP reference layers: shell, dashboard, AI/ML and unified workspace polish. -->
     <link rel="stylesheet" href="css/nevz-admin-light-shell.css">
-    <link rel="stylesheet" href="css/nevz-admin-dashboard-light.css">
     <link rel="stylesheet" href="css/nevz-admin-ai-ml-light.css">
-    <link rel="stylesheet" href="css/nevz-admin-reference-light.css">
-    <!-- Dedicated AI / ML industrial workspace redesign -->
-    <link rel="stylesheet" href="css/nevz-ai-ml-industrial-workspace.css">
+    <link rel="stylesheet" href="css/nevz-admin-dashboard-light.css">
+    <link rel="stylesheet" href="css/nevz-admin-gantt-light.css">
+    <link rel="stylesheet" href="css/nevz-admin-calendar-light.css">
     <link rel="icon" type="image/png" href="assets/icons/app-icon.png">
 </head>
 <body>
@@ -611,6 +610,7 @@
                         <div class="gantt-heading">
                             <h2>Диаграмма Ганта</h2>
                             <span id="ganttScheduleInfo" class="gantt-schedule-info">Подготовка расписания…</span>
+                                <span class="nv-gantt-badge is-ok" id="ganttScenarioBadge">Оптимальный сценарий</span>
                         </div>
                         <div class="gantt-controls">
                             <label class="gantt-control">
@@ -641,8 +641,15 @@
                             <button class="btn btn-outline btn-sm" onclick="renderGantt()">Обновить</button>
                         </div>
                     </div>
-                    <div class="gantt-viewport">
-                        <div id="ganttChart"></div>
+                    <div class="nv-gantt-toolbar">
+                        <div class="nv-gantt-search">
+                            <span class="nv-gantt-search-icon" aria-hidden="true">🔍</span>
+                            <input type="search" id="ganttSearch" class="input" placeholder="Поиск операции, бригады или заказа…" oninput="typeof filterGantt==='function'&&filterGantt(this.value)">
+                        </div>
+                    </div>
+                    <div class="gantt-viewport nv-gantt-viewport">
+                        <div id="nvGanttBoard" class="nv-gantt-board"></div>
+                        <div id="ganttChart" class="nv-gantt-frappe-host" style="display:none"></div>
                     </div>
                     <div class="gantt-legend">
                         <span><i class="gantt-legend-critical"></i>Критический путь</span>
@@ -1187,96 +1194,12 @@
                 <!-- AI Tab -->
 <div id="ai-tab" class="tab-pane">
 <div class="nv-subtabs" role="tablist" aria-label="Разделы AI-оптимизации" data-nv-tab-group="ai-workspace">
-  <button type="button" class="nv-subtab-button is-active" role="tab" id="ai-optimization-tab" aria-controls="ai-optimization" aria-selected="true" data-nv-tab-target="ai-optimization">Обзор</button>
-  <button type="button" class="nv-subtab-button" role="tab" id="ai-scenarios-tab" aria-controls="ai-scenarios" aria-selected="false" data-nv-tab-target="ai-scenarios" tabindex="-1">Сценарии «что если»</button>
-  <button type="button" class="nv-subtab-button" role="tab" id="ai-qwen-tab" aria-controls="ai-qwen" aria-selected="false" data-nv-tab-target="ai-qwen" tabindex="-1">Qwen</button>
+  <button type="button" class="nv-subtab-button is-active" role="tab" id="ai-optimization-tab" aria-controls="ai-optimization" aria-selected="true" data-nv-tab-target="ai-optimization">Оптимизация</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="ai-qwen-tab" aria-controls="ai-qwen" aria-selected="false" data-nv-tab-target="ai-qwen" tabindex="-1">Qwen чат</button>
   <button type="button" class="nv-subtab-button" role="tab" id="ai-ml-tab" aria-controls="ai-ml" aria-selected="false" data-nv-tab-target="ai-ml" tabindex="-1">ML и диагностика</button>
   <button type="button" class="nv-subtab-button" role="tab" id="ai-config-tab" aria-controls="ai-config" aria-selected="false" data-nv-tab-target="ai-config" tabindex="-1">Конфигурация</button>
   
 </div>
-
-    <div class="nv-subtab-panel" id="ai-scenarios" data-nv-tab-panel="ai-scenarios" hidden>
-      <section class="card nevz-ai-scenario-workspace" aria-labelledby="aiScenarioTitle">
-        <div class="card-header nevz-ai-scenario-heading">
-          <div>
-            <span class="nevz-ai-live-eyebrow">WHAT-IF ANALYSIS</span>
-            <h3 class="card-title" id="aiScenarioTitle">Сценарное моделирование производства</h3>
-            <p class="nevz-ai-scenario-intro">Сравните последствия задержки операции, изменения её длительности или временной недоступности бригады. Все варианты рассчитываются на одной копии актуального плана.</p>
-          </div>
-          <span class="nevz-ai-scenario-safety-badge">Preview · без записи в БД</span>
-        </div>
-
-        <div class="nevz-ai-scenario-form">
-          <div class="nevz-ai-scenario-field">
-            <label for="aiScenarioTemplate">Шаблон сценария</label>
-            <select id="aiScenarioTemplate" class="input">
-              <option value="">Загрузка шаблонов…</option>
-            </select>
-          </div>
-          <div class="nevz-ai-scenario-field">
-            <label for="aiScenarioName">Название варианта</label>
-            <input id="aiScenarioName" class="input" type="text" maxlength="120" placeholder="Например: задержка электромонтажа">
-          </div>
-          <div class="nevz-ai-scenario-field nevz-ai-scenario-field-wide">
-            <label for="aiScenarioDescription">Описание</label>
-            <input id="aiScenarioDescription" class="input" type="text" maxlength="300" placeholder="Кратко опишите моделируемое событие">
-          </div>
-          <div class="nevz-ai-scenario-field">
-            <label for="aiScenarioHorizonDays">Горизонт сценария</label>
-            <input id="aiScenarioHorizonDays" class="input" type="number" min="1" max="90" step="1" value="30">
-            <small>Дней вперёд; анализируются незавершённые операции.</small>
-          </div>
-          <div class="nevz-ai-scenario-field">
-            <label for="aiScenarioOperationId">Номер операции</label>
-            <input id="aiScenarioOperationId" class="input" type="text" inputmode="text" maxlength="80" placeholder="Например: 200125">
-            <small>Номер из таблицы операций; оставьте пустым, если проверяете только бригаду.</small>
-          </div>
-          <div class="nevz-ai-scenario-field">
-            <label for="aiScenarioExtraDays">Дополнительная задержка</label>
-            <input id="aiScenarioExtraDays" class="input" type="number" min="0" max="365" step="0.5" placeholder="0">
-            <small>В рабочих днях.</small>
-          </div>
-          <div class="nevz-ai-scenario-field">
-            <label for="aiScenarioDurationMultiplier">Множитель длительности</label>
-            <input id="aiScenarioDurationMultiplier" class="input" type="number" min="0.1" max="10" step="0.05" value="1">
-            <small>Например, 1,25 означает увеличение на 25%.</small>
-          </div>
-          <div class="nevz-ai-scenario-field">
-            <label for="aiScenarioBrigade">Недоступная бригада</label>
-            <select id="aiScenarioBrigade" class="input">
-              <option value="">Не отключать бригаду</option>
-            </select>
-            <small>Задачи этой бригады будут предложены к переназначению.</small>
-          </div>
-        </div>
-
-        <div class="nevz-ai-scenario-actions">
-          <button type="button" class="btn btn-secondary" id="aiScenarioAddBtn">Добавить вариант</button>
-          <button type="button" class="btn btn-primary" id="aiScenarioRunBtn" disabled>Рассчитать сравнение</button>
-        </div>
-        <div id="aiScenarioStatus" class="nevz-ai-config-status" data-state="idle" role="status" aria-live="polite">Загрузка шаблонов сценариев…</div>
-
-        <section class="nevz-ai-scenario-queue-section">
-          <div class="nevz-ai-scenario-section-head">
-            <h4>Очередь сравнения</h4>
-            <span>До 4 независимых вариантов</span>
-          </div>
-          <div id="aiScenarioQueue" class="nevz-ai-scenario-queue" aria-live="polite">
-            <div class="nevz-ai-scenario-empty">Очередь пуста. Добавьте один или несколько вариантов для сравнения.</div>
-          </div>
-        </section>
-
-        <section class="nevz-ai-scenario-output">
-          <div class="nevz-ai-scenario-section-head">
-            <h4>Результаты моделирования</h4>
-            <span>Базовый и альтернативные сроки</span>
-          </div>
-          <div id="aiScenarioResults" class="nevz-ai-scenario-results" aria-live="polite">
-            <div class="nevz-ai-scenario-empty">Результаты появятся после запуска сценарного сравнения.</div>
-          </div>
-        </section>
-      </section>
-    </div>
 
     <div class="nv-subtab-panel" id="ai-qwen" data-nv-tab-panel="ai-qwen" hidden><section class="qwen-assistant-panel" id="qwenAssistantPanel">
         <div class="qwen-assistant-header">
@@ -1391,15 +1314,6 @@
 
     <div class="card nevz-ai-section-card">
         <div class="card-header">
-            <h3 class="card-title">Сверка плана с фактом · Rule Engine</h3>
-        </div>
-        <div id="aiRuleAnomalyPanel" class="nevz-ai-section-body" aria-live="polite">
-            <p class="nevz-ai-empty-placeholder">После расчёта AI план будет сопоставлен с фактическими статусами; перепланирование останется предварительным.</p>
-        </div>
-    </div>
-
-    <div class="card nevz-ai-section-card">
-        <div class="card-header">
             <h3 class="card-title">⚠️ Анализ узких мест</h3>
         </div>
         <div id="aiBottleneckList" class="nevz-ai-section-body" aria-live="polite">
@@ -1417,149 +1331,60 @@
     </div>
 </div></div>
     
-    <div class="nv-subtab-panel" id="ai-ml" data-nv-tab-panel="ai-ml" hidden>
-      <div class="nv-ml-workspace nv-ml-dashboard">
-        <header class="nv-ml-page-header">
-          <div class="nv-ml-page-copy">
-            <span class="nv-ml-eyebrow">NEVZ / DIGITAL PRODUCTION</span>
-            <h2>AI / ML — Центр моделей и диагностики</h2>
-            <p>Единая панель состояния моделей, качества производственных данных и контроля отклонений.</p>
-          </div>
-          <div class="nv-ml-page-actions">
-            <span class="nv-ml-refresh-time" id="mlWorkspaceUpdated">Статус ещё не обновлялся</span>
-            <button type="button" class="btn btn-secondary" id="mlWorkspaceRefreshBtn"
-              onclick="window.aiPanel&&window.aiPanel.refreshMLWorkspace()">↻ Обновить</button>
-          </div>
-        </header>
-
-        <section class="nv-ml-system-strip nevz-ai-system-status-grid" aria-label="Состояние AI платформы">
-          <article class="nv-ml-system-tile nv-ml-engine-tile">
-            <span class="nv-ml-tile-icon" aria-hidden="true">⌘</span>
-            <span class="nv-ml-system-label">AI ENGINE</span>
-            <strong id="mlEngineHealth">Проверка…</strong>
-            <small>Серверное вычислительное ядро</small>
-          </article>
-          <article class="nv-ml-system-tile nv-ml-runtime-tile">
-            <span class="nv-ml-tile-icon" aria-hidden="true">Py</span>
-            <span class="nv-ml-system-label">ML RUNTIME</span>
-            <strong id="mlRuntimeSummary">Проверка…</strong>
-            <small>Python · scikit-learn · Predictor</small>
-          </article>
-          <article class="nv-ml-system-tile nv-ml-registry-tile">
-            <span class="nv-ml-tile-icon" aria-hidden="true">◇</span>
-            <span class="nv-ml-system-label">ЗАГРУЖЕНО МОДЕЛЕЙ</span>
-            <strong id="mlModelReadySummary">— / —</strong>
-            <small>Фактически загруженные компоненты</small>
-          </article>
-          <article class="nv-ml-system-tile nv-ml-dataset-tile">
-            <span class="nv-ml-tile-icon" aria-hidden="true">▤</span>
-            <span class="nv-ml-system-label">ОБУЧАЮЩИЕ ДАННЫЕ</span>
-            <strong id="mlDatasetSummary">Ожидание проверки</strong>
-            <small>Подтверждённые производственные факты</small>
-          </article>
-        </section>
-
-        <section class="nv-ml-section-block nv-ml-model-registry nevz-ai-status-card">
-          <div class="nv-ml-section-heading">
-            <div>
-              <span class="nv-ml-section-index">01 / MODEL REGISTRY</span>
-              <h3>Реестр ML-моделей</h3>
-              <p>Состояние артефактов и runtime поступает непосредственно из backend. Откройте подробности, чтобы увидеть путь и причину ошибки.</p>
+    <div class="nv-subtab-panel" id="ai-ml" data-nv-tab-panel="ai-ml" hidden><section class="card nevz-ai-status-card">
+        <div class="card-header"><h3 class="card-title">📊 Статус системы</h3></div>
+        <div class="nevz-ai-status-card-body">
+            <div class="nevz-ai-system-status-grid">
+                <div class="nevz-ai-system-status-item">
+                    <h4 class="nevz-ai-system-status-heading">AI Engine</h4>
+                    <div id="aiEngineStatus" class="nevz-ai-system-status-value" role="status" aria-live="polite">Загрузка...</div>
+                </div>
+                <div class="nevz-ai-system-status-item">
+                    <h4 class="nevz-ai-system-status-heading">ML Модели</h4>
+                    <div id="aiModelStatus" class="nevz-ai-system-status-value" role="status" aria-live="polite">Загрузка...</div>
+                </div>
+                <div class="card nevz-ml-workspace">
+                    <div class="card-header nevz-ml-explainability-header">
+                        <h3 class="card-title">🔎 Объяснимость модели задержек</h3>
+                        <button type="button" class="btn btn-outline btn-sm"
+                                onclick="window.aiPanel&&window.aiPanel.loadFeatureImportance()">
+                            Обновить
+                        </button>
+                    </div>
+                    <section class="card nevz-ml-manager-section">
+                        <div class="nevz-ml-training-heading">
+                            <div>
+                                <h3 class="card-title nevz-ml-manager-title">ML Training Manager</h3>
+                                <p class="nevz-ml-manager-description">Ежедневный цикл обучения, независимая проверка качества и версии модели</p>
+                            </div>
+                            <button type="button" class="btn btn-primary btn-sm" id="mlTrainingRunBtn"
+                                onclick="window.aiPanel&&window.aiPanel.runManagedTraining()">Запустить проверку и обучение</button>
+                        </div>
+                        <div id="mlTrainingManagerPanel" class="nevz-ml-training-host">
+                            <div class="nevz-ml-loading" role="status">Загрузка состояния менеджера обучения…</div>
+                        </div>
+                        <button type="button" class="btn btn-ghost btn-sm nevz-ml-manager-refresh"
+                            onclick="window.aiPanel&&window.aiPanel.loadTrainingManager()">Обновить состояние</button>
+                    </section>
+                    <section class="card nevz-ml-manager-section">
+                        <h3 class="card-title nevz-ml-observability-title">Историческое качество ML</h3>
+                        <p class="nevz-ml-observability-description">Динамика MAE/RMSE, ошибки по производственным разрезам и сопоставление версий на общей проверочной выборке.</p>
+                        <div id="mlObservabilityPanel" class="nevz-ml-observability-host">
+                            <div class="nevz-ml-loading" role="status">Ожидание данных ML-аналитики…</div>
+                        </div>
+                    </section>
+                    <div id="aiDataQualityPanel" class="card nevz-ai-data-quality-card">
+                        <div class="nevz-ai-data-quality-placeholder">
+                            Нажмите «Качество данных» для анализа operations
+                        </div>
+                    </div>
+                    <div id="aiExplainPanel" class="nevz-ai-explain-host">
+                        <p class="nevz-ai-empty-placeholder">Обучите модель — появятся важности признаков.</p>
+                    </div>
+                </div>
             </div>
-            <span class="nv-ml-section-meta">LIVE BACKEND STATUS</span>
-          </div>
-          <div id="aiModelStatus" class="nv-ml-models-host" aria-live="polite">
-            <div class="nv-ml-loading-state">Получение реального состояния моделей…</div>
-          </div>
-        </section>
-
-        <div class="nv-ml-two-column nv-ml-insight-grid">
-          <section class="nv-ml-section-block nv-ml-data-section">
-            <div class="nv-ml-section-heading">
-              <div>
-                <span class="nv-ml-section-index">02 / DATA QUALITY</span>
-                <h3>Качество производственных данных</h3>
-                <p>В обучение допускаются только подтверждённые факты с фактическим временем завершения.</p>
-              </div>
-              <button type="button" class="btn btn-secondary" id="mlDataQualityRefreshBtn"
-                onclick="window.aiPanel&&window.aiPanel.checkDataQuality()">Проверить данные</button>
-            </div>
-            <div id="aiDataQualityPanel" class="nv-ml-data-quality-host" aria-live="polite">
-              <div class="nv-ml-loading-state">Ожидает проверки текущей базы…</div>
-            </div>
-          </section>
-
-          <section class="nv-ml-section-block nv-ml-anomaly-section">
-            <div class="nv-ml-section-heading">
-              <div>
-                <span class="nv-ml-section-index">03 / ANOMALY DETECTION</span>
-                <h3>Диагностика аномалий</h3>
-                <p>Поиск нетипичных сочетаний срока, трудозатрат и численности по активным операциям.</p>
-              </div>
-              <button type="button" class="btn btn-primary" id="mlAnomalyScanBtn"
-                onclick="window.aiPanel&&window.aiPanel.runAnomalyDiagnostics()">⌕ Проверить операции</button>
-            </div>
-            <div id="mlAnomalyDiagnostics" class="nv-ml-anomaly-host" aria-live="polite">
-              <div class="nv-ml-loading-state">Сканирование запускается вручную и не изменяет данные операций.</div>
-            </div>
-          </section>
         </div>
-
-        <section class="nv-ml-section-block nv-ml-training-section">
-          <div class="nv-ml-section-heading">
-            <div>
-              <span class="nv-ml-section-index">04 / TRAINING LIFECYCLE</span>
-              <h3>ML Training Manager</h3>
-              <p>Кандидат проходит проверку на временной holdout-выборке. Production-версия не заменяется без quality gate.</p>
-            </div>
-            <button type="button" class="btn btn-primary" id="mlTrainingRunBtn"
-              onclick="window.aiPanel&&window.aiPanel.runManagedTraining()">▶ Запустить проверку и обучение</button>
-          </div>
-          <div id="mlTrainingManagerPanel" class="nv-ml-training-host" aria-live="polite">
-            <div class="nv-ml-loading-state">Загрузка жизненного цикла обучения…</div>
-          </div>
-        </section>
-
-        <details class="nv-ml-advanced-details">
-          <summary><span>Расширенная диагностика и объяснимость</span><small>История качества · версии · важность признаков</small></summary>
-          <section class="nv-ml-section-block nv-ml-observability-section">
-            <div class="nv-ml-section-heading">
-              <div>
-                <span class="nv-ml-section-index">05 / MODEL OBSERVABILITY</span>
-                <h3>Мониторинг качества и версий</h3>
-                <p>Исторические MAE/RMSE, обратная связь по прогнозам и сравнение версий на общей проверочной выборке.</p>
-              </div>
-              <span class="nv-ml-section-meta">HOLDOUT · DRIFT · FEEDBACK</span>
-            </div>
-            <div id="mlObservabilityPanel" class="nv-ml-observability-host" aria-live="polite">
-              <div class="nv-ml-loading-state">Ожидание истории прогнозов и качества…</div>
-            </div>
-          </section>
-          <section class="nv-ml-section-block nv-ml-explain-section">
-            <div class="nv-ml-section-heading">
-              <div>
-                <span class="nv-ml-section-index">06 / EXPLAINABILITY</span>
-                <h3>Объяснимость модели задержек</h3>
-                <p>Глобальная важность признаков обученной модели, без имитации локального SHAP-объяснения.</p>
-              </div>
-              <button type="button" class="btn btn-secondary" id="mlExplainRefreshBtn"
-                onclick="window.aiPanel&&window.aiPanel.loadFeatureImportance()">Обновить</button>
-            </div>
-            <div id="aiExplainPanel" class="nv-ml-explain-host" aria-live="polite">
-              <div class="nv-ml-loading-state">Загрузка важности признаков…</div>
-            </div>
-          </section>
-        </details>
-
-        <section class="nv-ml-qwen-strip" aria-label="Состояние Qwen">
-          <span class="nv-ml-qwen-mark" aria-hidden="true">✦</span>
-          <strong>Qwen</strong>
-          <span id="mlQwenStatus" class="nv-ml-qwen-state" data-state="pending" aria-live="polite">Проверка подключения…</span>
-          <span id="mlQwenModel" class="nv-ml-qwen-model">Модель не проверена</span>
-          <button type="button" class="btn btn-secondary" onclick="document.getElementById('ai-qwen-tab')?.click()">Открыть чат</button>
-        </section>
-      </div>
-    </div>
+    </section></div>
     
     <div class="nv-subtab-panel" id="ai-config" data-nv-tab-panel="ai-config" hidden><div class="card nevz-ai-config-card nevz-ai-posts-config">
         <div class="card-header">
@@ -1799,8 +1624,8 @@
                         <div class="form-group">
                           <label for="themeSelect">Тема</label>
                           <select class="input" id="themeSelect">
+                            <option value="dark" selected>Тёмная</option>
                             <option value="light">Светлая</option>
-                            <option value="dark">Тёмная</option>
                           </select>
                         </div>
                         <div class="form-group check-row">
@@ -1954,5 +1779,7 @@
 <script src="js/admin/admin-password-config.js"></script>
 <script src="js/admin/nevz-ai-live-overview.js"></script>
 <script src="js/admin/brigade-schedule-calendar.js"></script>
+    <script src="js/nevz-admin-gantt-render.js"></script>
+    <script src="js/nevz-admin-calendar-enhance.js"></script>
 </body>
 </html>

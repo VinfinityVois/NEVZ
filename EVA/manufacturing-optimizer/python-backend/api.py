@@ -18,6 +18,11 @@ from typing import List, Dict, Optional, Any
 from pathlib import Path
 from contextlib import asynccontextmanager
 
+# Load backend .env before importing authentication and application modules.
+from dotenv import load_dotenv
+_API_BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(dotenv_path=_API_BASE_DIR / '.env', override=False)
+
 
 _api_dir = str(Path(__file__).parent / "api")
 if _api_dir not in sys.path:
