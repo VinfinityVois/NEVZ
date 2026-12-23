@@ -1013,43 +1013,23 @@ def train_delay_model(req: dict = Body(default=None)):
 @router.post("/train/delay-model-from-db")
 def train_delay_model_from_db():
     """
-    1) Пересобрать samples из operations (факты)
-    2) Обучить GBR + IsolationForest
-    3) При N < 20 — честный отказ с analysis
+    Совместимый legacy route: перенаправляет обучение в versioned ML manager.
+    Не сохраняет demo-артефакты в общий production model_dir и не обходит holdout gate.
     """
-    path = get_db_path()
-    if load_operations_from_db is None:
-        return {
-            "success": False,
-            "status": "error",
-            "detail": "training_data_pipeline не установлен",
-        }
     try:
-        rows = load_operations_from_db(path)
-        samples, analysis = build_samples_from_rows(rows)
-        sync_samples_to_training_table(path, samples)
-
-        if len(samples) < 20:
-            return {
-                "success": False,
-                "status": "error",
-                "detail": analysis.get("message")
-                or f"Мало данных ({len(samples)}). Нужно ≥ 20 completed с actual_end.",
-                "analysis": analysis,
-            }
-
-        engine = get_engine()
-        result = engine.predictor.train_delay_model(historical=samples, save=True)
+        from ml_training_api import _manager
+        result = _manager().run(force=True)
         return {
-            "success": bool(result.get("success", True)),
             **result,
-            "analysis": analysis,
-            "samples": len(samples),
+            "success": bool(result.get("success")),
+            "samples": int(result.get("samples_total") or 0),
             "trained_at": datetime.now().isoformat(),
         }
-    except Exception as e:
-        logger.exception("train_delay_model_from_db")
-        return {"success": False, "status": "error", "detail": str(e)}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Managed delay-model training failed")
+        raise HTTPException(status_code=500, detail="Не удалось выполнить безопасный цикл обучения ML")
 
 
 @router.post("/training/feedback")
@@ -1096,23 +1076,31 @@ def training_feedback(payload: dict = Body(...)):
 
 @router.get("/models/status")
 def models_status():
-    """Статус загруженных ML-моделей"""
+    """Статус загруженных артефактов и доступности runtime — без ложных Active."""
     engine = get_engine()
     predictor = getattr(engine, "predictor", None)
+    try:
+        from ai.predictor import HAS_SKLEARN
+    except Exception:
+        HAS_SKLEARN = False
 
-    if predictor is None:
-        return {
-            "predictor_available": False,
-            "delay_model_loaded": False,
-            "anomaly_model_loaded": False
-        }
+    delay_loaded = bool(getattr(predictor, "delay_model", None)) if predictor is not None else False
+    anomaly_loaded = bool(getattr(predictor, "anomaly_model", None)) if predictor is not None else False
+    modules = engine.get_status().get("modules", {}) if engine is not None else {}
+    meta = getattr(predictor, "_delay_train_meta", {}) or {} if predictor is not None else {}
 
     return {
-        "predictor_available": True,
-        "delay_model_loaded": predictor.delay_model is not None,
-        "anomaly_model_loaded": predictor.anomaly_model is not None,
-        "model_dir": str(getattr(predictor, "model_dir", "")),
-        "has_sklearn": getattr(predictor, "delay_model", None) is not None or True
+        "predictor_available": predictor is not None,
+        "ml_runtime_available": bool(HAS_SKLEARN),
+        "delay_model_loaded": delay_loaded,
+        "anomaly_model_loaded": anomaly_loaded,
+        "rule_anomaly_detector_available": getattr(engine, "anomaly_detector", None) is not None,
+        "delay_training_samples": int(meta.get("samples") or 0),
+        "delay_model_trained_at": meta.get("trained_at"),
+        "feature_count": len(getattr(predictor, "FEATURE_NAMES", [])) if predictor is not None else 0,
+        "model_dir": str(getattr(predictor, "model_dir", "")) if predictor is not None else None,
+        "modules": modules,
+        "has_sklearn": bool(HAS_SKLEARN),
     }
 
 
