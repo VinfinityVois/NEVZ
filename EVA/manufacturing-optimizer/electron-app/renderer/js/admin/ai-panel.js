@@ -22,10 +22,23 @@ async function authFetch(url, options = {}) {
         throw new Error('Нет активной сессии. Выйдите и войдите в систему заново.');
     }
 
+    // Every diagnostic request must finish. A stalled local service must never
+    // leave the AI / ML workspace in a permanent loading state.
+    const requestOptions = { ...options };
+    const method = String(requestOptions.method || 'GET').toUpperCase();
+    // Read-only diagnostics get a short deadline. Training and other POST
+    // operations may legitimately take longer and receive a separate ceiling.
+    const defaultTimeout = method === 'GET' || method === 'HEAD' ? 10000 : 120000;
+    const timeoutMs = Math.max(1000, Number(requestOptions.timeout) || defaultTimeout);
+    delete requestOptions.timeout;
+    if (!requestOptions.signal && typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+        requestOptions.signal = AbortSignal.timeout(timeoutMs);
+    }
+
     return fetch(url, {
-        ...options,
+        ...requestOptions,
         headers: {
-            ...(options.headers || {}),
+            ...(requestOptions.headers || {}),
             Authorization: `Bearer ${auth.token}`
         }
     });
@@ -76,8 +89,8 @@ export class AIPanel {
         this.scenarioResults = null;
         this.scenarioRunInProgress = false;
         this.API_BASE = 'http://127.0.0.1:8000';
-        // Load training lifecycle state as soon as the admin AI panel is created.
-        Promise.resolve().then(() => this.loadTrainingManager());
+        // ML workspace data is loaded on demand when its tab is opened.
+        // Do not start protected API requests during application bootstrap.
     }
 
     
@@ -1175,9 +1188,9 @@ export class AIPanel {
         try {
             const response = await fetchWithRetry(
                 `${this.API_BASE}/ai/models/status`,
-                { timeout: 5000 },
-                5,
-                1200
+                { timeout: 6000 },
+                1,
+                0
             );
             if (!response.ok) {
                 const detail = await response.text().catch(() => '');
@@ -2150,7 +2163,7 @@ export class AIPanel {
 
     async getQwenStatus() {
         try {
-            const response = await fetchWithRetry(`${this.API_BASE}/ai/qwen/status`, { timeout: 7000 }, 2, 500);
+            const response = await fetchWithRetry(`${this.API_BASE}/ai/qwen/status`, { timeout: 6000 }, 1, 0);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             return await response.json();
         } catch (error) {
