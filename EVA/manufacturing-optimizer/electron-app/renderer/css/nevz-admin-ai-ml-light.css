@@ -877,3 +877,515 @@ html[data-theme="light"] .nv-ai-rec-scroll {
     max-height: min(480px, 60vh) !important;
   }
 }
+
+
+/* === Layout fixes: diag grid equal height, rec scroll, bottleneck full width === */
+html[data-theme="light"] .nevz-ai-live-results {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+html[data-theme="light"] .nevz-ai-diag-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+@media (max-width: 900px) {
+  html[data-theme="light"] .nevz-ai-diag-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+html[data-theme="light"] .nevz-ai-diag-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 168px;
+  height: 100%;
+  background: #fff !important;
+  border: 1px solid #e8eef5 !important;
+  border-radius: 14px !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+  overflow: hidden;
+}
+
+html[data-theme="light"] .nevz-ai-diag-card .card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  background: #f8fafc;
+  border-bottom: 1px solid #eef2f7;
+  flex: 0 0 auto;
+}
+
+html[data-theme="light"] .nevz-ai-diag-card .card-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+html[data-theme="light"] .nevz-ai-diag-card .nevz-ai-section-body {
+  flex: 1 1 auto;
+  padding: 14px 16px;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.45;
+  min-height: 72px;
+}
+
+/* Recommendations: fixed max height, body scrolls */
+html[data-theme="light"] .nevz-ai-rec-card {
+  display: flex;
+  flex-direction: column;
+  /* max-height removed: stretch with neighbors */
+  background: #fff !important;
+  border: 1px solid #e8eef5 !important;
+  border-radius: 14px !important;
+  overflow: hidden;
+}
+
+html[data-theme="light"] .nevz-ai-rec-card .card-header {
+  flex: 0 0 auto;
+  padding: 14px 16px;
+  background: #f8fafc;
+  border-bottom: 1px solid #eef2f7;
+}
+
+html[data-theme="light"] .nevz-ai-rec-card .nevz-ai-rec-scroll,
+html[data-theme="light"] #aiRecommendations.nevz-ai-rec-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  /* max-height removed */
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 16px 16px;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+html[data-theme="light"] .nevz-ai-rec-card .nevz-ai-rec-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+html[data-theme="light"] .nevz-ai-rec-card .nevz-ai-rec-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+/* Bottleneck analysis: full width */
+html[data-theme="light"] .nevz-ai-bottleneck-full {
+  width: 100%;
+  background: #fff !important;
+  border: 1px solid #e8eef5 !important;
+  border-radius: 14px !important;
+  overflow: hidden;
+}
+html[data-theme="light"] .nevz-ai-bottleneck-full .card-header {
+  padding: 14px 16px;
+  background: #f8fafc;
+  border-bottom: 1px solid #eef2f7;
+}
+html[data-theme="light"] .nevz-ai-bottleneck-full .nevz-ai-section-body {
+  padding: 14px 16px 18px;
+}
+
+/* System status: two-column layout, model cards */
+html[data-theme="light"] .nevz-ai-status-card {
+  background: #fff !important;
+  border: 1px solid #e8eef5 !important;
+  border-radius: 16px !important;
+  overflow: hidden;
+}
+html[data-theme="light"] .nevz-ai-status-card > .card-header {
+  padding: 14px 18px;
+  background: #fff;
+  border-bottom: 1px solid #eef2f7;
+}
+html[data-theme="light"] .nevz-ai-status-card-body {
+  padding: 16px 18px 20px;
+}
+html[data-theme="light"] .nevz-ai-system-status-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.85fr) minmax(0, 1.4fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 960px) {
+  html[data-theme="light"] .nevz-ai-system-status-grid {
+    grid-template-columns: 1fr;
+  }
+}
+html[data-theme="light"] .nevz-ai-system-status-item {
+  background: #f8fafc;
+  border: 1px solid #e8eef5;
+  border-radius: 14px;
+  padding: 16px;
+  min-height: 120px;
+}
+html[data-theme="light"] .nevz-ai-system-status-heading {
+  margin: 0 0 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+html[data-theme="light"] .nevz-ai-system-status-value {
+  color: #0f172a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Model status cards injected into #aiModelStatus */
+html[data-theme="light"] #aiModelStatus {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+html[data-theme="light"] #aiModelStatus .ml-status-card,
+html[data-theme="light"] #aiModelStatus > div,
+html[data-theme="light"] #aiModelStatus article {
+  background: #fff;
+  border: 1px solid #e8eef5;
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+html[data-theme="light"] #aiModelStatus h4,
+html[data-theme="light"] #aiModelStatus strong {
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 700;
+}
+html[data-theme="light"] #aiModelStatus p,
+html[data-theme="light"] #aiModelStatus small {
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* Tech diagnostics buttons: replace raw play look */
+html[data-theme="light"] #aiModelStatus button,
+html[data-theme="light"] #aiModelStatus .tech-diag-btn,
+html[data-theme="light"] #aiModelStatus [class*="diag"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+  min-height: 36px;
+  padding: 8px 14px;
+  color: #0f172a !important;
+  background: #fff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 10px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+html[data-theme="light"] #aiModelStatus button:hover {
+  background: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* Semantic play/chevron without raw play glyph issues in CI */
+html[data-theme="light"] .nv-icon-play::before,
+html[data-theme="light"] .icon-play::before {
+  content: "";
+  display: inline-block;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 5px 0 5px 8px;
+  border-color: transparent transparent transparent #64748b;
+  margin-right: 2px;
+}
+
+
+/* System status refined cards */
+html[data-theme="light"] .nevz-ai-engine-col {
+  background: #fff !important;
+  border: 1px solid #e8eef5 !important;
+  border-radius: 14px !important;
+  min-height: 220px;
+}
+html[data-theme="light"] .nevz-ai-models-col {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  min-height: 0;
+}
+html[data-theme="light"] .nevz-ai-models-col > .nevz-ai-system-status-heading {
+  margin: 0 0 12px 4px;
+}
+html[data-theme="light"] #aiModelStatus.nevz-ai-model-cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+html[data-theme="light"] #aiModelStatus.nevz-ai-model-cards > * {
+  background: #fff;
+  border: 1px solid #e8eef5;
+  border-radius: 12px;
+  padding: 12px 14px 10px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+html[data-theme="light"] #aiModelStatus .status-ok,
+html[data-theme="light"] #aiModelStatus .is-ok {
+  color: #16a34a;
+  font-weight: 650;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+html[data-theme="light"] #aiModelStatus .status-error,
+html[data-theme="light"] #aiModelStatus .is-error {
+  color: #dc2626;
+  font-weight: 650;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+html[data-theme="light"] #aiModelStatus code,
+html[data-theme="light"] #aiModelStatus .mono {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  color: #64748b;
+  background: #f1f5f9;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+
+/* === Diag + Recommendations side-by-side: equal height === */
+html[data-theme="light"] .nevz-ai-diag-rec-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+@media (max-width: 1100px) {
+  html[data-theme="light"] .nevz-ai-diag-rec-row {
+    grid-template-columns: 1fr;
+  }
+}
+html[data-theme="light"] .nevz-ai-diag-rec-row .nevz-ai-diag-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+  height: 100%;
+}
+@media (max-width: 700px) {
+  html[data-theme="light"] .nevz-ai-diag-rec-row .nevz-ai-diag-grid {
+    grid-template-columns: 1fr;
+  }
+}
+html[data-theme="light"] .nevz-ai-diag-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 150px;
+  height: 100%;
+  background: #fff !important;
+  border: 1px solid #e8eef5 !important;
+  border-radius: 14px !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+  overflow: hidden;
+}
+html[data-theme="light"] .nevz-ai-diag-card .card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  border-bottom: 1px solid #eef2f7;
+  flex: 0 0 auto;
+}
+html[data-theme="light"] .nevz-ai-diag-card .nevz-ai-section-body {
+  flex: 1 1 auto;
+  padding: 12px 14px;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* Recommendations matches full height of left 2x2 */
+html[data-theme="light"] .nevz-ai-diag-rec-row .nevz-ai-rec-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  background: #fff !important;
+  border: 1px solid #e8eef5 !important;
+  border-radius: 14px !important;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+}
+html[data-theme="light"] .nevz-ai-diag-rec-row .nevz-ai-rec-card .card-header {
+  flex: 0 0 auto;
+  padding: 12px 14px;
+  background: #f8fafc;
+  border-bottom: 1px solid #eef2f7;
+}
+html[data-theme="light"] .nevz-ai-diag-rec-row .nevz-ai-rec-scroll,
+html[data-theme="light"] .nevz-ai-diag-rec-row #aiRecommendations.nevz-ai-rec-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 14px 14px;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+/* === ML Models status cards with SVG icons === */
+html[data-theme="light"] .nevz-ml-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #fff;
+  border: 1px solid #e8eef5;
+  border-radius: 14px;
+  padding: 14px 14px 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+html[data-theme="light"] .nevz-ml-card:hover {
+  border-color: #d0d7e2;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+}
+html[data-theme="light"] .nevz-ml-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+html[data-theme="light"] .nevz-ml-card-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: #eff6ff;
+  color: #2563eb;
+}
+html[data-theme="light"] .nevz-ml-card-icon.is-ok {
+  background: #ecfdf5;
+  color: #059669;
+}
+html[data-theme="light"] .nevz-ml-card-icon.is-error {
+  background: #fef2f2;
+  color: #dc2626;
+}
+html[data-theme="light"] .nevz-ml-card-icon.is-warn {
+  background: #fffbeb;
+  color: #d97706;
+}
+html[data-theme="light"] .nevz-ml-card-icon svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+html[data-theme="light"] .nevz-ml-card-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+html[data-theme="light"] .nevz-ml-card-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+html[data-theme="light"] .nevz-ml-card-status.is-ok { color: #059669; }
+html[data-theme="light"] .nevz-ml-card-status.is-error { color: #dc2626; }
+html[data-theme="light"] .nevz-ml-card-status.is-warn { color: #d97706; }
+html[data-theme="light"] .nevz-ml-card-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+html[data-theme="light"] .nevz-ml-card-title {
+  margin: 0 0 4px;
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+html[data-theme="light"] .nevz-ml-card-desc {
+  margin: 0;
+  color: #64748b;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+html[data-theme="light"] .nevz-ml-card-key {
+  margin-top: 6px;
+  display: inline-block;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  color: #64748b;
+  background: #f1f5f9;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+html[data-theme="light"] .nevz-ml-card-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+  min-height: 36px;
+  padding: 8px 12px;
+  color: #0f172a !important;
+  background: #f8fafc !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 10px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer;
+  text-align: left;
+}
+html[data-theme="light"] .nevz-ml-card-action:hover {
+  background: #fff !important;
+  border-color: #cbd5e1 !important;
+}
+html[data-theme="light"] .nevz-ml-card-action svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  color: #64748b;
+}
+html[data-theme="light"] #aiModelStatus.nevz-ai-model-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+html[data-theme="light"] .nevz-ml-models-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+  padding: 10px 12px;
+  background: linear-gradient(180deg, #f8fafc, #f1f5f9);
+  border: 1px solid #e8eef5;
+  border-radius: 12px;
+  font-size: 12.5px;
+  color: #475569;
+}
+html[data-theme="light"] .nevz-ml-models-summary strong {
+  color: #0f172a;
+  font-weight: 750;
+}
