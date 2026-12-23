@@ -254,7 +254,7 @@ def main() -> int:
                     )
                     actual_end = (
                         actual_start + timedelta(hours=duration_hours, minutes=actual_extra_minutes)
-                        if actual_start else None
+                        if is_completed and actual_start else None
                     )
 
                     # Заполняем обе стороны цепочки зависимостей.
