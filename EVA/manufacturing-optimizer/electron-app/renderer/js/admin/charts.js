@@ -52,14 +52,19 @@ export class ChartsManager {
 
         // ===== 2. ПОЛУЧЕНИЕ КОНТЕКСТА И НАСТРОЙКА РАЗМЕРОВ =====
         const ctx = canvas.getContext('2d');
-        
-        // Устанавливаем размеры canvas на основе его отображаемого размера
-        // Это важно для чёткой отрисовки на экранах с разным DPI
-        const width = canvas.offsetWidth || 400;   // ширина по умолчанию 400px
-        const height = canvas.height = 200;        // фиксированная высота 200px
-        canvas.width = width;
-        
-        // Очищаем canvas перед отрисовкой
+
+        // Use the real CSS box for both axes so circular arcs stay circular
+        // at every responsive size and device-pixel ratio.
+        const rect = canvas.getBoundingClientRect();
+        const width = Math.max(1, Math.round(rect.width || canvas.offsetWidth || 400));
+        const height = Math.max(1, Math.round(rect.height || 200));
+        const pixelRatio = Math.max(1, Number(window.devicePixelRatio) || 1);
+
+        canvas.width = Math.round(width * pixelRatio);
+        canvas.height = Math.round(height * pixelRatio);
+        ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+        // Clear in CSS pixels after applying the high-DPI transform.
         ctx.clearRect(0, 0, width, height);
 
         // ===== 3. ПОДСЧЁТ КОЛИЧЕСТВА ОПЕРАЦИЙ ПО СТАТУСАМ =====
