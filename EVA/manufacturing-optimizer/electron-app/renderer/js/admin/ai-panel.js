@@ -602,6 +602,124 @@ export class AIPanel {
         `;
     }
 
+    async detectAndReplan(currentPlan, operations, brigades = [], resources = []) {
+        const planTasks = Array.isArray(currentPlan?.tasks) ? currentPlan.tasks : [];
+        if (!planTasks.length) {
+            return { success: false, status: 'unavailable', message: 'Нет построенного плана для сопоставления с фактом.' };
+        }
+
+        const normalizeId = (value) => String(value ?? '').replace(/^T/i, '').trim();
+        const byNumber = new Map((operations || []).map((operation) => [
+            normalizeId(operation.op_number ?? operation.id),
+            operation
+        ]));
+        const actualTasks = [];
+        for (const planned of planTasks) {
+            const operation = byNumber.get(normalizeId(planned.id ?? planned.op_number));
+            if (!operation) continue;
+            const sourceStatus = String(operation.status || 'pending').toLowerCase();
+            const status = ['completed', 'in_progress', 'blocked', 'delayed'].includes(sourceStatus)
+                ? sourceStatus
+                : 'planned';
+            actualTasks.push({
+                id: String(planned.id ?? planned.op_number),
+                status,
+                progress: status === 'completed'
+                    ? 1
+                    : Math.min(1, Math.max(0, Number(operation.progress) || (status === 'in_progress' ? 0.25 : 0))),
+                actual_start: operation.actual_start || null,
+                actual_end: operation.actual_end || null,
+                reported_at: operation.updated_at || new Date().toISOString(),
+                delay_reason: operation.delay_reason || operation.block_reason || null,
+                blocked_by: operation.blocked_by == null ? null : String(operation.blocked_by)
+            });
+        }
+
+        if (!actualTasks.length) {
+            return {
+                success: true,
+                status: 'ok',
+                message: 'В плане нет операций с сопоставленными фактическими записями.',
+                anomalies: { details: [], summary: {} },
+                matched_operations: 0
+            };
+        }
+
+        try {
+            const response = await authFetch(`${this.API_BASE}/ai/detect-and-replan`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    current_plan: currentPlan,
+                    actual_tasks: actualTasks,
+                    brigades: (brigades || []).map((brigade) => ({
+                        id: String(brigade.id),
+                        name: String(brigade.name || ('Бригада ' + brigade.id)),
+                        skills: Array.isArray(brigade.skills) ? brigade.skills : [],
+                        capacity: Math.max(0, Number(brigade.capacity ?? brigade.max_capacity) || 0)
+                    })),
+                    resources: (resources || []).map((resource) => ({
+                        id: String(resource.id),
+                        name: String(resource.name || resource.id),
+                        type: String(resource.type || 'equipment'),
+                        capacity: Math.max(0, Number(resource.capacity) || 1)
+                    })),
+                    timestamp: new Date().toISOString()
+                })
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                throw new Error(payload.detail || `Rule anomaly engine HTTP ${response.status}`);
+            }
+            return { ...payload, matched_operations: actualTasks.length };
+        } catch (error) {
+            console.warn('detectAndReplan failed:', error);
+            return { success: false, status: 'error', message: error.message, matched_operations: actualTasks.length };
+        }
+    }
+
+    renderRuleAnomalies(containerId, result) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        if (!result || result.success === false) {
+            container.innerHTML = `<div class="nevz-ai-empty-state is-warning" role="status">${escapeHtml(result?.message || 'Rule-based anomaly engine недоступен')}</div>`;
+            return;
+        }
+        const anomalySet = result.anomalies || {};
+        const details = Array.isArray(anomalySet.details) ? anomalySet.details : [];
+        const status = String(result.status || anomalySet.status || 'ok');
+        const statusLabel = status === 'replanned' ? 'Подготовлено перепланирование'
+            : status === 'critical' ? 'Критические отклонения'
+            : status === 'warning' ? 'Есть предупреждения'
+            : 'Критических отклонений не найдено';
+        const rows = details.slice(0, 30).map((item) => `
+            <article class="nevz-ai-anomaly-item">
+                <div class="nevz-ai-anomaly-copy">
+                    <strong>Операция ${escapeHtml(item.task_id || '—')} · ${escapeHtml(item.type || 'Отклонение')}</strong>
+                    <span>${escapeHtml(item.reason || item.message || 'Требуется проверка')}</span>
+                    ${item.suggestion ? `<small>${escapeHtml(item.suggestion)}</small>` : ''}
+                </div>
+                <span class="nevz-ai-anomaly-score">${escapeHtml(item.severity || 'info')}</span>
+            </article>`).join('');
+        const summary = anomalySet.summary || {};
+        const summaryText = [
+            Number(summary.delayed) ? 'задержки: ' + summary.delayed : '',
+            Number(summary.blocked) ? 'блокировки: ' + summary.blocked : '',
+            Number(summary.stalled) ? 'застои: ' + summary.stalled : '',
+            Number(summary.overdue_critical) ? 'критические сроки: ' + summary.overdue_critical : ''
+        ].filter(Boolean).join(' · ');
+        container.innerHTML = `
+            <div class="nevz-ai-rule-anomaly-result is-${escapeHtml(status)}">
+                <strong>${escapeHtml(result.message || anomalySet.message || statusLabel)}</strong>
+                <span>Сопоставлено операций: ${Number(result.matched_operations) || 0} · ${escapeHtml(summaryText || statusLabel)}</span>
+                ${rows ? `<div class="nevz-ai-anomaly-list">${rows}</div>` : '<p class="nevz-ai-anomaly-footer">Все сопоставленные операции находятся в пределах контрольных правил.</p>'}
+                ${result.new_plan ? '<p class="nevz-ai-anomaly-footer">Сформирован вариант нового плана. Он не сохранён в производственную БД.</p>' : ''}
+            </div>`;
+    }
+
     async detectAnomalies() {
         try {
             const response = await authFetch(`${this.API_BASE}/ai/anomalies/detect`, {
