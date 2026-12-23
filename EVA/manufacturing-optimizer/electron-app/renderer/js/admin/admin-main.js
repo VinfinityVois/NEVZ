@@ -123,6 +123,9 @@ function applyBootstrapCache(cache) {
     workers: AdminState.workers.length,
     at: cache.loadedAt,
   });
+  window.dispatchEvent(new CustomEvent('nevz:admin-data-updated', {
+    detail: { operations: ops.length, brigades: AdminState.brigades.length, workers: AdminState.workers.length }
+  }));
   return ops.length > 0 || AdminState.brigades.length > 0;
 }
 
@@ -200,6 +203,7 @@ async function hydrateUiFromBootstrapCache() {
     } catch (e) {
       console.warn('AI recs after bootstrap', e);
     }
+    window.dispatchEvent(new CustomEvent('nevz:admin-data-updated'));
   } finally {
     hideLoading();
   }
