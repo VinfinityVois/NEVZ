@@ -844,3 +844,889 @@ html[data-theme="light"] .admin-layout .nav-schedule-link:focus-visible {
 @media (max-width:760px) {
   .admin-layout .nav-schedule-link { margin-left:38px; min-height:38px; }
 }
+
+
+/* ─────────────────────────────────────────────────────────────
+   NEVZ UX pass 2 — operations, resource cards, schedule workspace,
+   Qwen viewport, toast stack and compact sidebar.
+   ───────────────────────────────────────────────────────────── */
+
+/* Operations: take the remaining viewport height instead of stopping at 68vh. */
+#operations-tab.tab-pane.active {
+  display:flex !important;
+  flex-direction:column !important;
+  width:100%;
+  height:calc(100dvh - 148px);
+  min-height:480px;
+  max-height:calc(100dvh - 148px);
+  overflow:hidden;
+}
+#operations-tab .table-toolbar,
+#operations-tab .nevz-bulk-toolbar,
+#operations-tab .pagination { flex:0 0 auto; }
+#operations-tab #operationsTableContainer,
+#operations-tab .table-container {
+  display:block;
+  flex:1 1 auto !important;
+  width:100%;
+  min-width:0;
+  min-height:180px;
+  height:auto !important;
+  max-height:none !important;
+  overflow:auto !important;
+  overscroll-behavior:contain;
+}
+#operations-tab #operationsTableContainer table { min-height:100%; }
+#operations-tab #operationsTableContainer thead th { position:sticky; top:0; z-index:5; }
+#operations-tab #operationsPagination { margin-top:8px; }
+@media (max-width:760px) {
+  #operations-tab.tab-pane.active {
+    height:calc(100dvh - 125px);
+    min-height:410px;
+    max-height:calc(100dvh - 125px);
+  }
+  #operations-tab #operationsTableContainer { min-height:150px; }
+}
+
+/* Semantic operation badges — explicit status hooks survive older generic styles. */
+#operations-tab .status-badge,
+#operations-tab .status-badge[data-status],
+#operations-tab .status-badge[class*="status-"] {
+  display:inline-flex !important;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  min-height:27px;
+  padding:5px 10px !important;
+  border:1px solid transparent !important;
+  border-radius:999px !important;
+  font-size:11px !important;
+  font-weight:800 !important;
+  line-height:1.15;
+  white-space:nowrap;
+  box-shadow:none !important;
+}
+#operations-tab .status-badge.completed,
+#operations-tab .status-badge.status-completed,
+#operations-tab .status-badge[data-status="completed"],
+#operations-tab .status-completed {
+  color:#087a46 !important;
+  background:#dcfce7 !important;
+  border-color:#a7e8bf !important;
+}
+#operations-tab .status-badge.in_progress,
+#operations-tab .status-badge.status-in_progress,
+#operations-tab .status-badge[data-status="in_progress"] {
+  color:#1553a4 !important;
+  background:#dbeafe !important;
+  border-color:#b7d4ff !important;
+}
+#operations-tab .status-badge.pending,
+#operations-tab .status-badge.status-pending,
+#operations-tab .status-badge[data-status="pending"] {
+  color:#8a5a08 !important;
+  background:#fff1c7 !important;
+  border-color:#f1d78f !important;
+}
+#operations-tab .status-badge.blocked,
+#operations-tab .status-badge.status-blocked,
+#operations-tab .status-badge[data-status="blocked"] {
+  color:#a42636 !important;
+  background:#ffe2e5 !important;
+  border-color:#f5bac2 !important;
+}
+#operations-tab .status-badge.cancelled,
+#operations-tab .status-badge.status-cancelled,
+#operations-tab .status-badge[data-status="cancelled"] {
+  color:#566579 !important;
+  background:#edf1f5 !important;
+  border-color:#d6dee7 !important;
+}
+html[data-theme="dark"] #operations-tab .status-badge.completed,
+html[data-theme="dark"] #operations-tab .status-badge.status-completed,
+html[data-theme="dark"] #operations-tab .status-badge[data-status="completed"] {
+  color:#a4f0c5 !important;
+  background:rgba(31,157,94,.20) !important;
+  border-color:rgba(75,210,139,.32) !important;
+}
+html[data-theme="dark"] #operations-tab .status-badge.in_progress,
+html[data-theme="dark"] #operations-tab .status-badge.status-in_progress,
+html[data-theme="dark"] #operations-tab .status-badge[data-status="in_progress"] {
+  color:#b9d5ff !important;
+  background:rgba(64,126,220,.20) !important;
+  border-color:rgba(104,160,245,.32) !important;
+}
+html[data-theme="dark"] #operations-tab .status-badge.pending,
+html[data-theme="dark"] #operations-tab .status-badge.status-pending,
+html[data-theme="dark"] #operations-tab .status-badge[data-status="pending"] {
+  color:#f7d58d !important;
+  background:rgba(196,139,36,.19) !important;
+  border-color:rgba(230,177,73,.3) !important;
+}
+html[data-theme="dark"] #operations-tab .status-badge.blocked,
+html[data-theme="dark"] #operations-tab .status-badge.status-blocked,
+html[data-theme="dark"] #operations-tab .status-badge[data-status="blocked"] {
+  color:#ffb7bd !important;
+  background:rgba(200,63,79,.2) !important;
+  border-color:rgba(233,104,121,.32) !important;
+}
+
+/* Brigade group cards — stronger hierarchy, clear capacity and compact previews. */
+#brigade-groups-tab .groups-header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:14px;
+  margin-bottom:18px;
+  padding:14px 16px;
+  border:1px solid var(--nv-border);
+  border-radius:15px;
+  background:var(--nv-surface);
+  box-shadow:var(--nv-shadow-sm);
+}
+#brigade-groups-tab .groups-stats { display:flex; flex-wrap:wrap; gap:9px; }
+#brigade-groups-tab .groups-stats .stat-badge {
+  display:flex;
+  align-items:baseline;
+  gap:7px;
+  min-width:90px;
+  padding:9px 12px;
+  border:1px solid var(--nv-border);
+  border-radius:10px;
+  background:var(--nv-surface-2);
+}
+#brigade-groups-tab .groups-stats .stat-value { color:var(--nv-text); font-size:19px; font-weight:850; }
+#brigade-groups-tab .groups-stats .stat-label { color:var(--nv-muted); font-size:11px; font-weight:700; }
+#brigade-groups-tab .groups-grid {
+  display:grid !important;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));
+  align-items:stretch;
+  gap:16px;
+}
+#brigade-groups-tab .group-card {
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  padding:17px;
+  overflow:hidden;
+  border:1px solid var(--nv-border) !important;
+  border-radius:17px !important;
+  color:var(--nv-text) !important;
+  background:var(--nv-surface) !important;
+  box-shadow:var(--nv-shadow-sm) !important;
+  transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease;
+}
+#brigade-groups-tab .group-card::before {
+  position:absolute;
+  inset:0 0 auto;
+  height:3px;
+  content:"";
+  background:linear-gradient(90deg,var(--nv-brand),var(--nv-cyan));
+}
+#brigade-groups-tab .group-card:hover {
+  transform:translateY(-2px);
+  border-color:var(--nv-border-strong) !important;
+  box-shadow:var(--nv-shadow-md) !important;
+}
+#brigade-groups-tab .group-card-header {
+  display:grid;
+  grid-template-columns:44px minmax(0,1fr) auto;
+  align-items:center;
+  gap:11px;
+  min-width:0;
+  padding:2px 0 14px;
+  border-bottom:1px solid var(--nv-border);
+}
+#brigade-groups-tab .group-icon {
+  display:grid;
+  place-items:center;
+  width:44px;
+  height:44px;
+  border:1px solid color-mix(in srgb,var(--nv-brand) 28%,var(--nv-border));
+  border-radius:13px;
+  color:var(--nv-brand);
+  background:color-mix(in srgb,var(--nv-brand) 9%,var(--nv-surface-2));
+}
+#brigade-groups-tab .group-icon svg { width:23px; height:23px; }
+#brigade-groups-tab .group-title-section { min-width:0; }
+#brigade-groups-tab .group-name { margin:0; color:var(--nv-text) !important; font-size:16px; font-weight:850; line-height:1.3; overflow-wrap:anywhere; }
+#brigade-groups-tab .group-description {
+  margin:4px 0 0;
+  color:var(--nv-muted) !important;
+  font-size:11px;
+  line-height:1.45;
+}
+#brigade-groups-tab .group-actions { display:flex; gap:5px; }
+#brigade-groups-tab .group-actions .action-btn {
+  display:grid;
+  place-items:center;
+  width:34px;
+  height:34px;
+  border:1px solid var(--nv-border);
+  border-radius:9px;
+  color:var(--nv-muted);
+  background:var(--nv-surface-2);
+}
+#brigade-groups-tab .group-actions .action-btn:hover { color:var(--nv-brand); border-color:var(--nv-brand); }
+#brigade-groups-tab .group-actions .action-btn.danger:hover { color:#c5374b; border-color:#e5aab3; background:#fff0f2; }
+#brigade-groups-tab .group-stats-panel {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+  margin:13px 0;
+}
+#brigade-groups-tab .group-stats-panel .stat-item {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+  padding:9px 8px;
+  border:1px solid var(--nv-border);
+  border-radius:10px;
+  background:var(--nv-surface-2);
+}
+#brigade-groups-tab .group-stats-panel .stat-icon {
+  display:grid;
+  place-items:center;
+  width:29px;
+  height:29px;
+  flex:0 0 auto;
+  border-radius:9px;
+  background:color-mix(in srgb,var(--nv-brand) 11%,var(--nv-surface));
+}
+#brigade-groups-tab .stat-number { color:var(--nv-text) !important; font-size:16px; font-weight:850; line-height:1.1; }
+#brigade-groups-tab .stat-text { color:var(--nv-muted) !important; font-size:10px !important; font-weight:700; }
+#brigade-groups-tab .group-capacity-bar {
+  position:relative;
+  height:27px;
+  margin:0 0 15px;
+  overflow:hidden;
+  border:1px solid var(--nv-border);
+  border-radius:8px;
+  background:var(--nv-surface-3) !important;
+}
+#brigade-groups-tab .group-capacity-bar .capacity-fill { height:100%; border-radius:7px; }
+#brigade-groups-tab .group-capacity-bar .capacity-fill.low { background:#25a66a !important; }
+#brigade-groups-tab .group-capacity-bar .capacity-fill.medium { background:#d69b31 !important; }
+#brigade-groups-tab .group-capacity-bar .capacity-fill.high { background:#d64d5d !important; }
+#brigade-groups-tab .capacity-label {
+  position:absolute;
+  inset:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  color:var(--nv-text) !important;
+  font-size:10px;
+  font-weight:850;
+  text-shadow:0 1px 3px rgba(0,0,0,.25) !important;
+}
+#brigade-groups-tab .group-brigades-section { display:flex; flex:1 1 auto; flex-direction:column; min-height:0; }
+#brigade-groups-tab .group-brigades-section .section-header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  margin:0 0 8px;
+}
+#brigade-groups-tab .group-brigades-section .section-header h4 { margin:0; color:var(--nv-text); font-size:12px; font-weight:850; }
+#brigade-groups-tab .brigades-list { display:grid; gap:7px; }
+#brigade-groups-tab .group-brigade-item {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:9px;
+  min-width:0;
+  padding:9px 10px;
+  border:1px solid var(--nv-border);
+  border-radius:10px;
+  color:var(--nv-text-soft) !important;
+  background:var(--nv-surface-2) !important;
+}
+#brigade-groups-tab .more-brigades,
+#brigade-groups-tab .no-brigades {
+  padding:12px;
+  border:1px dashed var(--nv-border-strong);
+  border-radius:10px;
+  color:var(--nv-muted) !important;
+  background:var(--nv-surface-2) !important;
+  text-align:center;
+}
+#brigade-groups-tab .group-card-footer {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-top:14px;
+  padding-top:13px;
+  border-top:1px solid var(--nv-border);
+}
+#brigade-groups-tab .group-card-footer .btn { flex:1 1 auto; min-width:120px; justify-content:center; }
+@media (max-width:600px) {
+  #brigade-groups-tab .group-stats-panel { grid-template-columns:1fr; }
+  #brigade-groups-tab .groups-header { align-items:stretch; }
+}
+
+/* Qwen: a full-height chat workspace with an independently scrolling transcript. */
+#ai-tab #ai-qwen.nv-subtab-panel:not([hidden]) { min-height:0; }
+#ai-tab #ai-qwen .qwen-assistant-panel {
+  display:flex !important;
+  flex-direction:column;
+  gap:12px;
+  width:100%;
+  height:calc(100dvh - 190px);
+  min-height:560px;
+  max-height:none;
+  margin:0;
+  padding:18px;
+  overflow:hidden;
+  border:1px solid var(--nv-border);
+  border-radius:17px;
+  color:var(--nv-text);
+  background:var(--nv-surface);
+  box-shadow:var(--nv-shadow-sm);
+}
+#ai-tab #ai-qwen .qwen-assistant-header {
+  display:flex;
+  flex:0 0 auto;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:14px;
+}
+#ai-tab #ai-qwen .qwen-assistant-header h3 { margin:4px 0 5px; color:var(--nv-text); font-size:18px; }
+#ai-tab #ai-qwen .qwen-assistant-header p { margin:0; color:var(--nv-muted); font-size:12px; line-height:1.5; }
+#ai-tab #ai-qwen #qwenStatus { flex:0 0 auto; }
+#ai-tab #ai-qwen .qwen-prompt-templates {
+  flex:0 0 auto;
+  padding:12px;
+  border:1px solid var(--nv-border);
+  border-radius:12px;
+  background:var(--nv-surface-2);
+}
+.qwen-prompt-templates-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:9px; }
+.qwen-prompt-templates-heading strong { color:var(--nv-text); font-size:12px; }
+.qwen-prompt-templates-heading span { color:var(--nv-muted); font-size:10px; }
+.qwen-prompt-template-list { display:flex; flex-wrap:wrap; gap:7px; }
+.qwen-prompt-template {
+  min-height:31px;
+  padding:6px 10px;
+  border:1px solid var(--nv-border);
+  border-radius:999px;
+  color:var(--nv-text-soft);
+  background:var(--nv-surface);
+  font-size:10px;
+  font-weight:750;
+  cursor:pointer;
+  transition:border-color .15s ease,background .15s ease,color .15s ease;
+}
+.qwen-prompt-template:hover,
+.qwen-prompt-template:focus-visible {
+  color:var(--nv-brand-strong);
+  border-color:var(--nv-brand);
+  background:var(--nv-surface-3);
+}
+#ai-tab #ai-qwen .qwen-messages {
+  flex:1 1 auto !important;
+  min-height:120px;
+  max-height:none !important;
+  height:auto !important;
+  overflow-y:auto !important;
+  overscroll-behavior:contain;
+  padding:14px;
+  border:1px solid var(--nv-border);
+  border-radius:13px;
+  background:var(--nv-bg-elevated);
+}
+#ai-tab #ai-qwen .qwen-message { max-width:min(900px,92%); margin-bottom:12px; }
+#ai-tab #ai-qwen .qwen-composer {
+  display:grid;
+  flex:0 0 auto;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:end;
+  gap:10px;
+}
+#ai-tab #ai-qwen .qwen-composer textarea { min-height:52px; max-height:140px; resize:vertical; }
+#ai-tab #ai-qwen .qwen-composer button { min-height:48px; }
+#ai-tab #ai-qwen .qwen-setup-hint { flex:0 0 auto; color:var(--nv-muted); font-size:10px; }
+@media (max-width:760px) {
+  #ai-tab #ai-qwen .qwen-assistant-panel { height:calc(100dvh - 150px); min-height:480px; padding:12px; }
+  #ai-tab #ai-qwen .qwen-prompt-template-list { flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px; }
+  #ai-tab #ai-qwen .qwen-prompt-template { flex:0 0 auto; }
+  #ai-tab #ai-qwen .qwen-composer { grid-template-columns:minmax(0,1fr); }
+  #ai-tab #ai-qwen .qwen-composer button { width:100%; }
+}
+
+/* Password form replaces terminal snippets with guarded input fields. */
+#settings-tab .settings-password-form {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  margin:15px 0;
+}
+#settings-tab .settings-password-field {
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  min-width:0;
+  padding:13px;
+  border:1px solid var(--nv-border);
+  border-radius:12px;
+  background:var(--nv-surface-2);
+}
+#settings-tab .settings-password-field label { color:var(--nv-text); font-size:12px; font-weight:800; }
+#settings-tab .settings-password-field input { width:100%; min-height:42px; }
+#settings-tab .settings-password-field small { color:var(--nv-muted); font-size:10px; line-height:1.45; }
+#settings-tab .settings-password-actions {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:9px;
+  grid-column:1/-1;
+}
+#settings-tab .settings-password-result {
+  grid-column:1/-1;
+  padding:13px;
+  border:1px solid color-mix(in srgb,var(--nv-success) 35%,var(--nv-border));
+  border-radius:12px;
+  background:color-mix(in srgb,var(--nv-success) 6%,var(--nv-surface));
+}
+#settings-tab .settings-password-result[hidden] { display:none !important; }
+#settings-tab .settings-password-result-heading { display:flex; flex-direction:column; gap:3px; margin-bottom:9px; }
+#settings-tab .settings-password-result-heading strong { color:var(--nv-success); font-size:13px; }
+#settings-tab .settings-password-result-heading span,
+#settings-tab .settings-password-copy-status { color:var(--nv-muted); font-size:10px; }
+#settings-tab .settings-password-hash { width:100%; min-height:42px; font-family:"JetBrains Mono",monospace; font-size:11px; }
+@media (max-width:700px) { #settings-tab .settings-password-form { grid-template-columns:1fr; } }
+
+/* Brigade schedule editor — calendar grid, resource drawer, drag targets and edit dialog. */
+#brigades-tab #brigadeScheduleBoard { width:100%; min-width:0; }
+#brigades-tab .nevz-brigade-calendar-topbar {
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:14px;
+  margin:0 0 12px;
+  padding:15px 17px;
+  border:1px solid var(--nv-border);
+  border-radius:14px;
+  background:var(--nv-surface);
+  box-shadow:var(--nv-shadow-sm);
+}
+#brigades-tab .nevz-brigade-calendar-title { min-width:0; }
+#brigades-tab .nevz-calendar-eyebrow { color:var(--nv-muted); font-size:9px; font-weight:900; letter-spacing:.12em; }
+#brigades-tab .nevz-brigade-calendar-title h2 { margin:4px 0; color:var(--nv-text); font-size:20px; }
+#brigades-tab .nevz-brigade-calendar-title p { margin:0; color:var(--nv-muted); font-size:11px; }
+#brigades-tab .nevz-brigade-calendar-tools { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+#brigades-tab .nevz-week-navigation { display:flex; gap:5px; }
+#brigades-tab .nevz-week-navigation .btn { min-width:36px; min-height:36px; }
+#brigades-tab .nevz-schedule-status {
+  margin:0 0 10px;
+  padding:9px 12px;
+  border:1px solid var(--nv-border);
+  border-radius:9px;
+  color:var(--nv-text-soft);
+  background:var(--nv-surface-2);
+  font-size:11px;
+}
+#brigades-tab .nevz-schedule-status.is-success { color:#16835d; border-color:#b9e6d0; background:#e9f8f0; }
+#brigades-tab .nevz-schedule-status.is-error { color:#b42336; border-color:#f0c0c6; background:#fff0f2; }
+#brigades-tab .nevz-schedule-status.is-warning { color:#8a5a08; border-color:#f1d78f; background:#fff7df; }
+#brigades-tab .nevz-schedule-disclaimer {
+  margin:0 0 12px;
+  padding:8px 11px;
+  border-left:3px solid var(--nv-brand);
+  color:var(--nv-muted);
+  background:var(--nv-surface-2);
+  font-size:10px;
+  line-height:1.5;
+}
+#brigades-tab .nevz-schedule-disclaimer strong { color:var(--nv-text-soft); }
+#brigades-tab .nevz-schedule-workspace {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 315px;
+  align-items:stretch;
+  gap:12px;
+  min-width:0;
+  min-height:560px;
+}
+#brigades-tab .nevz-schedule-calendar-main {
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  min-height:560px;
+  overflow:hidden;
+  border:1px solid var(--nv-border);
+  border-radius:14px;
+  background:var(--nv-surface);
+}
+#brigades-tab .nevz-schedule-calendar-caption {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:9px;
+  padding:12px 14px;
+  border-bottom:1px solid var(--nv-border);
+}
+#brigades-tab .nevz-schedule-calendar-caption strong { color:var(--nv-text); font-size:12px; }
+#brigades-tab .nevz-schedule-calendar-caption span { color:var(--nv-muted); font-size:10px; }
+#brigades-tab .nevz-schedule-calendar-caption .nevz-schedule-count { margin-left:auto; }
+#brigades-tab .nevz-calendar-scroll { min-width:0; flex:1 1 auto; overflow:auto; }
+#brigades-tab .nevz-calendar-grid { min-width:1120px; }
+#brigades-tab .nevz-calendar-grid-header,
+#brigades-tab .nevz-calendar-resource-row {
+  display:grid;
+  grid-template-columns:170px repeat(7,minmax(130px,1fr));
+  min-width:1120px;
+}
+#brigades-tab .nevz-calendar-grid-header {
+  position:sticky;
+  top:0;
+  z-index:5;
+  background:var(--nv-surface-2);
+}
+#brigades-tab .nevz-calendar-resource-head,
+#brigades-tab .nevz-calendar-day-head {
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  gap:3px;
+  min-height:48px;
+  padding:8px 10px;
+  border-right:1px solid var(--nv-border);
+  border-bottom:1px solid var(--nv-border);
+}
+#brigades-tab .nevz-calendar-resource-head { color:var(--nv-muted); font-size:10px; font-weight:800; }
+#brigades-tab .nevz-calendar-day-head strong { color:var(--nv-text); font-size:11px; }
+#brigades-tab .nevz-calendar-day-head span { color:var(--nv-muted); font-size:9px; }
+#brigades-tab .nevz-calendar-day-head.is-today { background:color-mix(in srgb,var(--nv-brand) 10%,var(--nv-surface-2)); }
+#brigades-tab .nevz-calendar-resource-row { align-items:stretch; }
+#brigades-tab .nevz-calendar-resource-label {
+  position:sticky;
+  left:0;
+  z-index:3;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  gap:5px;
+  min-width:0;
+  padding:10px;
+  border-right:1px solid var(--nv-border);
+  border-bottom:1px solid var(--nv-border);
+  background:var(--nv-surface-2);
+}
+#brigades-tab .nevz-calendar-resource-label strong { color:var(--nv-text); font-size:11px; }
+#brigades-tab .nevz-calendar-resource-label small { color:var(--nv-muted); font-size:9px; }
+#brigades-tab .nevz-calendar-cell {
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  gap:7px;
+  min-width:0;
+  min-height:116px;
+  padding:7px;
+  border-right:1px solid var(--nv-border);
+  border-bottom:1px solid var(--nv-border);
+  background:var(--nv-surface);
+  transition:background .12s ease,box-shadow .12s ease;
+}
+#brigades-tab .nevz-calendar-cell.is-today { background:color-mix(in srgb,var(--nv-brand) 4%,var(--nv-surface)); }
+#brigades-tab .nevz-calendar-cell.is-drop-target {
+  background:color-mix(in srgb,var(--nv-success) 11%,var(--nv-surface)) !important;
+  box-shadow:inset 0 0 0 2px var(--nv-success);
+}
+#brigades-tab .nevz-calendar-add {
+  min-height:27px;
+  border:1px dashed var(--nv-border-strong);
+  border-radius:7px;
+  color:var(--nv-muted);
+  background:transparent;
+  font-size:9px;
+  font-weight:750;
+  cursor:pointer;
+}
+#brigades-tab .nevz-calendar-add:hover { color:var(--nv-brand); border-color:var(--nv-brand); background:var(--nv-surface-2); }
+#brigades-tab .nevz-schedule-event {
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  min-width:0;
+  padding:9px;
+  border:1px solid var(--nv-border);
+  border-left:3px solid var(--nv-brand);
+  border-radius:9px;
+  color:var(--nv-text);
+  background:var(--nv-surface-2);
+  box-shadow:0 2px 5px rgba(25,45,70,.06);
+  cursor:grab;
+  user-select:none;
+}
+#brigades-tab .nevz-schedule-event:active { cursor:grabbing; }
+#brigades-tab .nevz-schedule-event.is-done { border-left-color:#21a66a; }
+#brigades-tab .nevz-schedule-event.is-work { border-left-color:#367dd4; }
+#brigades-tab .nevz-schedule-event.is-ready { border-left-color:#d19a32; }
+#brigades-tab .nevz-schedule-event.is-blocked { border-left-color:#d14b5a; }
+#brigades-tab .nevz-schedule-event-heading,
+#brigades-tab .nevz-schedule-event-footer { display:flex; align-items:center; justify-content:space-between; gap:6px; min-width:0; }
+#brigades-tab .nevz-schedule-event-heading strong { color:var(--nv-text); font-size:10px; }
+#brigades-tab .nevz-schedule-event-heading span { color:var(--nv-muted); font-size:9px; }
+#brigades-tab .nevz-schedule-event-title { color:var(--nv-text-soft); font-size:10px; font-weight:700; line-height:1.35; overflow-wrap:anywhere; }
+#brigades-tab .nevz-schedule-event-footer span:last-child { color:var(--nv-muted); font-size:9px; }
+#brigades-tab .nevz-schedule-status-chip {
+  display:inline-flex;
+  width:max-content;
+  max-width:100%;
+  padding:3px 6px;
+  border-radius:999px;
+  font-size:8px;
+  font-weight:850;
+  line-height:1.2;
+}
+#brigades-tab .nevz-schedule-status-chip.is-done { color:#087a46; background:#dcfce7; }
+#brigades-tab .nevz-schedule-status-chip.is-work { color:#1553a4; background:#dbeafe; }
+#brigades-tab .nevz-schedule-status-chip.is-ready { color:#8a5a08; background:#fff1c7; }
+#brigades-tab .nevz-schedule-status-chip.is-blocked { color:#a42636; background:#ffe2e5; }
+#brigades-tab .nevz-schedule-status-chip.is-planned,
+#brigades-tab .nevz-schedule-status-chip.is-muted { color:var(--nv-muted); background:var(--nv-surface-3); }
+
+/* Right-side resource drawer. */
+#brigades-tab .nevz-schedule-resources {
+  display:flex;
+  flex-direction:column;
+  gap:11px;
+  min-width:0;
+  max-height:calc(100dvh - 320px);
+  min-height:560px;
+  padding:12px;
+  overflow:auto;
+  border:1px solid var(--nv-border);
+  border-radius:14px;
+  background:var(--nv-surface);
+}
+#brigades-tab .nevz-resources-header { position:sticky; top:-12px; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:9px; margin:-12px -12px 0; padding:12px; border-bottom:1px solid var(--nv-border); background:var(--nv-surface); }
+#brigades-tab .nevz-resources-header h3 { margin:3px 0 0; color:var(--nv-text); font-size:14px; }
+#brigades-tab .nevz-resources-collapse { width:31px; height:31px; border:1px solid var(--nv-border); border-radius:8px; color:var(--nv-text-soft); background:var(--nv-surface-2); cursor:pointer; font-size:20px; }
+#brigades-tab .nevz-resource-section { min-width:0; }
+#brigades-tab .nevz-resource-section-heading { display:flex; flex-direction:column; gap:2px; margin-bottom:7px; }
+#brigades-tab .nevz-resource-section-heading strong { color:var(--nv-text); font-size:11px; }
+#brigades-tab .nevz-resource-section-heading span { color:var(--nv-muted); font-size:9px; }
+#brigades-tab .nevz-resource-list { display:grid; gap:6px; min-width:0; }
+#brigades-tab .nevz-resource-group {
+  border:1px solid var(--nv-border);
+  border-radius:9px;
+  background:var(--nv-surface-2);
+}
+#brigades-tab .nevz-resource-group summary { display:flex; align-items:center; flex-wrap:wrap; gap:7px; padding:8px; color:var(--nv-text-soft); cursor:pointer; list-style:none; }
+#brigades-tab .nevz-resource-group summary::-webkit-details-marker { display:none; }
+#brigades-tab .nevz-resource-group summary strong { flex:1 1 auto; min-width:0; color:var(--nv-text); font-size:10px; }
+#brigades-tab .nevz-resource-icon { color:var(--nv-brand); }
+#brigades-tab .nevz-resource-count { color:var(--nv-muted); font-size:9px; }
+#brigades-tab .nevz-resource-group-content { display:grid; gap:4px; padding:0 7px 7px; }
+#brigades-tab .nevz-resource-mini { padding:6px 8px; border:1px solid var(--nv-border); border-radius:7px; color:var(--nv-text-soft); background:var(--nv-surface); text-align:left; font-size:9px; cursor:pointer; }
+#brigades-tab .nevz-resource-card,
+#brigades-tab .nevz-resource-worker {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+  padding:8px;
+  border:1px solid var(--nv-border);
+  border-radius:9px;
+  background:var(--nv-surface-2);
+}
+#brigades-tab .nevz-resource-card { width:100%; color:var(--nv-text); text-align:left; cursor:pointer; }
+#brigades-tab .nevz-resource-card.is-selected { border-color:var(--nv-brand); background:color-mix(in srgb,var(--nv-brand) 9%,var(--nv-surface-2)); }
+#brigades-tab .nevz-resource-avatar { display:grid; place-items:center; width:29px; height:29px; flex:0 0 auto; border-radius:9px; color:var(--nv-brand); background:color-mix(in srgb,var(--nv-brand) 12%,var(--nv-surface)); font-size:12px; font-weight:850; }
+#brigades-tab .nevz-resource-avatar.is-worker { color:var(--nv-success); background:color-mix(in srgb,var(--nv-success) 12%,var(--nv-surface)); }
+#brigades-tab .nevz-resource-card-copy { display:flex; flex:1 1 auto; flex-direction:column; gap:2px; min-width:0; }
+#brigades-tab .nevz-resource-card-copy strong { color:var(--nv-text); font-size:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#brigades-tab .nevz-resource-card-copy small { color:var(--nv-muted); font-size:9px; }
+#brigades-tab .nevz-resource-state { display:inline-flex; align-items:center; width:max-content; max-width:100%; padding:3px 6px; border-radius:999px; font-size:8px; font-weight:850; }
+#brigades-tab .nevz-resource-state.is-free { color:#087a46; background:#dcfce7; }
+#brigades-tab .nevz-resource-state.is-busy { color:#a42636; background:#ffe2e5; }
+#brigades-tab .nevz-resource-state.is-planned { color:#8a5a08; background:#fff1c7; }
+#brigades-tab .nevz-resource-state.is-muted { color:var(--nv-muted); background:var(--nv-surface-3); }
+#brigades-tab .nevz-pool-operation { display:flex; align-items:center; justify-content:space-between; gap:9px; padding:9px; border:1px solid var(--nv-border); border-radius:9px; color:var(--nv-text); background:var(--nv-surface-2); cursor:grab; }
+#brigades-tab .nevz-pool-operation strong { display:block; color:var(--nv-text); font-size:9px; line-height:1.4; }
+#brigades-tab .nevz-pool-operation small { display:block; margin-top:3px; color:var(--nv-muted); font-size:8px; }
+#brigades-tab .nevz-pool-add { display:grid; place-items:center; width:24px; height:24px; flex:0 0 auto; border-radius:7px; color:var(--nv-success); background:color-mix(in srgb,var(--nv-success) 11%,var(--nv-surface)); font-weight:900; }
+#brigades-tab .nevz-resource-empty { padding:9px; border:1px dashed var(--nv-border); border-radius:8px; color:var(--nv-muted); font-size:9px; text-align:center; }
+#brigades-tab .nevz-schedule-workspace.is-resources-collapsed { grid-template-columns:minmax(0,1fr) 42px; }
+#brigades-tab .nevz-schedule-workspace.is-resources-collapsed .nevz-schedule-resources { overflow:hidden; padding:6px; }
+#brigades-tab .nevz-schedule-workspace.is-resources-collapsed .nevz-schedule-resources > *:not(.nevz-resources-header) { display:none; }
+#brigades-tab .nevz-schedule-workspace.is-resources-collapsed .nevz-resources-header { margin:-6px; padding:6px; flex-direction:column; }
+#brigades-tab .nevz-schedule-workspace.is-resources-collapsed .nevz-resources-header > div { display:none; }
+#brigades-tab .nevz-schedule-empty {
+  display:grid;
+  justify-items:center;
+  gap:10px;
+  min-height:330px;
+  padding:35px;
+  border:1px solid var(--nv-border);
+  border-radius:15px;
+  background:var(--nv-surface);
+  text-align:center;
+}
+#brigades-tab .nevz-schedule-empty[hidden] { display:none !important; }
+#brigades-tab .nevz-schedule-empty-icon { color:var(--nv-brand); font-size:36px; }
+#brigades-tab .nevz-schedule-empty h3 { margin:0; color:var(--nv-text); }
+#brigades-tab .nevz-schedule-empty p { max-width:520px; color:var(--nv-muted); font-size:12px; }
+#brigades-tab .nevz-schedule-empty-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }
+
+/* Schedule editor dialog. */
+.nevz-schedule-editor {
+  width:min(620px,calc(100vw - 28px));
+  max-width:calc(100vw - 28px);
+  padding:0;
+  overflow:hidden;
+  border:1px solid var(--nv-border-strong);
+  border-radius:17px;
+  color:var(--nv-text);
+  background:var(--nv-surface);
+  box-shadow:var(--nv-shadow-lg);
+}
+.nevz-schedule-editor::backdrop { background:rgba(4,12,22,.58); backdrop-filter:blur(4px); }
+.nevz-schedule-editor-form { display:grid; gap:14px; padding:18px; }
+.nevz-schedule-editor-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+.nevz-schedule-editor-head span { color:var(--nv-muted); font-size:9px; font-weight:900; letter-spacing:.1em; }
+.nevz-schedule-editor-head h2 { margin:4px 0 0; color:var(--nv-text); font-size:18px; }
+.nevz-schedule-dialog-close { width:32px; height:32px; border:1px solid var(--nv-border); border-radius:8px; color:var(--nv-text); background:var(--nv-surface-2); font-size:20px; cursor:pointer; }
+.nevz-schedule-editor-operation { display:flex; flex-direction:column; gap:3px; padding:11px; border:1px solid var(--nv-border); border-radius:10px; background:var(--nv-surface-2); }
+.nevz-schedule-editor-operation strong { color:var(--nv-text); font-size:12px; }
+.nevz-schedule-editor-operation span { color:var(--nv-muted); font-size:10px; }
+.nevz-schedule-editor-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.nevz-schedule-editor-grid label { display:grid; gap:5px; color:var(--nv-muted); font-size:10px; font-weight:800; }
+.nevz-schedule-editor-grid input,.nevz-schedule-editor-grid select { width:100%; min-width:0; min-height:39px; color:var(--nv-text) !important; background:var(--nv-bg-elevated) !important; }
+.nevz-schedule-editor-note { padding:9px 11px; border-left:3px solid var(--nv-brand); color:var(--nv-muted); background:var(--nv-surface-2); font-size:10px; line-height:1.5; }
+.nevz-schedule-editor-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding-top:5px; }
+.nevz-schedule-editor-actions > span { flex:1 1 auto; }
+@media (max-width:1100px) {
+  #brigades-tab .nevz-schedule-workspace { grid-template-columns:minmax(0,1fr); }
+  #brigades-tab .nevz-schedule-resources { max-height:420px; min-height:220px; }
+  #brigades-tab .nevz-calendar-grid { min-width:1120px; }
+}
+@media (max-width:600px) {
+  #brigades-tab .nevz-brigade-calendar-topbar { align-items:stretch; }
+  #brigades-tab .nevz-brigade-calendar-tools { justify-content:space-between; }
+  #brigades-tab .nevz-schedule-editor-grid { grid-template-columns:1fr; }
+  #brigades-tab .nevz-schedule-resources { max-height:360px; }
+}
+
+/* Toast messages are anchored top-right and never stretch across the viewport. */
+#notificationsContainer.notifications-container,
+.admin-layout #notificationsContainer.notifications-container,
+body #notificationsContainer.notifications-container {
+  position:fixed !important;
+  top:max(14px,env(safe-area-inset-top)) !important;
+  right:max(14px,env(safe-area-inset-right)) !important;
+  left:auto !important;
+  bottom:auto !important;
+  display:flex !important;
+  flex-direction:column !important;
+  align-items:stretch !important;
+  gap:9px !important;
+  width:min(420px,calc(100vw - 28px)) !important;
+  max-width:calc(100vw - 28px) !important;
+  height:auto !important;
+  max-height:calc(100dvh - 28px) !important;
+  overflow-y:auto;
+  overflow-x:hidden;
+  z-index:30000 !important;
+  padding:0 !important;
+  pointer-events:none !important;
+}
+#notificationsContainer.notifications-container > .notification,
+.admin-layout #notificationsContainer.notifications-container > .notification {
+  display:flex !important;
+  align-items:flex-start;
+  gap:11px;
+  width:100% !important;
+  min-width:0 !important;
+  max-width:100% !important;
+  margin:0 !important;
+  padding:13px 14px !important;
+  box-sizing:border-box !important;
+  border:1px solid var(--nv-border-strong) !important;
+  border-radius:13px !important;
+  color:var(--nv-text) !important;
+  background:var(--nv-surface) !important;
+  box-shadow:0 14px 35px rgba(12,30,50,.18) !important;
+  font-size:12px;
+  line-height:1.45;
+  pointer-events:auto !important;
+}
+#notificationsContainer .notification > div { min-width:0; overflow-wrap:anywhere; }
+#notificationsContainer .notification strong { color:var(--nv-text); font-size:12px; }
+#notificationsContainer .notification button { flex:0 0 auto; color:var(--nv-muted); background:transparent; border:0; cursor:pointer; }
+#notificationsContainer .notification.success { border-left:4px solid #21a66a !important; }
+#notificationsContainer .notification.warning { border-left:4px solid #d59a2c !important; }
+#notificationsContainer .notification.error { border-left:4px solid #ce4658 !important; }
+#notificationsContainer .notification.info { border-left:4px solid var(--nv-brand) !important; }
+
+/* Sidebar is a bounded vertical layout: only navigation scrolls, identity stays visible. */
+.admin-layout .sidebar {
+  display:flex !important;
+  flex-direction:column !important;
+  width:var(--admin-sidebar-width,280px);
+  height:100dvh !important;
+  min-height:0 !important;
+  max-height:100dvh !important;
+  overflow:hidden !important;
+}
+.admin-layout .sidebar-header { flex:0 0 auto; }
+.admin-layout .sidebar-nav {
+  flex:1 1 auto !important;
+  min-height:0 !important;
+  overflow-y:auto !important;
+  overflow-x:hidden !important;
+  overscroll-behavior:contain;
+}
+.admin-layout .admin-sidebar-summary {
+  flex:0 1 auto;
+  min-height:0;
+  max-height:clamp(112px,20dvh,190px);
+  margin:7px 10px 8px !important;
+  padding:9px 10px !important;
+  overflow:auto;
+}
+.admin-layout .admin-sidebar-summary__heading { margin-bottom:7px; }
+.admin-layout .admin-sidebar-summary__metric { padding:6px 7px; }
+.admin-layout .admin-sidebar-summary__metric strong { font-size:16px; }
+.admin-layout .admin-sidebar-summary__updated { margin-top:4px; }
+.admin-layout .sidebar-footer {
+  display:flex !important;
+  flex:0 0 auto !important;
+  align-items:center;
+  min-width:0;
+  min-height:62px !important;
+  max-height:74px;
+  padding:8px 11px !important;
+  gap:8px;
+  overflow:hidden !important;
+}
+.admin-layout .sidebar-footer .user-info { flex:1 1 auto; min-width:0; gap:8px; }
+.admin-layout .sidebar-footer .user-avatar { width:36px !important; height:36px !important; flex:0 0 36px; }
+.admin-layout .sidebar-footer .user-details { flex:1 1 auto; min-width:0; overflow:hidden; }
+.admin-layout .sidebar-footer .user-name,
+.admin-layout .sidebar-footer .user-role { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.admin-layout .sidebar-footer .user-name { font-size:11px; font-weight:800; }
+.admin-layout .sidebar-footer .user-role { font-size:9px; }
+.admin-layout .sidebar-footer .logout-btn { flex:0 0 34px; width:34px; height:34px; }
+.admin-layout .sidebar.collapsed .admin-sidebar-summary,
+.admin-layout .sidebar.collapsed .sidebar-footer .user-details { display:none !important; }
+@media (max-height:760px) {
+  .admin-layout .admin-sidebar-summary { max-height:116px; padding:7px 9px !important; }
+  .admin-layout .admin-sidebar-summary__grid { gap:4px; }
+  .admin-layout .admin-sidebar-summary__metric { padding:4px 6px; }
+  .admin-layout .admin-sidebar-summary__metric strong { font-size:14px; }
+  .admin-layout .admin-sidebar-summary__footer,
+  .admin-layout .admin-sidebar-summary__updated { font-size:9px; }
+  .admin-layout .sidebar-footer { min-height:56px !important; max-height:60px; }
+}
+
+/* Theme-aware overrides for the new resource editor. */
+html[data-theme="light"] #brigades-tab .nevz-schedule-status.is-success { color:#176344; }
+html[data-theme="light"] #brigades-tab .nevz-schedule-status.is-error { color:#9e2939; }
+html[data-theme="dark"] #brigades-tab .nevz-schedule-status.is-success { color:#9ce8c5; border-color:rgba(66,201,149,.28); background:rgba(66,201,149,.10); }
+html[data-theme="dark"] #brigades-tab .nevz-schedule-status.is-error { color:#ffb5bc; border-color:rgba(240,120,131,.28); background:rgba(240,120,131,.10); }
+html[data-theme="dark"] #brigades-tab .nevz-schedule-status.is-warning { color:#f5d38c; border-color:rgba(230,173,85,.28); background:rgba(230,173,85,.10); }
