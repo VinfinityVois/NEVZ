@@ -1425,11 +1425,30 @@ def _build_active_scenario_plan(horizon_days: int, max_tasks: int = 600) -> Dict
         max(0.0, float(task.get("duration_hours") or 0))
         for task in tasks
     )
-    base_plan["tasks"] = tasks
+    # Build the baseline schedule with the same scheduler used for each scenario.
+    # Comparing a raw sum of operation durations to a leveled project duration
+    # would produce meaningless delay values.
+    from ai.scheduler import Scheduler
+
+    allocation = {
+        "task_to_brigade": {
+            str(task["id"]): task.get("brigade_id")
+            for task in tasks
+            if task.get("brigade_id") is not None
+        }
+    }
+    base_plan = Scheduler().build_schedule(
+        tasks=tasks,
+        allocation=allocation,
+        horizon="month" if horizon_days <= 30 else "quarter",
+        start_date=None,
+        brigades=base_plan.get("brigades") or [],
+        do_leveling=True,
+    )
+    base_plan["brigades"] = base_plan.get("brigades") or []
+    base_plan["resources"] = []
     base_plan["task_count"] = len(tasks)
     base_plan["total_duration_hours"] = round(hours, 3)
-    base_plan["total_duration_days"] = round(hours / 8.0, 3)
-    base_plan["horizon"] = f"{horizon_days}_days"
     base_plan["scenario_window"] = {
         "horizon_days": horizon_days,
         "max_tasks": max_tasks,
@@ -1437,6 +1456,7 @@ def _build_active_scenario_plan(horizon_days: int, max_tasks: int = 600) -> Dict
         "task_count": len(tasks),
         "limited": limited,
         "excluded_completed": True,
+        "baseline_recomputed": True,
     }
     return base_plan
 
