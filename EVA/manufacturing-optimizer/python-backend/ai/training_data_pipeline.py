@@ -18,6 +18,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from production.time_units import hours_to_workdays
 
+MIN_TRAINING_SAMPLES = 40  # kept in sync with versioned MLTrainingManager
+
 
 PRIORITY_MAP = {
     "low": 1,
@@ -251,13 +253,13 @@ def analyze_operations(rows: List[Dict]) -> Dict[str, Any]:
         "trainable_samples": len(samples),
         "skipped": dict(skipped),
         "delay_stats": delay_stats,
-        "min_samples_recommended": 20,
-        "ready_to_train": len(samples) >= 20,
+        "min_samples_recommended": MIN_TRAINING_SAMPLES,
+        "ready_to_train": len(samples) >= MIN_TRAINING_SAMPLES,
         "message": (
             f"Готово к обучению: {len(samples)} образцов."
-            if len(samples) >= 20
+            if len(samples) >= MIN_TRAINING_SAMPLES
             else (
-                f"Мало данных для ML: {len(samples)} образцов (нужно ≥ 20). "
+                f"Мало данных для ML: {len(samples)} образцов (нужно ≥ {MIN_TRAINING_SAMPLES}). "
                 f"completed={len(completed)}, с actual_end={len(with_actual_end)}. "
                 "Закройте операции с фактическими датами — без этого модель не из чего учить."
             )
@@ -276,7 +278,7 @@ def build_samples_from_rows(
         if s is not None:
             samples.append(s)
     analysis["trainable_samples"] = len(samples)
-    analysis["ready_to_train"] = len(samples) >= 20
+    analysis["ready_to_train"] = len(samples) >= MIN_TRAINING_SAMPLES
     return samples, analysis
 
 
