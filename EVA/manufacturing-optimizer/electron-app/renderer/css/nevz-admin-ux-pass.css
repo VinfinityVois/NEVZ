@@ -1730,3 +1730,27 @@ html[data-theme="light"] #brigades-tab .nevz-schedule-status.is-error { color:#9
 html[data-theme="dark"] #brigades-tab .nevz-schedule-status.is-success { color:#9ce8c5; border-color:rgba(66,201,149,.28); background:rgba(66,201,149,.10); }
 html[data-theme="dark"] #brigades-tab .nevz-schedule-status.is-error { color:#ffb5bc; border-color:rgba(240,120,131,.28); background:rgba(240,120,131,.10); }
 html[data-theme="dark"] #brigades-tab .nevz-schedule-status.is-warning { color:#f5d38c; border-color:rgba(230,173,85,.28); background:rgba(230,173,85,.10); }
+
+
+.nevz-schedule-editor-details {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:7px;
+  margin-top:10px;
+}
+.nevz-schedule-editor-details > span {
+  display:flex;
+  flex-direction:column;
+  gap:3px;
+  min-width:0;
+  padding:7px 8px;
+  border:1px solid var(--nv-border);
+  border-radius:8px;
+  background:var(--nv-surface);
+}
+.nevz-schedule-editor-details > span.is-wide { grid-column:1/-1; }
+.nevz-schedule-editor-details small { color:var(--nv-muted); font-size:8px; font-weight:750; }
+.nevz-schedule-editor-details b { color:var(--nv-text-soft); font-size:9px; font-weight:750; overflow-wrap:anywhere; }
+@media (max-width:560px) {
+  .nevz-schedule-editor-details { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
