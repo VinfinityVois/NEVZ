@@ -1771,3 +1771,100 @@ html[data-theme="light"] #aiModelStatus .nv-ml-runtime-footnote code {
     flex-direction: column;
   }
 }
+
+/* NEVZ AI LAYOUT HOTFIX 2026-12-23 */
+#ai-tab, #ai-optimization, #ai-optimization .nevz-ai-live-results {
+  width:100% !important; max-width:none !important; min-width:0 !important;
+  box-sizing:border-box !important;
+}
+#ai-optimization .nevz-ai-live-results {
+  display:flex !important; flex-direction:column !important;
+  align-items:stretch !important; gap:16px !important;
+}
+#ai-optimization .nevz-ai-diag-rec-row {
+  display:grid !important;
+  grid-template-columns:minmax(0, 1.7fr) minmax(320px, .9fr) !important;
+  grid-template-rows:432px !important;
+  width:100% !important; height:432px !important; min-height:432px !important;
+  max-height:432px !important; min-width:0 !important; gap:16px !important;
+  align-items:stretch !important; box-sizing:border-box !important;
+}
+#ai-optimization .nevz-ai-diag-rec-row > .nevz-ai-diag-grid {
+  display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+  grid-template-rows:repeat(2,minmax(0,1fr)) !important;
+  width:100% !important; height:432px !important; min-height:0 !important;
+  max-height:432px !important; min-width:0 !important; gap:14px !important;
+}
+#ai-optimization .nevz-ai-diag-rec-row .nevz-ai-diag-card {
+  display:flex !important; flex-direction:column !important;
+  width:100% !important; height:100% !important; min-width:0 !important;
+  min-height:0 !important; overflow:hidden !important; box-sizing:border-box !important;
+}
+#ai-optimization .nevz-ai-diag-rec-row .nevz-ai-diag-card > .nevz-ai-section-body {
+  flex:1 1 auto !important; min-height:0 !important; overflow:auto !important;
+}
+#ai-optimization .nevz-ai-diag-rec-row > .nevz-ai-rec-card {
+  display:flex !important; flex-direction:column !important;
+  width:100% !important; height:432px !important; min-height:0 !important;
+  max-height:432px !important; min-width:0 !important; margin:0 !important;
+  overflow:hidden !important; box-sizing:border-box !important;
+}
+#ai-optimization .nevz-ai-diag-rec-row .nevz-ai-rec-card-inner {
+  display:flex !important; flex:1 1 auto !important; flex-direction:column !important;
+  height:100% !important; min-height:0 !important; overflow:hidden !important;
+}
+#ai-optimization .nevz-ai-diag-rec-row #aiRecommendations.nevz-ai-rec-scroll {
+  display:block !important; flex:1 1 auto !important; height:auto !important;
+  min-height:0 !important; max-height:none !important; overflow-x:hidden !important;
+  overflow-y:auto !important; overscroll-behavior:contain; scrollbar-gutter:stable;
+}
+#ai-optimization #aiRecommendations .nevz-ai-recommendations {
+  display:flex; flex-direction:column; gap:10px; min-width:0;
+}
+#ai-optimization #aiRecommendations .nevz-ai-recommendations-groups {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:start; gap:10px; min-width:0;
+}
+#ai-optimization #aiRecommendations .nevz-ai-rec-group {
+  min-width:0; overflow:hidden; border:1px solid var(--border-color,rgba(148,163,184,.24));
+  border-radius:11px; background:var(--card-bg,Canvas);
+}
+#ai-optimization #aiRecommendations .nevz-ai-rec-group-body {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px; padding:8px; min-width:0;
+}
+#ai-optimization #aiRecommendations .nevz-ai-rec-item {
+  min-width:0; max-width:100%; padding:9px 10px;
+  border:1px solid var(--border-color,rgba(148,163,184,.2));
+  border-radius:9px; background:var(--surface-subtle,rgba(148,163,184,.07));
+  overflow-wrap:anywhere; cursor:pointer;
+}
+#ai-optimization #aiRecommendations .nevz-ai-rec-group-body[hidden] {display:none !important;}
+@media (max-width:900px) {
+  #ai-optimization .nevz-ai-diag-rec-row {
+    grid-template-columns:minmax(0,1fr) !important;
+    grid-template-rows:auto auto !important; height:auto !important;
+    min-height:0 !important; max-height:none !important;
+  }
+  #ai-optimization .nevz-ai-diag-rec-row > .nevz-ai-diag-grid {
+    height:432px !important; max-height:432px !important;
+  }
+  #ai-optimization .nevz-ai-diag-rec-row > .nevz-ai-rec-card {
+    height:380px !important; min-height:380px !important; max-height:380px !important;
+  }
+}
+@media (max-width:620px) {
+  #ai-optimization .nevz-ai-diag-rec-row > .nevz-ai-diag-grid {
+    grid-template-columns:minmax(0,1fr) !important;
+    grid-template-rows:repeat(4,minmax(160px,auto)) !important;
+    height:auto !important; max-height:none !important;
+  }
+  #ai-optimization .nevz-ai-diag-rec-row .nevz-ai-diag-card {min-height:160px !important;}
+  #ai-optimization .nevz-ai-diag-rec-row > .nevz-ai-rec-card {
+    height:360px !important; min-height:360px !important; max-height:360px !important;
+  }
+  #ai-optimization #aiRecommendations .nevz-ai-recommendations-groups,
+  #ai-optimization #aiRecommendations .nevz-ai-rec-group-body {
+    grid-template-columns:minmax(0,1fr);
+  }
+}
