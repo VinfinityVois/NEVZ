@@ -20,9 +20,10 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 from ai.predictor import HAS_SKLEARN, Predictor
+from ai.training_data_pipeline import MIN_TRAINING_SAMPLES
 
 logger = logging.getLogger(__name__)
-MIN_SAMPLES = 40
+MIN_SAMPLES = MIN_TRAINING_SAMPLES
 HOLDOUT_FRACTION = 0.2
 _TRAINING_LOCK = threading.Lock()
 MODEL_REGISTRY_SCHEMA = """
