@@ -2148,6 +2148,32 @@ export class AIPanel {
             </div>`;
     }
 
+    async getQwenStatus() {
+        try {
+            const response = await fetchWithRetry(`${this.API_BASE}/ai/qwen/status`, { timeout: 7000 }, 2, 500);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            return await response.json();
+        } catch (error) {
+            return { reachable: false, model_available: false, connection_error: error.message || String(error) };
+        }
+    }
+
+    renderQwenWorkspaceStatus(status) {
+        const state = document.getElementById('mlQwenStatus');
+        const model = document.getElementById('mlQwenModel');
+        if (!state || !model) return;
+        const connected = status?.reachable === true && status?.model_available === true;
+        const serviceOnly = status?.reachable === true && status?.model_available !== true;
+        state.textContent = connected ? 'Подключено · готово к работе'
+            : serviceOnly ? 'Служба доступна · модель не найдена'
+            : status?.configured === false ? 'Не настроено' : 'Нет подключения';
+        state.dataset.state = connected ? 'success' : serviceOnly ? 'warning' : 'error';
+        const provider = status?.provider || 'provider';
+        const modelName = status?.model || 'модель не указана';
+        model.textContent = `${provider} · ${modelName}`;
+        model.title = status?.connection_error || status?.setup_hint || '';
+    }
+
     async refreshMLWorkspace() {
         const button = document.getElementById('mlWorkspaceRefreshBtn');
         const engineTile = document.getElementById('mlEngineHealth');
@@ -2159,14 +2185,19 @@ export class AIPanel {
         if (engineTile) engineTile.textContent = 'Проверка…';
 
         try {
-            const [engineResult, modelResult] = await Promise.allSettled([
+            const [engineResult, modelResult, qwenResult] = await Promise.allSettled([
                 this.getEngineStatus(),
-                this.getModelStatus()
+                this.getModelStatus(),
+                this.getQwenStatus()
             ]);
             const engineStatus = engineResult.status === 'fulfilled' ? engineResult.value : null;
             const modelStatus = modelResult.status === 'fulfilled'
                 ? modelResult.value
                 : { ...this.getDefaultModelStatus(), status_available: false, status_error: String(modelResult.reason || 'Ошибка запроса') };
+            const qwenStatus = qwenResult.status === 'fulfilled'
+                ? qwenResult.value
+                : { reachable: false, configured: false, connection_error: String(qwenResult.reason || 'Ошибка запроса') };
+            this.renderQwenWorkspaceStatus(qwenStatus);
 
             if (engineTile) {
                 engineTile.textContent = engineStatus?.status === 'ok' ? 'Доступно' : 'Нет ответа';
