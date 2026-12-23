@@ -1126,6 +1126,7 @@ export class AIPanel {
                     <div>${skippedHtml || '<span class="nevz-ai-quality-skip">Пропусков нет</span>'}</div>
                 </div>
                 ${data.message ? `<p class="nevz-ai-quality-message">${escapeHtml(data.message)}</p>` : ''}
+                ${data.db_path ? `<div class="nevz-ai-quality-source"><span>База данных</span><code>${escapeHtml(data.db_path)}</code></div>` : ''}
             </div>`;
     }
 
