@@ -130,12 +130,16 @@ function applyBootstrapCache(cache) {
 }
 
 async function tryLoadFromBootstrap() {
+  // Bootstrap в main process больше не запрашивает защищённые данные до авторизации.
+  // Принимаем только кеш, который явно создан для текущего токена; обычный путь — loadAllData().
   try {
-    if (!window.electronAPI?.bootstrap?.wait) return false;
-    const cache = await window.electronAPI.bootstrap.wait();
+    const auth = window.electronAPI?.storage?.get('auth') || null;
+    if (!auth?.token || !window.electronAPI?.bootstrap?.get) return false;
+    const cache = await window.electronAPI.bootstrap.get();
+    if (!cache?.ready || cache.authToken !== auth.token) return false;
     return applyBootstrapCache(cache);
-  } catch (e) {
-    console.warn('[bootstrap] wait failed', e);
+  } catch (error) {
+    console.warn('[bootstrap] authenticated cache unavailable:', error);
     return false;
   }
 }
@@ -957,11 +961,20 @@ async function loadAllData() {
   showLoading('Загрузка данных...');
 
   try {
-    // 1) Операции
-    const allOpsRaw = await api.getOperations();
+    // Все независимые источники читаем одним параллельным пакетом.
+    // Раньше операции ожидались отдельно, а остальные данные начинали грузиться только после них.
+    const [allOpsRaw, brigsRaw, worksRaw, stats] = await Promise.all([
+      api.getOperations(),
+      api.getBrigades(),
+      api.getWorkers(),
+      api.getStatistics().catch(() => null),
+    ]);
+
     const allOps = Array.isArray(allOpsRaw)
       ? allOpsRaw
       : allOpsRaw?.items || allOpsRaw?.operations || [];
+    const brigs = Array.isArray(brigsRaw) ? brigsRaw : brigsRaw?.items || brigsRaw?.data || [];
+    const works = Array.isArray(worksRaw) ? worksRaw : worksRaw?.items || worksRaw?.data || [];
 
     allOperationsCache = allOps.slice().sort((a, b) => (a.id || 0) - (b.id || 0));
     window.allOperationsCache = allOperationsCache;
@@ -969,22 +982,12 @@ async function loadAllData() {
     window.filteredOperationsCache = filteredOperationsCache;
     totalOperations = filteredOperationsCache.length;
     AdminState.operations = allOperationsCache;
+    AdminState.brigades = brigs;
+    AdminState.workers = works;
 
     if (typeof loadOperationsPageFromCache === 'function') {
       loadOperationsPageFromCache(1);
     }
-
-    // 2) Бригады, рабочие, статистика — параллельно
-    const [brigsRaw, worksRaw, stats] = await Promise.all([
-      api.getBrigades(),
-      api.getWorkers(),
-      api.getStatistics().catch(() => null),
-    ]);
-
-    const brigs = Array.isArray(brigsRaw) ? brigsRaw : brigsRaw?.items || [];
-    const works = Array.isArray(worksRaw) ? worksRaw : worksRaw?.items || [];
-    AdminState.brigades = brigs;
-    AdminState.workers = works;
 
     // 3) СРАЗУ обновить дашборд (не ждать recalculate / CPM)
     if (typeof updateDashboardCards === 'function') {
