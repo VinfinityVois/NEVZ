@@ -83,8 +83,13 @@ class ScenarioSimulator:
 
             task = task_map[task_id]
             old_duration = float(task.get("duration", task.get("duration_days", 1)) or 1)
-            extra_days = max(0.0, float(task_delays.get(task_id, 0) or 0))
-            multiplier = float(duration_multipliers.get(task_id, 1) or 1)
+            raw_extra_days = task_delays.get(task_id, 0)
+            extra_days = float(0 if raw_extra_days is None else raw_extra_days)
+            if extra_days < 0:
+                raise ValueError(f"Дополнительная задержка для {task_id} не может быть отрицательной")
+
+            raw_multiplier = duration_multipliers.get(task_id, 1)
+            multiplier = float(1 if raw_multiplier is None else raw_multiplier)
             if multiplier <= 0:
                 raise ValueError(f"Множитель длительности для {task_id} должен быть больше нуля")
 
