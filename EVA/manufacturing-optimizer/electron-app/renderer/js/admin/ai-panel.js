@@ -1251,9 +1251,9 @@ export class AIPanel {
         try {
             const response = await fetchWithRetry(
                 `${this.API_BASE}/ai/status`,
-                { timeout: 5000 },
-                5,
-                1200
+                { timeout: 6000 },
+                1,
+                0
             );
             if (!response.ok) return null;
             return await response.json();
