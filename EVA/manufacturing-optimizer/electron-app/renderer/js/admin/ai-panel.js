@@ -2200,10 +2200,12 @@ export class AIPanel {
             status.dataset.state = 'loading';
         }
         try {
+            const horizonValue = Number(document.getElementById('aiScenarioHorizonDays')?.value || 30);
+            const horizonDays = Math.min(90, Math.max(1, Number.isFinite(horizonValue) ? Math.round(horizonValue) : 30));
             const response = await authFetch(`${this.API_BASE}/ai/scenarios/run-multiple-from-db`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ scenarios: this.scenarioQueue })
+                body: JSON.stringify({ scenarios: this.scenarioQueue, horizon_days: horizonDays })
             });
             const payload = await response.json().catch(() => ({}));
             if (!response.ok || payload.success === false) {
@@ -2212,7 +2214,9 @@ export class AIPanel {
             this.scenarioResults = payload;
             this.renderScenarioResults(payload);
             if (status) {
-                status.textContent = `Сравнение завершено: ${(payload.results || []).length} вариантов · базовый план: ${Number(payload.base_plan_task_count) || 0} задач.`;
+                const windowInfo = payload.scenario_window || {};
+                const limitedLabel = windowInfo.limited ? ' · выборка ограничена до 600 задач' : '';
+                status.textContent = `Сравнение завершено: ${(payload.results || []).length} вариантов · ${Number(payload.base_plan_task_count) || 0} незавершённых задач · горизонт ${horizonDays} дн.${limitedLabel}.`;
                 status.dataset.state = 'success';
             }
             return payload;
@@ -2281,7 +2285,7 @@ export class AIPanel {
         host.innerHTML = `
             <div class="nevz-ai-scenario-results-summary">
                 <strong>Результаты сценарного анализа</strong>
-                <span>${successful.length} из ${results.length} вариантов рассчитано · ${Number(payload.base_plan_task_count) || 0} операций в базовом плане</span>
+                <span>${successful.length} из ${results.length} вариантов рассчитано · ${Number(payload.base_plan_task_count) || 0} незавершённых операций · горизонт ${Number(payload.scenario_window?.horizon_days) || 30} дн.${payload.scenario_window?.limited ? ' · ограничение до 600 задач' : ''}</span>
             </div>
             <div class="nevz-ai-scenario-results-grid">${rows}</div>
             <p class="nevz-ai-scenario-safety">Предварительная симуляция на копии плана. Исходные операции, назначения и производственная БД не изменялись.</p>`;
