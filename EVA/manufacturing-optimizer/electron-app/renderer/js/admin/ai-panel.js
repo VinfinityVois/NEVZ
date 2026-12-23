@@ -1034,23 +1034,38 @@ export class AIPanel {
             if (typeof showNotification === 'function') showNotification('ML Training Manager', error.message || String(error), 'error');
             return { success: false, error: String(error) };
         } finally {
-            if (button) { button.disabled = false; button.textContent = 'Запустить проверку и обучение'; }
+            if (button) { button.disabled = false; button.textContent = 'Проверить и обучить'; }
         }
     }
 
     async checkDataQuality() {
+        const button = document.getElementById('mlDataQualityRefreshBtn');
+        if (button) {
+            button.disabled = true;
+            button.textContent = 'Проверка…';
+        }
         try {
             const res = await authFetch(`${this.API_BASE}/ai/data/quality`);
-            const data = await res.json();
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
             this.lastDataQuality = data;
             this.renderDataQuality('aiDataQualityPanel', data);
             return data;
         } catch (e) {
             console.error('data quality', e);
+            this.renderDataQuality('aiDataQualityPanel', {
+                status: 'error',
+                message: e.message || 'Не удалось получить качество данных'
+            });
             if (typeof showNotification === 'function') {
                 showNotification('Данные ML', e.message || String(e), 'error');
             }
             return null;
+        } finally {
+            if (button) {
+                button.disabled = false;
+                button.textContent = 'Проверить данные';
+            }
         }
     }
 
@@ -1066,6 +1081,11 @@ export class AIPanel {
             return Number.isFinite(number) ? number.toLocaleString('ru-RU', { maximumFractionDigits: digits }) : '—';
         };
         if (!data || data.status === 'error') {
+            const datasetSummary = document.getElementById('mlDatasetSummary');
+            if (datasetSummary) {
+                datasetSummary.textContent = 'Недоступно';
+                datasetSummary.dataset.state = 'error';
+            }
             el.innerHTML = `<div class="nevz-ai-empty-state is-error" role="alert">${escapeHtml(data?.message || data?.detail || 'Нет данных')}</div>`;
             return;
         }
