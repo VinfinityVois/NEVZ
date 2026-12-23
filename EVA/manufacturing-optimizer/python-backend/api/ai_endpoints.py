@@ -1110,14 +1110,17 @@ def models_status():
     engine = get_engine()
     predictor = getattr(engine, "predictor", None)
     try:
-        from ai.predictor import HAS_SKLEARN
-    except Exception:
+        from ai.predictor import HAS_SKLEARN, SKLEARN_IMPORT_ERROR
+    except Exception as exc:
         HAS_SKLEARN = False
+        SKLEARN_IMPORT_ERROR = f"{type(exc).__name__}: {exc}"
 
     delay_loaded = bool(getattr(predictor, "delay_model", None)) if predictor is not None else False
     anomaly_loaded = bool(getattr(predictor, "anomaly_model", None)) if predictor is not None else False
     modules = engine.get_status().get("modules", {}) if engine is not None else {}
     meta = getattr(predictor, "_delay_train_meta", {}) or {} if predictor is not None else {}
+    model_dir = Path(getattr(predictor, "model_dir", "")).expanduser() if predictor is not None else None
+    load_errors = getattr(predictor, "_model_load_errors", {}) or {} if predictor is not None else {}
 
     return {
         "predictor_available": predictor is not None,
@@ -1128,7 +1131,14 @@ def models_status():
         "delay_training_samples": int(meta.get("samples") or 0),
         "delay_model_trained_at": meta.get("trained_at"),
         "feature_count": len(getattr(predictor, "FEATURE_NAMES", [])) if predictor is not None else 0,
-        "model_dir": str(getattr(predictor, "model_dir", "")) if predictor is not None else None,
+        "model_dir": str(model_dir) if model_dir is not None else None,
+        "model_dir_exists": bool(model_dir and model_dir.is_dir()),
+        "delay_artifact_exists": bool(model_dir and (model_dir / "delay_model.joblib").is_file()),
+        "anomaly_artifact_exists": bool(model_dir and (model_dir / "anomaly_model.joblib").is_file()),
+        "delay_model_load_error": load_errors.get("delay_model"),
+        "anomaly_model_load_error": load_errors.get("anomaly_model"),
+        "delay_meta_load_error": getattr(predictor, "_delay_meta_load_error", None) if predictor is not None else None,
+        "ml_runtime_error": SKLEARN_IMPORT_ERROR,
         "modules": modules,
         "has_sklearn": bool(HAS_SKLEARN),
     }

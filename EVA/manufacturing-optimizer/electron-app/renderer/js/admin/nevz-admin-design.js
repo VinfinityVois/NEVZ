@@ -103,7 +103,7 @@
 
     var themeSelect = document.getElementById('themeSelect');
     if (themeSelect && !themeSelect.value) {
-      try { themeSelect.value = localStorage.getItem('admin_theme') || 'dark'; } catch (_) {}
+      try { themeSelect.value = localStorage.getItem('admin_theme') || 'light'; } catch (_) {}
     }
 
     document.addEventListener('visibilitychange', function () {

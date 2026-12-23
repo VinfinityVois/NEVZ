@@ -1912,6 +1912,7 @@ export class AIPanel {
         const items = [
             {
                 key: 'ml_runtime_available',
+                errorKey: 'ml_runtime_error',
                 label: 'ML Runtime · scikit-learn',
                 description: 'Среда ML-инференса и обучения.',
                 activeDescription: 'Scikit-learn доступен для обучения и прогнозирования.',
@@ -1926,6 +1927,8 @@ export class AIPanel {
             },
             {
                 key: 'delay_model_loaded',
+                errorKey: 'delay_model_load_error',
+                artifactKey: 'delay_artifact_exists',
                 label: 'Модель задержек',
                 description: 'Оценивает риск отклонения фактической длительности от плана.',
                 activeDescription: 'Обученная модель загружена и готова к прогнозированию.',
@@ -1933,6 +1936,8 @@ export class AIPanel {
             },
             {
                 key: 'anomaly_model_loaded',
+                errorKey: 'anomaly_model_load_error',
+                artifactKey: 'anomaly_artifact_exists',
                 label: 'Isolation Forest · ML',
                 description: 'Обученная модель выявления статистических аномалий.',
                 activeDescription: 'Isolation Forest загружен и готов к анализу.',
@@ -1951,11 +1956,22 @@ export class AIPanel {
         const percent = Math.round((activeCount / items.length) * 100);
         container.classList.add('nevz-ml-models');
 
+        const safeText = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
         const cards = items.map(item => {
             const active = Boolean(status?.[item.key]);
-            const description = active
-                ? item.activeDescription
-                : item.description + ' Артефакт модели не найден или не загружен в текущем backend.';
+            const loadError = item.errorKey ? String(status?.[item.errorKey] || '').trim() : '';
+            const artifactExists = item.artifactKey ? status?.[item.artifactKey] : null;
+            let description = item.activeDescription;
+            if (!active) {
+                if (loadError) description = 'Причина: ' + loadError;
+                else if (artifactExists === false) {
+                    description = item.description + ' Файл модели отсутствует в каталоге backend.';
+                } else {
+                    description = item.description + ' Модель не загружена; проверьте путь и журнал backend.';
+                }
+            }
             return '<article class="nevz-ml-card ' + (active ? 'is-active' : 'is-idle') + '">' +
                 '<div class="nevz-ml-card-top">' +
                     '<span class="nevz-ml-icon">' + item.icon + '</span>' +
@@ -1964,9 +1980,9 @@ export class AIPanel {
                         (active ? 'Активна' : 'Не загружена') +
                     '</span>' +
                 '</div>' +
-                '<div class="nevz-ml-card-title">' + item.label + '</div>' +
-                '<p>' + description + '</p>' +
-                '<div class="nevz-ml-card-footer"><span class="nevz-ml-key">' + item.key + '</span></div>' +
+                '<div class="nevz-ml-card-title">' + safeText(item.label) + '</div>' +
+                '<p>' + safeText(description) + '</p>' +
+                '<div class="nevz-ml-card-footer"><span class="nevz-ml-key">' + safeText(item.key) + '</span></div>' +
             '</article>';
         }).join('');
 

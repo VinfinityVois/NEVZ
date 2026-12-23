@@ -490,6 +490,16 @@ let graphFilters = {
 };
 
 async function initAdmin() {
+  // One-time migration to the supplied light ERP reference. User choices are preserved afterwards.
+  try {
+    const migrationKey = 'nevz_light_reference_default_v1';
+    if (localStorage.getItem(migrationKey) !== '1') {
+      localStorage.setItem('admin_theme', 'light');
+      localStorage.setItem(migrationKey, '1');
+    }
+  } catch (error) {
+    console.warn('[Settings] Не удалось применить стандартную тему NEVZ:', error);
+  }
   applyAdminTheme();
   const liveThemeSelect = document.getElementById('themeSelect');
   liveThemeSelect?.addEventListener('change', () => {
@@ -9574,7 +9584,7 @@ function applyAdminDashboardDensity(density) {
   return true;
 }
 
-function applyAdminTheme(theme = readAdminUiSetting('admin_theme', 'dark')) {
+function applyAdminTheme(theme = readAdminUiSetting('admin_theme', 'light')) {
   const normalizedTheme = theme === 'light' ? 'light' : 'dark';
   const root = document.documentElement;
   const stylesheet = document.getElementById('theme-stylesheet');
@@ -9647,7 +9657,7 @@ function fillAdminSettings() {
     ['settingsLang', 'admin_lang', 'ru'],
     ['settingsSidebarMode', 'sidebarMode', 'click'],
     ['settingsDashDensity', 'admin_dash_density', 'comfortable'],
-    ['themeSelect', 'admin_theme', 'dark']
+    ['themeSelect', 'admin_theme', 'light']
   ];
   selectValues.forEach(([id, key, fallback]) => {
     const element = document.getElementById(id);
@@ -9684,7 +9694,7 @@ function saveAdminUiSettings() {
       admin_lang: readSelect('settingsLang', 'admin_lang', 'ru'),
       sidebarMode: readSelect('settingsSidebarMode', 'sidebarMode', 'click'),
       admin_dash_density: readSelect('settingsDashDensity', 'admin_dash_density', 'comfortable'),
-      admin_theme: readSelect('themeSelect', 'admin_theme', 'dark'),
+      admin_theme: readSelect('themeSelect', 'admin_theme', 'light'),
       sidebarCollapsed: document.getElementById('settingSidebarStartCollapsed')?.checked ? '1' : '0',
       admin_auto_save: document.getElementById('autoSave')?.checked === false ? '0' : '1'
     };
