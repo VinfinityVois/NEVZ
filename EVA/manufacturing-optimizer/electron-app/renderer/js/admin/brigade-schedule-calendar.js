@@ -222,12 +222,18 @@
       var raw = Array.isArray(group.brigades) ? group.brigades.map(function (b) { return String(b.id != null ? b.id : b); }) :
         Array.isArray(group.brigade_ids) ? group.brigade_ids.map(String) : [];
       var linked = raw.map(function (id) { return state.brigades.find(function (b) { return String(b.id) === id; }); }).filter(Boolean);
-      var busy = linked.filter(function (b) { return brigadeStatus(b)[1] === 'busy'; }).length;
+      var statuses = linked.map(function (brigade) { return brigadeStatus(brigade)[1]; });
+      var busy = statuses.filter(function (value) { return value === 'busy'; }).length;
+      var planned = statuses.filter(function (value) { return value === 'planned'; }).length;
+      var free = statuses.filter(function (value) { return value === 'free'; }).length;
+      var summaryTone = busy ? 'is-busy' : planned ? 'is-planned' : 'is-free';
+      var summaryText = [busy ? busy + ' занято' : '', planned ? planned + ' по плану' : '', free ? free + ' свободно' : '']
+        .filter(Boolean).join(' · ') || 'Нет ресурсов';
       var details = document.createElement('details'); details.className = 'nevz-resource-group';
       var summary = document.createElement('summary');
       summary.innerHTML = '<span class="nevz-resource-icon">▦</span><strong>' + esc(group.name || ('Группа ' + group.id)) +
         '</strong><span class="nevz-resource-count">' + linked.length + ' бригад</span><span class="nevz-resource-state ' +
-        (busy ? 'is-busy' : 'is-free') + '">' + (busy ? busy + ' занято' : 'Свободны') + '</span>';
+        summaryTone + '">' + esc(summaryText) + '</span>';
       var content = document.createElement('div'); content.className = 'nevz-resource-group-content';
       linked.forEach(function (brigade) {
         var line = document.createElement('button'); line.type = 'button'; line.className = 'nevz-resource-mini';
