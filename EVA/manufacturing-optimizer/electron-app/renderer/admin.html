@@ -1556,6 +1556,7 @@
       <button type="button" class="btn btn-primary" id="generateAdminPasswordHash">Сформировать защищённый хеш</button>
       <button type="button" class="btn btn-outline" id="clearAdminPasswordFields">Очистить поля</button>
     </div>
+    <div class="settings-password-form-status" id="adminPasswordFormStatus" role="status" aria-live="polite"></div>
     <div class="settings-password-result" id="adminPasswordHashResult" hidden>
       <div class="settings-password-result-heading"><strong>Хеш готов</strong><span>Скопируйте его в защищённую конфигурацию backend</span></div>
       <input type="text" class="input settings-password-hash" id="adminPasswordHash" readonly aria-label="Сформированный хеш пароля">
@@ -1565,7 +1566,7 @@
       </div>
     </div>
   </div>
-  <p class="settings-security-footnote">Не добавляйте пароль, хеш или файл окружения в Git. После обновления конфигурации перезапустите backend и проверьте вход в приложение. Не публикуйте сформированный хеш.</p>
+  <p class="settings-security-footnote">Не добавляйте пароль, хеш или файл окружения в Git. Скопированный хеш вручную задайте в <code>NEVZ_ADMIN_PASSWORD_HASH</code> в защищённой конфигурации backend, перезапустите backend и проверьте вход. Не публикуйте сформированный хеш.</p>
 </div>
                         </div>
                       </section>
