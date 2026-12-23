@@ -1861,3 +1861,90 @@ html[data-theme="dark"] #brigades-tab .nevz-schedule-status.is-warning { color:#
 }
 #brigades-tab .nevz-pool-operation:active,
 #brigades-tab .nevz-schedule-event:active { opacity:.72; }
+
+
+/* AI / ML connectivity inventory */
+.nevz-ai-engine-modules {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--nv-border, rgba(125, 150, 180, .24));
+  border-radius: 14px;
+  background: var(--nv-surface-2, rgba(125, 150, 180, .06));
+  min-width: 0;
+}
+.nevz-ai-engine-modules-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--nv-text, #1d2b3c);
+  font-size: 12px;
+}
+.nevz-ai-engine-modules-head span {
+  color: var(--nv-muted, #718096);
+  font: 600 11px/1.3 "JetBrains Mono", monospace;
+}
+.nevz-ai-engine-module-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 7px;
+}
+.nevz-ai-engine-module {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--nv-border, rgba(125, 150, 180, .2));
+  border-radius: 9px;
+  color: var(--nv-muted, #66778d);
+  background: var(--nv-surface, #fff);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.nevz-ai-engine-module i {
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, .12);
+}
+.nevz-ai-engine-module.is-ready {
+  color: var(--nv-text, #25364b);
+}
+.nevz-ai-engine-module.is-ready i {
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, .13);
+}
+.nevz-ai-engine-module.is-missing i {
+  background: #d97706;
+}
+.nevz-ml-overview-caption {
+  overflow-wrap: anywhere;
+}
+html[data-theme="dark"] .nevz-ai-engine-modules {
+  background: rgba(15, 27, 44, .68);
+  border-color: rgba(117, 143, 177, .24);
+}
+html[data-theme="dark"] .nevz-ai-engine-modules-head {
+  color: #e7eef9;
+}
+html[data-theme="dark"] .nevz-ai-engine-module {
+  background: #101e30;
+  border-color: rgba(117, 143, 177, .2);
+  color: #a9bad0;
+}
+html[data-theme="dark"] .nevz-ai-engine-module.is-ready {
+  color: #e3edf8;
+}
+@media (max-width: 720px) {
+  .nevz-ai-engine-modules { padding: 11px; }
+  .nevz-ai-engine-module-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nevz-ai-engine-module { font-size: 10px; padding: 7px; }
+}
+@media (max-width: 420px) {
+  .nevz-ai-engine-module-grid { grid-template-columns: minmax(0, 1fr); }
+}
