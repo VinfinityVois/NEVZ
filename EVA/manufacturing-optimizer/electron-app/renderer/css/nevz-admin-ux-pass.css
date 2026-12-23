@@ -1839,3 +1839,25 @@ html[data-theme="dark"] #brigades-tab .nevz-schedule-status.is-warning { color:#
   #ai-tab .nevz-ai-live-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
   #ai-tab .nevz-ai-live-footer { grid-template-columns:minmax(0,1fr); }
 }
+
+
+#settings-tab .settings-password-form-status {
+  min-height:18px;
+  grid-column:1/-1;
+  color:var(--nv-muted);
+  font-size:11px;
+  line-height:1.45;
+}
+#settings-tab .settings-password-form-status:empty { display:none; }
+#settings-tab .settings-password-form-status[data-state="success"] { color:var(--nv-success); }
+#settings-tab .settings-password-form-status[data-state="warning"] { color:var(--nv-warning); }
+#settings-tab .settings-password-form-status[data-state="error"] { color:var(--nv-danger); }
+
+#brigades-tab .nevz-resource-card.is-drop-target,
+#brigades-tab .nevz-resource-mini.is-drop-target {
+  border-color:var(--nv-success) !important;
+  background:color-mix(in srgb,var(--nv-success) 12%,var(--nv-surface-2)) !important;
+  box-shadow:inset 0 0 0 1px var(--nv-success);
+}
+#brigades-tab .nevz-pool-operation:active,
+#brigades-tab .nevz-schedule-event:active { opacity:.72; }
