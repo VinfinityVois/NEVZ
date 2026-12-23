@@ -63,30 +63,73 @@ async def complete_chat(messages: list[dict[str, str]]) -> dict[str, Any]:
     }
 
 
+def _ollama_tags_url(base_url: str) -> str:
+    """Ollama native model discovery endpoint; base_url is usually /v1."""
+    root = base_url.rstrip("/")
+    if root.endswith("/v1"):
+        root = root[:-3]
+    return root + "/api/tags"
+
+
 async def check_connection() -> dict[str, Any]:
     config = get_qwen_config()
     if not config["configured"]:
         return {"configured": False, "reachable": False, "error": "Параметры подключения не заданы"}
+
     headers = {"Authorization": f"Bearer {config['api_key'] or 'ollama'}"}
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(4.0, connect=2.0)) as client:
-            response = await client.get(config["base_url"] + "/models", headers=headers)
+            if config["provider"] == "ollama":
+                # Ollama native API is /api/tags. Its OpenAI compatibility endpoint
+                # does not expose /v1/models consistently across all installed versions.
+                response = await client.get(_ollama_tags_url(config["base_url"]))
+                if response.status_code == 404:
+                    response = await client.get(config["base_url"] + "/models", headers=headers)
+            else:
+                response = await client.get(config["base_url"] + "/models", headers=headers)
+
         if response.status_code >= 400:
-            return {"configured": True, "reachable": False, "error": f"Сервис вернул HTTP {response.status_code}"}
+            return {
+                "configured": True,
+                "reachable": False,
+                "error": f"Сервис обнаружения моделей вернул HTTP {response.status_code}",
+            }
+
         try:
             payload = response.json()
         except ValueError:
             payload = {}
         listed = payload.get("data") or payload.get("models") or []
-        model_names = [
-            str(item.get("id") or item.get("name") or "")
-            for item in listed if isinstance(item, dict)
-        ]
-        if model_names and config["model"] not in model_names:
-            return {
-                "configured": True, "reachable": False,
-                "error": f"Модель {config['model']} не найдена в подключённом сервисе",
-            }
-        return {"configured": True, "reachable": True, "error": None}
+        model_names = []
+        for item in listed:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("id") or item.get("name") or item.get("model") or "").strip()
+            if name:
+                model_names.append(name)
+
+        if model_names:
+            requested = config["model"]
+            exact_or_tag_match = any(
+                name == requested or name.split("@", 1)[0] == requested
+                for name in model_names
+            )
+            if not exact_or_tag_match:
+                return {
+                    "configured": True,
+                    "reachable": True,
+                    "model_available": False,
+                    "error": f"Сервер доступен, но модель {requested} не найдена. Установленные: {', '.join(model_names[:8])}",
+                }
+
+        return {
+            "configured": True,
+            "reachable": True,
+            "model_available": True if not model_names else any(
+                name == config["model"] or name.split("@", 1)[0] == config["model"]
+                for name in model_names
+            ),
+            "error": None,
+        }
     except Exception as exc:
         return {"configured": True, "reachable": False, "error": str(exc)}
