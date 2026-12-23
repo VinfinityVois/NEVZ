@@ -1229,3 +1229,157 @@ html[data-theme="light"] #ai-tab #ai-ml .nv-ml-dashboard .nv-ml-qwen-strip { bac
   #ai-tab #ai-ml .nv-ml-dashboard .nv-ml-qwen-model { width:100%;order:4; }
   #ai-tab #ai-ml .nv-ml-dashboard .nv-ml-qwen-strip button { margin-left:0; }
 }
+
+
+/* QWEN CHAT UX HOTFIX 2026-12-23 */
+/* Full-width conversational workspace */
+#ai-tab #ai-qwen,
+#ai-tab #ai-qwen .qwen-assistant-panel,
+#ai-tab #ai-qwen #qwenAssistantPanel {
+  width:100% !important;
+  max-width:none !important;
+  min-width:0 !important;
+  box-sizing:border-box !important;
+}
+#ai-tab #ai-qwen .qwen-assistant-panel {
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+  padding:clamp(16px,2vw,26px) !important;
+}
+#ai-tab #ai-qwen .qwen-assistant-header,
+#ai-tab #ai-qwen .qwen-status,
+#ai-tab #ai-qwen .qwen-prompt-templates,
+#ai-tab #ai-qwen .qwen-messages,
+#ai-tab #ai-qwen .qwen-composer,
+#ai-tab #ai-qwen .qwen-setup-hint {
+  width:100%;
+  max-width:none;
+  min-width:0;
+  box-sizing:border-box;
+}
+#ai-tab #ai-qwen .qwen-status {
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  padding:11px 14px;
+  border:1px solid #35485e;
+  border-radius:10px;
+  color:#c6d5e5 !important;
+  background:#101e2d;
+  font-size:12px;
+  line-height:1.55;
+  overflow-wrap:anywhere;
+}
+#ai-tab #ai-qwen .qwen-status:before {
+  content:"";
+  flex:0 0 9px;
+  width:9px;
+  height:9px;
+  margin-top:4px;
+  border-radius:50%;
+  background:#8b9bad;
+  box-shadow:0 0 0 4px rgba(139,155,173,.12);
+}
+#ai-tab #ai-qwen .qwen-status[data-state="success"] {
+  color:#b8f3d4 !important;
+  border-color:rgba(38,180,118,.42);
+  background:linear-gradient(100deg,rgba(18,92,65,.25),rgba(16,30,45,.96));
+}
+#ai-tab #ai-qwen .qwen-status[data-state="success"]:before {
+  background:#35d18a;
+  box-shadow:0 0 0 4px rgba(53,209,138,.14);
+}
+#ai-tab #ai-qwen .qwen-status[data-state="warning"] {
+  color:#ffe0a3 !important;
+  border-color:rgba(226,166,57,.48);
+  background:linear-gradient(100deg,rgba(113,76,20,.26),rgba(35,31,25,.75));
+}
+#ai-tab #ai-qwen .qwen-status[data-state="warning"]:before {
+  background:#f0b64d;
+  box-shadow:0 0 0 4px rgba(240,182,77,.14);
+}
+#ai-tab #ai-qwen .qwen-status[data-state="error"] {
+  color:#ffc0c5 !important;
+  border-color:rgba(225,75,91,.55);
+  background:linear-gradient(100deg,rgba(116,34,44,.3),rgba(39,23,31,.8));
+}
+#ai-tab #ai-qwen .qwen-status[data-state="error"]:before {
+  background:#f16b78;
+  box-shadow:0 0 0 4px rgba(241,107,120,.16);
+}
+#ai-tab #ai-qwen .qwen-messages {
+  min-height:340px;
+  max-height:62vh;
+  overflow:auto;
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  gap:12px;
+  padding:clamp(14px,2vw,22px);
+  margin:0;
+}
+#ai-tab #ai-qwen .qwen-message {
+  width:100%;
+  max-width:none;
+  box-sizing:border-box;
+  padding:14px 16px;
+  line-height:1.65;
+  overflow-wrap:anywhere;
+}
+#ai-tab #ai-qwen .qwen-message > div {
+  white-space:pre-wrap;
+}
+#ai-tab #ai-qwen .qwen-message.qwen-error {
+  color:#ffd0d4 !important;
+  background:rgba(112,35,45,.28) !important;
+  border-color:rgba(225,75,91,.55) !important;
+}
+#ai-tab #ai-qwen .qwen-thinking {
+  border-color:rgba(45,190,218,.42) !important;
+  background:linear-gradient(110deg,rgba(17,58,75,.72),rgba(16,34,51,.96)) !important;
+}
+#ai-tab #ai-qwen .qwen-thinking-content {
+  display:flex;
+  align-items:center;
+  gap:11px;
+  color:#aeeaf2;
+}
+#ai-tab #ai-qwen .qwen-thinking-indicator {
+  display:inline-flex;
+  flex:0 0 16px;
+  width:16px;
+  height:16px;
+  border:2px solid rgba(77,205,225,.25);
+  border-top-color:#4dd0e1;
+  border-right-color:#4dd0e1;
+  border-radius:50%;
+  animation:qwenThinkingSpin .8s linear infinite;
+}
+#ai-tab #ai-qwen .qwen-composer {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:stretch;
+  gap:10px;
+}
+#ai-tab #ai-qwen .qwen-composer textarea {
+  width:100%;
+  min-width:0;
+  min-height:68px;
+  box-sizing:border-box;
+}
+#ai-tab #ai-qwen #qwenSend {
+  min-width:132px;
+  align-self:stretch;
+}
+#ai-tab #ai-qwen #qwenSend:disabled,
+#ai-tab #ai-qwen #qwenRefresh:disabled {
+  opacity:.65;
+  cursor:wait;
+}
+@keyframes qwenThinkingSpin { to { transform:rotate(360deg); } }
+@media (max-width:640px) {
+  #ai-tab #ai-qwen .qwen-composer { grid-template-columns:1fr; }
+  #ai-tab #ai-qwen #qwenSend { min-height:44px; }
+  #ai-tab #ai-qwen .qwen-messages { max-height:58vh; min-height:260px; }
+}
