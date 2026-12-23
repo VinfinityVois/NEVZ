@@ -773,11 +773,41 @@ def preview_production_calendar(req: CalendarPreviewRequest):
 
 @router.get("/status")
 def ai_status():
-    """Текущий статус ИИ-движка"""
+    """Текущий статус ИИ-движка и подключённых подсистем."""
     engine = get_engine()
+    engine_status = engine.get_status()
+    modules = dict(engine_status.get("modules") or {})
+
+    try:
+        from ai.training_manager import MLTrainingManager as _MLTrainingManager
+        training_available = _MLTrainingManager is not None
+    except Exception:
+        training_available = False
+
+    try:
+        from ai.ml_monitoring import MLMonitoringStore as _MLMonitoringStore
+        feedback_available = _MLMonitoringStore is not None
+    except Exception:
+        feedback_available = False
+
+    modules.update({
+        "scenario_simulator": {
+            "available": bool(HAS_SIMULATOR),
+            "kind": "simulation",
+        },
+        "versioned_ml_training": {
+            "available": bool(training_available),
+            "kind": "training_lifecycle",
+        },
+        "ml_prediction_feedback": {
+            "available": bool(feedback_available and getattr(engine, "predictor", None) is not None),
+            "kind": "observability",
+        },
+    })
+    engine_status["modules"] = modules
     return {
         "status": "ok",
-        "engine": engine.get_status(),
+        "engine": engine_status,
         "timestamp": datetime.now().isoformat()
     }
 
