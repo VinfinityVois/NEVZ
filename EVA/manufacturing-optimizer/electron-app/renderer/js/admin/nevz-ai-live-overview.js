@@ -44,7 +44,7 @@
     if (aiPlan && Array.isArray(aiPlan.tasks) && aiPlan.tasks.length) {
       updatePlanSummary(aiPlan, false);
     } else if (manager?.lastPlan && Array.isArray(manager.lastPlan.tasks) && manager.lastPlan.tasks.length) {
-      updatePlanSummary(manager.lastPlan, true);
+      updatePlanSummary(manager.lastPlan, false);
     } else {
       updatePlanSummary(null, false);
     }
@@ -103,7 +103,7 @@
     }
 
     const livePlan = window.aiPanel?.lastPlan || window.productionCalendarManager?.lastPlan;
-    if (livePlan?.tasks?.length) updatePlanSummary(livePlan, Boolean(livePlan.calendar_aware));
+    if (livePlan?.tasks?.length) updatePlanSummary(livePlan, false);
   }
 
   function init() {
@@ -115,7 +115,7 @@
     window.addEventListener('nevz:admin-data-updated', render);
     window.addEventListener('nevz:calendar-plan-updated', (event) => {
       const plan = event.detail?.plan || window.productionCalendarManager?.lastPlan;
-      if (plan) updatePlanSummary(plan, true);
+      if (plan) updatePlanSummary(plan, Boolean(event.detail?.persisted));
       render();
     });
     window.addEventListener('nevz:subtabchange', (event) => {
