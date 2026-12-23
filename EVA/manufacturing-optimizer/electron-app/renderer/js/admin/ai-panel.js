@@ -2163,11 +2163,13 @@ export class AIPanel {
         const model = document.getElementById('mlQwenModel');
         if (!state || !model) return;
         const connected = status?.reachable === true && status?.model_available === true;
-        const serviceOnly = status?.reachable === true && status?.model_available !== true;
+        const modelMissing = status?.reachable === true && status?.model_available === false;
+        const providerStatusUnknown = status?.reachable === true && status?.model_available == null;
         state.textContent = connected ? 'Подключено · готово к работе'
-            : serviceOnly ? 'Служба доступна · модель не найдена'
+            : modelMissing ? 'Служба доступна · модель не найдена'
+            : providerStatusUnknown ? 'Служба доступна · модель не проверяется провайдером'
             : status?.configured === false ? 'Не настроено' : 'Нет подключения';
-        state.dataset.state = connected ? 'success' : serviceOnly ? 'warning' : 'error';
+        state.dataset.state = connected ? 'success' : (modelMissing || providerStatusUnknown) ? 'warning' : 'error';
         const provider = status?.provider || 'provider';
         const modelName = status?.model || 'модель не указана';
         model.textContent = `${provider} · ${modelName}`;
