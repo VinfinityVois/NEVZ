@@ -7499,11 +7499,23 @@ async function runOptimization() {
                 const anomalyData = await aiPanel.detectAnomalies();
                 aiPanel.renderAnomalies('aiAnomalyPanel', anomalyData);
             } catch (anomErr) {
-                console.warn('Anomaly detection failed:', anomErr);
-                aiPanel.renderAnomalies('aiAnomalyPanel', { success: false, message: 'Проверка аномалий недоступна' });
+                console.warn('ML anomaly detection failed:', anomErr);
+                aiPanel.renderAnomalies('aiAnomalyPanel', { success: false, message: 'ML-проверка аномалий недоступна' });
             }
         }
-        
+
+        // Rule-based detector сравнивает фактические статусы с рассчитанным планом.
+        // Endpoint возвращает только preview; production operations не изменяются.
+        const ruleAnomalyHost = document.getElementById('aiRuleAnomalyPanel');
+        if (ruleAnomalyHost) {
+            const ruleResult = await aiPanel.detectAndReplan(
+                result.plan || result,
+                ops2,
+                AdminState.brigades || []
+            );
+            aiPanel.renderRuleAnomalies('aiRuleAnomalyPanel', ruleResult);
+        }
+
         persistAiPanelSnapshot();
         persistAIPaths();
 
