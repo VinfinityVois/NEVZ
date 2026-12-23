@@ -587,3 +587,101 @@ html[data-theme="light"] .admin-layout [style*="background: #17283a"] {
 @media (prefers-reduced-motion: reduce) {
   .nv-subtab-button,.calendar-policy-row,#ai-tab .nevz-ai-rec-item { transition:none !important; }
 }
+
+
+/* Final legacy-surface sweep: headers, editors, modal bodies, SVG Gantt and inline-painted cards. */
+html[data-theme="light"] .admin-layout .content-body {
+  color:var(--nv-text) !important;
+  background:var(--nv-bg) !important;
+  background-image:none !important;
+}
+html[data-theme="light"] .admin-layout .content-header,
+html[data-theme="light"] .admin-layout .card-header,
+html[data-theme="light"] .admin-layout .card-footer,
+html[data-theme="light"] .admin-layout .chart-header,
+html[data-theme="light"] .admin-layout .modal-header,
+html[data-theme="light"] .admin-layout .modal-footer {
+  color:var(--nv-text) !important;
+  background:var(--nv-surface-2) !important;
+  border-color:var(--nv-border) !important;
+  box-shadow:none;
+}
+html[data-theme="light"] .admin-layout .card-body,
+html[data-theme="light"] .admin-layout .modal-body {
+  color:var(--nv-text-soft) !important;
+  background:transparent !important;
+}
+html[data-theme="light"] .admin-layout .modal {
+  color:var(--nv-text) !important;
+  background:var(--nv-surface) !important;
+  border-color:var(--nv-border-strong) !important;
+  box-shadow:var(--nv-shadow-lg) !important;
+}
+html[data-theme="light"] .admin-layout input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-theme="light"] .admin-layout select,
+html[data-theme="light"] .admin-layout textarea,
+html[data-theme="light"] .admin-layout .input,
+html[data-theme="light"] .admin-layout .select,
+html[data-theme="light"] .admin-layout .textarea,
+html[data-theme="light"] .admin-layout .form-input,
+html[data-theme="light"] .admin-layout .form-select {
+  color:var(--nv-text) !important;
+  background:var(--nv-surface) !important;
+  border-color:var(--nv-border-strong) !important;
+}
+html[data-theme="light"] .admin-layout input::placeholder,
+html[data-theme="light"] .admin-layout textarea::placeholder {
+  color:var(--nv-faint) !important;
+  opacity:1;
+}
+html[data-theme="light"] .admin-layout input:focus,
+html[data-theme="light"] .admin-layout select:focus,
+html[data-theme="light"] .admin-layout textarea:focus,
+html[data-theme="light"] .admin-layout .input:focus {
+  border-color:var(--nv-brand) !important;
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--nv-brand) 13%,transparent) !important;
+}
+html[data-theme="light"] .admin-layout .table-toolbar,
+html[data-theme="light"] .admin-layout .table-toolbar .toolbar-right,
+html[data-theme="light"] .admin-layout .table-toolbar .toolbar-left,
+html[data-theme="light"] .admin-layout .results-summary,
+html[data-theme="light"] .admin-layout .recommendation-item,
+html[data-theme="light"] .admin-layout .peer-picker-drop,
+html[data-theme="light"] .admin-layout #chatPeerSelectedLabel,
+html[data-theme="light"] .admin-layout .calendar-result-panel,
+html[data-theme="light"] .admin-layout .calendar-result-heading,
+html[data-theme="light"] .admin-layout .calendar-plan-history,
+html[data-theme="light"] .admin-layout .calendar-plan-history-row {
+  color:var(--nv-text-soft) !important;
+  background:var(--nv-surface-2) !important;
+  border-color:var(--nv-border) !important;
+}
+html[data-theme="light"] .admin-layout .gantt .grid-background,
+html[data-theme="light"] .admin-layout .gantt .grid-header,
+html[data-theme="light"] .admin-layout .gantt .grid-row {
+  fill:var(--nv-surface) !important;
+}
+html[data-theme="light"] .admin-layout .gantt .grid-header { fill:var(--nv-surface-2) !important; }
+html[data-theme="light"] .admin-layout .gantt .grid-row:nth-child(even) { fill:#f4f7fb !important; }
+html[data-theme="light"] .admin-layout .gantt .row-line,
+html[data-theme="light"] .admin-layout .gantt .tick { stroke:#dce5ef !important; }
+html[data-theme="light"] .admin-layout .gantt .lower-text,
+html[data-theme="light"] .admin-layout .gantt .upper-text,
+html[data-theme="light"] .admin-layout .gantt .bar-label { fill:#34475f !important; }
+html[data-theme="light"] .admin-layout .gantt .today-highlight { fill:rgba(35,110,181,.08) !important; }
+html[data-theme="light"] .admin-layout [style*="background:white"],
+html[data-theme="light"] .admin-layout [style*="background: white"],
+html[data-theme="light"] .admin-layout [style*="background:#fff"],
+html[data-theme="light"] .admin-layout [style*="background: #fff"],
+html[data-theme="light"] .admin-layout [style*="background:#f8"],
+html[data-theme="light"] .admin-layout [style*="background: #f8"] {
+  color:var(--nv-text-soft) !important;
+  background:var(--nv-surface) !important;
+  border-color:var(--nv-border) !important;
+}
+html[data-theme="light"] .admin-layout .settings-password-command,
+html[data-theme="light"] .admin-layout pre {
+  color:var(--nv-text) !important;
+  background:var(--nv-surface-2) !important;
+  border-color:var(--nv-border) !important;
+}
