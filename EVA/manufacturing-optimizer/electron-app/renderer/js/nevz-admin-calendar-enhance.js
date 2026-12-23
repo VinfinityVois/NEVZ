@@ -56,6 +56,16 @@
       let end = card.querySelector('[data-field="end"]')?.value;
       if (!end && endInputs.length > 1) end = endInputs[1].value;
 
+      // try text content like 06:00 – 23:59
+      if (start == null || end == null) {
+        const txt = card.textContent || '';
+        const m = txt.match(/(\d{1,2}:\d{2})\s*[–\-—]\s*(\d{1,2}:\d{2})/);
+        if (m) {
+          var s2 = toMin(m[1]);
+          var e2 = toMin(m[2]);
+        }
+      }
+
       let s = toMin(start);
       let e = toMin(end);
       if (s == null || e == null) {
