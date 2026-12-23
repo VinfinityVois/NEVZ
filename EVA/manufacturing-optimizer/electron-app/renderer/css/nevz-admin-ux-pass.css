@@ -685,3 +685,102 @@ html[data-theme="light"] .admin-layout pre {
   background:var(--nv-surface-2) !important;
   border-color:var(--nv-border) !important;
 }
+
+
+/* Light theme: restore the same neutral surface hierarchy in the shell and legacy cards. */
+html[data-theme="light"] .admin-layout .sidebar {
+  color:var(--nv-text) !important;
+  background:var(--nv-surface) !important;
+  background-image:none !important;
+  border-right:1px solid var(--nv-border) !important;
+  box-shadow:0 10px 30px rgba(30,55,80,.05) !important;
+}
+html[data-theme="light"] .admin-layout .sidebar-header,
+html[data-theme="light"] .admin-layout .sidebar-footer {
+  color:var(--nv-text) !important;
+  background:var(--nv-surface-2) !important;
+  border-color:var(--nv-border) !important;
+}
+html[data-theme="light"] .admin-layout .logo-text,
+html[data-theme="light"] .admin-layout .user-name { color:var(--nv-text) !important; }
+html[data-theme="light"] .admin-layout .user-role,
+html[data-theme="light"] .admin-layout .admin-sidebar-summary__heading,
+html[data-theme="light"] .admin-layout .admin-sidebar-summary__metric span,
+html[data-theme="light"] .admin-layout .admin-sidebar-summary__footer,
+html[data-theme="light"] .admin-layout .admin-sidebar-summary__updated { color:var(--nv-muted) !important; }
+html[data-theme="light"] .admin-layout .nav-item {
+  color:var(--nv-text-soft) !important;
+  background:transparent !important;
+  border-color:transparent !important;
+}
+html[data-theme="light"] .admin-layout .nav-item:hover {
+  color:var(--nv-text) !important;
+  background:var(--nv-surface-2) !important;
+}
+html[data-theme="light"] .admin-layout .nav-item.active {
+  color:var(--nv-brand-strong, #175a99) !important;
+  background:#e9f2fb !important;
+  border-color:#cddff0 !important;
+  box-shadow:none !important;
+}
+html[data-theme="light"] .admin-layout .sidebar-toggle,
+html[data-theme="light"] .admin-layout .logout-btn {
+  color:var(--nv-text-soft) !important;
+  background:var(--nv-surface) !important;
+  border-color:var(--nv-border) !important;
+}
+html[data-theme="light"] .admin-layout .sidebar-toggle:hover,
+html[data-theme="light"] .admin-layout .logout-btn:hover {
+  color:var(--nv-text) !important;
+  background:var(--nv-surface-3) !important;
+}
+html[data-theme="light"] .admin-layout .card,
+html[data-theme="light"] .admin-layout .info-card,
+html[data-theme="light"] .admin-layout .chart-card,
+html[data-theme="light"] .admin-layout .stat-card,
+html[data-theme="light"] .admin-layout .brigade-card,
+html[data-theme="light"] .admin-layout .worker-card,
+html[data-theme="light"] .admin-layout .simulation-panel,
+html[data-theme="light"] .admin-layout .simulation-control-panel,
+html[data-theme="light"] .admin-layout .table-container,
+html[data-theme="light"] .admin-layout .info-panel,
+html[data-theme="light"] .admin-layout .panel,
+html[data-theme="light"] .admin-layout .settings-panel,
+html[data-theme="light"] .admin-layout .chat-list-pane,
+html[data-theme="light"] .admin-layout .chat-main-pane,
+html[data-theme="light"] .admin-layout .chat-thread-list,
+html[data-theme="light"] .admin-layout .chat-compose {
+  color:var(--nv-text) !important;
+  background:var(--nv-surface) !important;
+  border-color:var(--nv-border) !important;
+  box-shadow:var(--nv-shadow-sm);
+}
+html[data-theme="light"] .admin-layout .chat-messages { background:var(--nv-bg) !important; }
+html[data-theme="light"] .admin-layout .qwen-assistant-panel,
+html[data-theme="light"] .admin-layout .nevz-ml-workspace,
+html[data-theme="light"] .admin-layout .nevz-ml-manager-section,
+html[data-theme="light"] .admin-layout .nevz-ai-config-card,
+html[data-theme="light"] .admin-layout .nevz-ai-section-card {
+  color:var(--nv-text) !important;
+  background:var(--nv-surface) !important;
+  border-color:var(--nv-border) !important;
+}
+html[data-theme="light"] .admin-layout .qwen-composer,
+html[data-theme="light"] .admin-layout .nevz-ai-config-body,
+html[data-theme="light"] .admin-layout .nevz-ai-section-body {
+  color:var(--nv-text-soft) !important;
+  background:transparent !important;
+}
+html[data-theme="light"] .admin-layout .qwen-message,
+html[data-theme="light"] .admin-layout .qwen-messages,
+html[data-theme="light"] .admin-layout .qwen-status {
+  color:var(--nv-text-soft) !important;
+  background:var(--nv-surface-2) !important;
+  border-color:var(--nv-border) !important;
+}
+html[data-theme="light"] .admin-layout .admin-requests-panel,
+html[data-theme="light"] .admin-layout .chat-layout {
+  color:var(--nv-text) !important;
+  background:transparent !important;
+  border-color:var(--nv-border) !important;
+}
