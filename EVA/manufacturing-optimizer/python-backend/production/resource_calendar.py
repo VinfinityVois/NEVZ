@@ -1,16 +1,26 @@
 """Availability operations for plant, post, brigade and equipment calendars."""
 from __future__ import annotations
 
+from bisect import bisect_left
 from datetime import datetime
 from typing import Iterable, Sequence
 
 from production.calendar import WorkingInterval, ProductionCalendarError
 
 
-def _validate(intervals: Iterable[WorkingInterval]) -> list[WorkingInterval]:
-    items = sorted(list(intervals), key=lambda item: item.start)
+def _ordered_by_start(intervals: Iterable[WorkingInterval]) -> list[WorkingInterval]:
+    items = list(intervals)
     if not all(isinstance(item, WorkingInterval) for item in items):
         raise ProductionCalendarError("Ожидаются рабочие интервалы")
+    # Reservations are maintained in sorted order. Avoid sorting the growing
+    # list again on every scheduled operation (which turns large plans quadratic).
+    if any(left.start > right.start for left, right in zip(items, items[1:])):
+        items.sort(key=lambda item: item.start)
+    return items
+
+
+def _validate(intervals: Iterable[WorkingInterval]) -> list[WorkingInterval]:
+    items = _ordered_by_start(intervals)
     for left, right in zip(items, items[1:]):
         if right.start < left.end:
             raise ProductionCalendarError("Интервалы доступности пересекаются")
@@ -47,9 +57,7 @@ def subtract_intervals(
 ) -> list[WorkingInterval]:
     """Subtract maintenance, reservations or other blocks from availability."""
     source = _validate(available)
-    raw_exclusions = sorted(list(blocked), key=lambda item: item.start)
-    if not all(isinstance(item, WorkingInterval) for item in raw_exclusions):
-        raise ProductionCalendarError("Блокировки должны быть рабочими интервалами")
+    raw_exclusions = _ordered_by_start(blocked)
     exclusions: list[WorkingInterval] = []
     for item in raw_exclusions:
         if exclusions and item.start <= exclusions[-1].end:
@@ -82,15 +90,36 @@ def reserve_intervals(
     resource_ids: Sequence[str],
     intervals: Sequence[WorkingInterval],
 ) -> None:
-    """Atomically validate then reserve intervals for every named resource."""
+    """Validate and insert reservations while keeping each resource list sorted."""
     ids = [str(value) for value in resource_ids if value is not None]
     if len(ids) != len(set(ids)):
         raise ProductionCalendarError("Один и тот же ресурс указан несколько раз")
+    if not ids or not intervals:
+        return
+
+    candidates = _ordered_by_start(intervals)
+    for left, right in zip(candidates, candidates[1:]):
+        if right.start < left.end:
+            raise ProductionCalendarError("Резервируемые интервалы одного ресурса пересекаются")
+
+    # Validate all resources before mutating any reservation list.
     for resource_id in ids:
         existing = reservations.get(resource_id, [])
-        for candidate in intervals:
-            if any(candidate.start < item.end and item.start < candidate.end for item in existing):
+        for candidate in candidates:
+            position = bisect_left(existing, candidate.start, key=lambda item: item.start)
+            previous = existing[position - 1] if position else None
+            following = existing[position] if position < len(existing) else None
+            if ((previous is not None and previous.end > candidate.start) or
+                    (following is not None and following.start < candidate.end)):
                 raise ProductionCalendarError(f"Ресурс {resource_id} уже занят в выбранный период")
+
+    # Most tasks are assigned in chronological order, so append is O(1).
+    # If a dependency/priority causes an earlier slot, insert at its sorted position.
     for resource_id in ids:
-        reservations.setdefault(resource_id, []).extend(intervals)
-        reservations[resource_id].sort(key=lambda item: item.start)
+        existing = reservations.setdefault(resource_id, [])
+        for candidate in candidates:
+            if not existing or candidate.start >= existing[-1].start:
+                existing.append(candidate)
+            else:
+                position = bisect_left(existing, candidate.start, key=lambda item: item.start)
+                existing.insert(position, candidate)
