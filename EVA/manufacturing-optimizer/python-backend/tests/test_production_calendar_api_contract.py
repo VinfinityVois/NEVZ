@@ -147,6 +147,13 @@ class ProductionCalendarApiContractTests(unittest.TestCase):
         self.assertIn("Number(options.hoursPerDay)", self.ai_panel)
         self.assertIn("brigadeHours[brigadeId]", self.ai_panel)
 
+    def test_calendar_default_is_interruptible_but_explicit_continuous_is_preserved(self):
+        self.assertIn("|| 'interruptible'", self.manager)
+        self.assertNotIn("plannedTask.interruption_policy || 'interruptible'", self.manager)
+        self.assertIn('rule.get("interruption_policy", "interruptible")', self.api)
+        scheduler = (ROOT / "production" / "interval_scheduler.py").read_text(encoding="utf-8")
+        self.assertIn('task.get("interruption_policy", "interruptible")', scheduler)
+
     def test_calendar_mode_disables_day_based_leveling_before_interval_scheduling(self):
         self.assertIn("calendarAwareScheduling: true", self.manager)
         self.assertIn("do_leveling: options.calendarAwareScheduling !== true", self.ai_panel)
