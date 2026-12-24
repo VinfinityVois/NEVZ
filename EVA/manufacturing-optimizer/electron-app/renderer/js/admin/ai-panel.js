@@ -118,9 +118,17 @@ export class AIPanel {
             return { success: false, error: 'Оптимизация уже выполняется' };
         }
         this.optimizationInProgress = true;
-        
+        const reportProgress = (message) => {
+            if (typeof options.onProgress === 'function') {
+                try { options.onProgress(message); } catch (error) {
+                    console.warn('[AI] Не удалось обновить индикатор этапа:', error);
+                }
+            }
+        };
+
         try {
             const allOps = operations || [];
+            reportProgress('AI оптимизация: отбор операций по горизонту…');
             const horizonDays = Math.max(1, Math.min(365, Number(options.horizonDays) || 30));
             const cutoff = new Date();
             cutoff.setDate(cutoff.getDate() + horizonDays);
@@ -179,6 +187,13 @@ export class AIPanel {
             const workers = (typeof AdminState !== 'undefined' && Array.isArray(AdminState.workers))
               ? AdminState.workers
               : [];
+            reportProgress('AI оптимизация: подготовка ' + planOps.length.toLocaleString('ru-RU') + ' операций и ресурсов…');
+            const workersByBrigade = new Map();
+            for (const worker of workers) {
+                const brigadeId = String(worker.brigade_id);
+                if (!workersByBrigade.has(brigadeId)) workersByBrigade.set(brigadeId, []);
+                workersByBrigade.get(brigadeId).push(worker);
+            }
             const planData = {
                 tasks: planOps.map(op => {
                   const operationHours = op.status === 'completed'
@@ -212,7 +227,7 @@ export class AIPanel {
                   });
                 }),
                 brigades: (brigades || []).map(b => {
-                    const brigadeWorkers = workers.filter(w => String(w.brigade_id) === String(b.id));
+                    const brigadeWorkers = workersByBrigade.get(String(b.id)) || [];
                     const hasWorkerRoster = typeof AdminState !== 'undefined' && Array.isArray(AdminState.workers);
                     const workersCount = hasWorkerRoster
                       ? brigadeWorkers.length
@@ -245,6 +260,8 @@ export class AIPanel {
             };
 
             const optimizationStatus = document.getElementById('aiOptimizationStatus');
+            reportProgress('AI оптимизация: анализ графа зависимостей · ' +
+                planOps.length.toLocaleString('ru-RU') + ' операций · лимит ожидания 45 сек.');
             if (optimizationStatus) optimizationStatus.textContent = 'Расчёт ' + planOps.length + ' операций · лимит ожидания 45 сек.';
             console.log('📤 Отправка запроса на /ai/build-plan:', planData);
 
@@ -269,6 +286,7 @@ export class AIPanel {
             }
             
             const result = await response.json();
+            reportProgress('AI оптимизация: план построен. Анализ узких мест…');
             console.log('📥 Ответ от /ai/build-plan:', result);
 
             // API раньше отдавал plan «голым» — поддерживаем оба формата
@@ -315,6 +333,7 @@ export class AIPanel {
                 this.lastBottlenecks = [];
             }
             
+            reportProgress('AI оптимизация: завершён анализ узких мест. Формирование рекомендаций…');
             if (optimizationStatus) optimizationStatus.textContent = 'План рассчитан · анализ узких мест...';
             let recommendations = result.recommendations || [];
 
@@ -439,6 +458,7 @@ export class AIPanel {
                     summary: { totalOperations: (operations || []).length, projectDuration: 0, criticalPath: [], degraded: true }
                 };
             }
+            reportProgress('AI оптимизация: основной API недоступен. Проверка резервного режима…');
             console.error('AI Engine недоступен, пробуем fallback:', error);
             
             try {
