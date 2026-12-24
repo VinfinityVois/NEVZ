@@ -63,3 +63,27 @@ def test_interruptible_operation_can_resume_in_the_next_shift():
     assert task["duration_hours"] == 10
     assert task["segments"][0]["start"].startswith("2026-12-24T08:00:00")
     assert task["segments"][1]["start"].startswith("2026-12-25T08:00:00")
+
+
+def test_unspecified_operation_policy_resumes_after_a_shift_break():
+    calendar = [
+        WorkingInterval(datetime(2026, 12, 24, 8), datetime(2026, 12, 24, 10)),
+        WorkingInterval(datetime(2026, 12, 24, 10, 20), datetime(2026, 12, 24, 12, 20)),
+    ]
+    scheduler = IntervalScheduler(
+        plant_calendar=calendar,
+        brigade_calendars={"1": calendar},
+        allow_brigade_reassignment=False,
+    )
+
+    result = scheduler.build(
+        [{"id": "200506", "op_number": "200506", "brigade_id": "1", "duration_hours": 3.49}],
+        datetime(2026, 12, 24, 8),
+    )
+
+    task = result["tasks"][0]
+    assert task["interruption_policy"] == "interruptible"
+    assert len(task["segments"]) == 2
+    assert task["duration_hours"] == 3.49
+    assert task["segments"][0]["end"].startswith("2026-12-24T10:00:00")
+    assert task["segments"][1]["start"].startswith("2026-12-24T10:20:00")
