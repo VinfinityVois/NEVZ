@@ -1,0 +1,217 @@
+/* NEVZ Admin — Settings light (mockup) */
+html[data-theme="light"] #settings-tab {
+  --st-border: #e8eef5;
+  --st-text: #0f172a;
+  --st-muted: #64748b;
+  --st-blue: #2563eb;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+}
+
+html[data-theme="light"] #settings-tab .nv-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px;
+  background: #eef2f7;
+  border: 1px solid var(--st-border);
+  border-radius: 12px;
+  margin: 0 0 8px;
+}
+html[data-theme="light"] #settings-tab .nv-subtab-button {
+  min-height: 34px !important;
+  padding: 7px 14px !important;
+  border: none !important;
+  border-radius: 9px !important;
+  background: transparent !important;
+  color: var(--st-muted) !important;
+  font-size: 13px !important;
+  font-weight: 650 !important;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+html[data-theme="light"] #settings-tab .nv-subtab-button.is-active,
+html[data-theme="light"] #settings-tab .nv-subtab-button[aria-selected="true"] {
+  background: #fff !important;
+  color: var(--st-text) !important;
+  box-shadow: 0 1px 2px rgba(15,23,42,.06) !important;
+}
+
+html[data-theme="light"] #settings-tab .card,
+html[data-theme="light"] #settings-tab .settings-profile,
+html[data-theme="light"] #settings-tab .settings-password-card,
+html[data-theme="light"] #settings-tab .settings-qr {
+  background: #fff !important;
+  border: 1px solid var(--st-border) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 1px 2px rgba(15,23,42,.04) !important;
+  color: var(--st-text) !important;
+  overflow: hidden;
+}
+html[data-theme="light"] #settings-tab .card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px !important;
+  background: #f8fafc !important;
+  border-bottom: 1px solid var(--st-border) !important;
+}
+html[data-theme="light"] #settings-tab .card-header h2 {
+  margin: 0 !important;
+  font-size: 15px !important;
+  font-weight: 750 !important;
+  color: var(--st-text) !important;
+}
+html[data-theme="light"] #settings-tab .card-body {
+  padding: 16px 18px !important;
+}
+html[data-theme="light"] #settings-tab .badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+html[data-theme="light"] #settings-tab .settings-top,
+html[data-theme="light"] #settings-tab .settings-mid {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) !important;
+  gap: 14px !important;
+  width: 100% !important;
+}
+@media (max-width: 1000px) {
+  html[data-theme="light"] #settings-tab .settings-top,
+  html[data-theme="light"] #settings-tab .settings-mid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+html[data-theme="light"] #settings-tab .settings-personal {
+  display: grid !important;
+  grid-template-columns: 160px minmax(0, 1fr) !important;
+  gap: 18px !important;
+  align-items: start !important;
+}
+html[data-theme="light"] #settings-tab .user-avatar.xl,
+html[data-theme="light"] #settings-tab #settingsAvatar {
+  width: 72px !important;
+  height: 72px !important;
+  border-radius: 50% !important;
+  background: #e0e7ff !important;
+  color: #3730a3 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 22px !important;
+  font-weight: 750 !important;
+}
+html[data-theme="light"] #settings-tab .settings-fields {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 12px 14px !important;
+}
+html[data-theme="light"] #settings-tab .form-group label {
+  font-size: 12.5px !important;
+  font-weight: 650 !important;
+  color: var(--st-muted) !important;
+}
+html[data-theme="light"] #settings-tab .input,
+html[data-theme="light"] #settings-tab select.input,
+html[data-theme="light"] #settings-tab input.input {
+  min-height: 38px !important;
+  border-radius: 10px !important;
+  border: 1px solid #d0d7e2 !important;
+  background: #fff !important;
+  color: var(--st-text) !important;
+  font-size: 13.5px !important;
+  padding: 8px 12px !important;
+  box-shadow: none !important;
+}
+html[data-theme="light"] #settings-tab .input:focus {
+  border-color: #93c5fd !important;
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(37,99,235,.12) !important;
+}
+html[data-theme="light"] #settings-tab .input.is-valid {
+  border-color: #6ee7b7 !important;
+  background: #f0fdf4 !important;
+}
+html[data-theme="light"] #settings-tab .input.is-invalid {
+  border-color: #fca5a5 !important;
+  background: #fef2f2 !important;
+}
+html[data-theme="light"] #settings-tab .btn-primary {
+  background: var(--st-blue) !important;
+  color: #fff !important;
+  border: none !important;
+  border-radius: 10px !important;
+  font-weight: 650 !important;
+}
+html[data-theme="light"] #settings-tab .btn-outline {
+  background: #fff !important;
+  border: 1px solid #d0d7e2 !important;
+  color: var(--st-text) !important;
+  border-radius: 10px !important;
+}
+
+html[data-theme="light"] #settings-tab .settings-password-intro {
+  padding: 12px 14px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  margin-bottom: 14px;
+  color: #1e3a8a;
+  font-size: 13px;
+  line-height: 1.45;
+}
+html[data-theme="light"] #settings-tab .settings-password-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+html[data-theme="light"] #settings-tab .settings-password-field small.pwd-ok {
+  color: #047857 !important;
+  font-weight: 650;
+}
+html[data-theme="light"] #settings-tab .settings-password-field small.pwd-bad {
+  color: #b91c1c !important;
+  font-weight: 650;
+}
+html[data-theme="light"] #settings-tab .pwd-strength {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin-top: 6px;
+}
+html[data-theme="light"] #settings-tab .pwd-strength span {
+  height: 4px;
+  border-radius: 999px;
+  background: #e2e8f0;
+}
+html[data-theme="light"] #settings-tab .pwd-strength[data-level="1"] span:nth-child(-n+1) { background: #f87171; }
+html[data-theme="light"] #settings-tab .pwd-strength[data-level="2"] span:nth-child(-n+2) { background: #fbbf24; }
+html[data-theme="light"] #settings-tab .pwd-strength[data-level="3"] span:nth-child(-n+3) { background: #34d399; }
+html[data-theme="light"] #settings-tab .pwd-strength[data-level="4"] span:nth-child(-n+4) { background: #10b981; }
+
+html[data-theme="light"] #settings-tab .settings-password-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+html[data-theme="light"] #settings-tab .settings-password-form-status.is-ok { color: #047857; font-weight: 650; }
+html[data-theme="light"] #settings-tab .settings-password-form-status.is-bad { color: #b91c1c; font-weight: 650; }
+html[data-theme="light"] #settings-tab .settings-save-row .btn-primary {
+  width: 100%;
+  min-height: 42px !important;
+}

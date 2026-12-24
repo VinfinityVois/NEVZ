@@ -1,10 +1,11 @@
-/* Ensure ops/brigades/workers/reports design assets are loaded */
+/* Ensure design assets are loaded */
 (function () {
   var css = [
     'css/nevz-admin-operations-light.css',
     'css/nevz-admin-brigades-light.css',
     'css/nevz-admin-workers-light.css',
-    'css/nevz-admin-reports-light.css'
+    'css/nevz-admin-reports-light.css',
+    'css/nevz-admin-settings-light.css'
   ];
   css.forEach(function (href) {
     if (document.querySelector('link[href="' + href + '"]')) return;
@@ -17,6 +18,11 @@
     var s = document.createElement('script');
     s.src = 'js/nevz-admin-operations-enhance.js';
     document.body ? document.body.appendChild(s) : document.head.appendChild(s);
+  }
+  if (!document.querySelector('script[src="js/nevz-admin-settings-enhance.js"]')) {
+    var s2 = document.createElement('script');
+    s2.src = 'js/nevz-admin-settings-enhance.js';
+    document.body ? document.body.appendChild(s2) : document.head.appendChild(s2);
   }
   function ensureOpsSummary() {
     var tab = document.getElementById('operations-tab');
