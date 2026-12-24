@@ -180,6 +180,8 @@ jobs:
           const aiLiveOverview = fs.readFileSync(`${renderer}/js/admin/nevz-ai-live-overview.js`, 'utf8');
           const aiPanel = fs.readFileSync(`${renderer}/js/admin/ai-panel.js`, 'utf8');
           const aiApi = fs.readFileSync('python-backend/api/ai_endpoints.py', 'utf8');
+          const aiEngine = fs.readFileSync('python-backend/ai/engine.py', 'utf8');
+          const aiGapBridger = fs.readFileSync('python-backend/ai/gap_bridger.py', 'utf8');
           const scenarioSimulator = fs.readFileSync('python-backend/ai/scenario_simulator.py', 'utf8');
           const adapter = fs.readFileSync('python-backend/db_adapter.py', 'utf8');
           const pipeline = fs.readFileSync('python-backend/ai/training_data_pipeline.py', 'utf8');
@@ -348,6 +350,16 @@ jobs:
           assert.match(ganttView, /window\.nevzGetEffectiveOperations/);
           assert.match(aiLiveOverview, /nevz:simulation-state/);
           assert.match(aiLiveOverview, /window\.nevzGetEffectiveOperations/);
+          assert.match(adminMain, /function updateLoading\(text\)/);
+          assert.match(adminMain, /setOptimizationStage\('AI оптимизация:/);
+          assert.match(adminMain, /onProgress: setOptimizationStage/);
+          assert.match(aiPanel, /const reportProgress =/);
+          assert.match(aiPanel, /workersByBrigade = new Map\(\)/);
+          assert.match(aiEngine, /auto_bridge=False/);
+          assert.match(aiEngine, /\[AI-PLAN\] stage=dependency_diagnostics started/);
+          assert.match(aiEngine, /\[AI-PLAN\] stage=path_search completed/);
+          assert.match(aiGapBridger, /bisect_left\(numeric_values, t\)/);
+          assert.match(aiGapBridger, /by_drawing = defaultdict\(list\)/);
           assert.match(simulator, /function clampPercent\(value\)/);
           assert.match(simulator, /progressBar\.setAttribute\('aria-valuenow'/);
           assert.match(simulator, /if \(actionBusy\) return null/);
