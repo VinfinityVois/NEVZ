@@ -528,6 +528,11 @@ def _ensure_demo_calendar_plan(
         is_demo_snapshot = bool(
             (isinstance(metadata, dict) and metadata.get("synthetic_demo") is True)
             or (isinstance(existing_plan, dict) and existing_plan.get("synthetic_demo") is True)
+            or (
+                isinstance(metadata, dict)
+                and metadata.get("source") == "ai-optimization"
+                and metadata.get("automatically_saved") is True
+            )
         )
         if (
             isinstance(existing_plan, dict)
