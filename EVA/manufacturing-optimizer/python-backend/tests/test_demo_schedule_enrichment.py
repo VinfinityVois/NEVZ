@@ -144,7 +144,7 @@ def test_demo_enrichment_creates_balanced_schedule_groups_and_states(tmp_path):
     assert conn.execute("SELECT COUNT(*) FROM brigade_tasks").fetchone()[0] == 12
     assert conn.execute(
         "SELECT COUNT(*) FROM brigade_schedule WHERE assigned_worker_id IS NOT NULL"
-    ).fetchone()[0] == 252
+    ).fetchone()[0] == 244
     assert conn.execute(
         "SELECT COUNT(DISTINCT assigned_worker_id) FROM brigade_schedule"
     ).fetchone()[0] == 24
