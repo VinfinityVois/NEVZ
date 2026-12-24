@@ -530,8 +530,15 @@ function setGraphLoadingMessage(message) {
     const loading = document.getElementById('graphLoading');
     if (!loading) return;
     loading.style.display = 'flex';
-    const label = loading.querySelector('p');
-    if (label) label.textContent = message;
+    let label = loading.querySelector('p');
+    if (!label) {
+        loading.replaceChildren();
+        const spinner = document.createElement('div');
+        spinner.className = 'spinner';
+        label = document.createElement('p');
+        loading.append(spinner, label);
+    }
+    label.textContent = message;
 }
 
 function showGraphBuildError(error) {
@@ -6999,8 +7006,10 @@ async function changeGraphLayout(layoutValue) {
         };
         const onLayoutStop = () => finish({ status: 'complete' });
         const timer = window.setTimeout(() => {
-            try { instance?.stop(); } catch (_) {}
+            // Detach the completion listener before stop(): stop() may itself
+            // emit layoutstop, but this path must stay classified as a timeout.
             finish({ status: 'timeout' });
+            try { instance?.stop(); } catch (_) {}
         }, timeoutMs);
 
         try {
