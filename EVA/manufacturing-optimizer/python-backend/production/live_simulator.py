@@ -55,8 +55,24 @@ class LiveProductionSimulator:
             if isinstance(dependencies, (str, int)):
                 dependencies = [dependencies]
             dependencies = [str(value) for value in dependencies]
-            status = str(source.get("status") or "pending").lower()
-            completed = status == "completed"
+            source_status = str(source.get("status") or "pending").strip().lower()
+            completed = source_status == "completed"
+            blocked = source_status == "blocked"
+            source_progress = source.get("progress", source.get("progress_percent", 0))
+            try:
+                progress = max(0.0, min(99.9, float(source_progress or 0)))
+            except (TypeError, ValueError):
+                progress = 0.0
+            if completed:
+                progress = 100.0
+            elif blocked:
+                progress = 0.0
+            remaining_minutes = 0.0 if completed else duration_minutes * (1.0 - progress / 100.0)
+            is_in_progress = source_status == "in_progress"
+            waiting_reason = (
+                str(source.get("blocked_reason") or "Операция заблокирована в исходном плане")
+                if blocked else None
+            )
             tasks[task_id] = {
                 "id": task_id,
                 "op_number": source.get("op_number") or self._number_from_id(task_id),
@@ -71,12 +87,12 @@ class LiveProductionSimulator:
                 "people_count": people,
                 "labor_hours": float(source.get("labor_hours") or 0),
                 "duration_minutes": duration_minutes,
-                "remaining_minutes": 0.0 if completed else duration_minutes,
-                "progress": 100.0 if completed else 0.0,
-                "status": "completed" if completed else "pending",
-                "actual_start": None,
-                "actual_end": None,
-                "waiting_reason": None,
+                "remaining_minutes": remaining_minutes,
+                "progress": progress,
+                "status": "completed" if completed else "blocked" if blocked else "in_progress" if is_in_progress else "pending",
+                "actual_start": source.get("actual_start") or (self._iso(now) if is_in_progress else None),
+                "actual_end": source.get("actual_end") if completed else None,
+                "waiting_reason": waiting_reason,
             }
 
         if not tasks:
@@ -356,26 +372,31 @@ class LiveProductionSimulator:
 
     def _snapshot_locked(self) -> dict[str, Any]:
         tasks = deepcopy(list(self._tasks.values()))
+        dependency_blocked_ids = {
+            task["id"] for task in tasks
+            if task["status"] == "pending"
+            and bool(task.get("waiting_reason") and task["waiting_reason"].startswith("Ожидает операции"))
+        }
         counts = {
             "total": len(tasks),
             "completed": sum(task["status"] == "completed" for task in tasks),
             "in_progress": sum(task["status"] == "in_progress" for task in tasks),
-            "pending": sum(task["status"] == "pending" for task in tasks),
+            "pending": sum(task["status"] == "pending" and task["id"] not in dependency_blocked_ids for task in tasks),
+            "blocked": sum(task["status"] == "blocked" for task in tasks) + len(dependency_blocked_ids),
         }
-        counts["blocked"] = sum(
-            task["status"] == "pending" and bool(task["waiting_reason"] and task["waiting_reason"].startswith("Ожидает операции"))
-            for task in tasks
-        )
         posts = []
         for post_id in range(1, 7):
-            active = [task for task in tasks if task["status"] == "in_progress" and task.get("post") == post_id]
-            unavailable = self._is_unavailable_locked("post:" + str(post_id))
             assigned = [task for task in tasks if task.get("post") == post_id]
+            active = [task for task in assigned if task["status"] == "in_progress"]
+            blocked = [task for task in assigned if task["status"] == "blocked" or task["id"] in dependency_blocked_ids]
+            unavailable = self._is_unavailable_locked("post:" + str(post_id))
             posts.append({
                 "id": post_id, "name": f"Пост {post_id}",
-                "status": "maintenance" if unavailable else "busy" if active else "idle",
-                "active_operations": len(active), "operations_total": len(assigned),
-                "load_percent": round(100 * len(active), 1),
+                "status": "maintenance" if unavailable else "busy" if active else "blocked" if blocked else "idle",
+                "active_operations": len(active), "blocked_operations": len(blocked),
+                "completed_operations": sum(task["status"] == "completed" for task in assigned),
+                "operations_total": len(assigned),
+                "load_percent": round(min(100.0, len(active) * 100.0), 1),
                 "active_task_ids": [task["id"] for task in active],
                 "shift_ids": sorted({task.get("shift_id") for task in assigned if task.get("shift_id")}),
             })
@@ -384,28 +405,36 @@ class LiveProductionSimulator:
             shift_id = f"S{shift_index}"
             assigned = [task for task in tasks if task.get("shift_id") == shift_id]
             active = [task for task in assigned if task["status"] == "in_progress"]
+            blocked = [task for task in assigned if task["status"] == "blocked" or task["id"] in dependency_blocked_ids]
             dates = {str(task.get("scheduled_start") or "")[:10] for task in assigned if task.get("scheduled_start")}
             planned_hours = sum(float(task.get("duration_minutes") or 0) for task in assigned) / 60.0
             available_hours = max(1.0, len(dates) * 4.0 * 6.0)
+            active_load_percent = round(min(100.0, len(active) / 6.0 * 100.0), 1)
             shifts.append({
                 "id": shift_id, "name": f"Смена {shift_index}",
                 "operations_total": len(assigned), "active_operations": len(active),
                 "completed_operations": sum(task["status"] == "completed" for task in assigned),
+                "blocked_operations": len(blocked),
                 "planned_hours": round(planned_hours, 1),
                 "available_hours": round(available_hours, 1),
-                "load_percent": round(min(100.0, planned_hours / available_hours * 100.0), 1),
-                "active_load_percent": round(min(100.0, len(active) * 100.0), 1),
+                "planned_load_percent": round(min(100.0, planned_hours / available_hours * 100.0), 1),
+                "load_percent": active_load_percent,
+                "active_load_percent": active_load_percent,
             })
         brigades = []
         for brigade in self._brigades:
             brigade_id = str(brigade.get("id"))
-            active = [task for task in tasks if task["status"] == "in_progress" and str(task.get("brigade_id")) == brigade_id]
-            unavailable = self._is_unavailable_locked("brigade:" + brigade_id)
             assigned = [task for task in tasks if str(task.get("brigade_id")) == brigade_id]
+            active = [task for task in assigned if task["status"] == "in_progress"]
+            blocked = [task for task in assigned if task["status"] == "blocked" or task["id"] in dependency_blocked_ids]
+            unavailable = self._is_unavailable_locked("brigade:" + brigade_id)
             brigades.append({
                 "id": brigade_id, "name": brigade.get("name") or f"Бригада {brigade_id}",
-                "status": "unavailable" if unavailable else "busy" if active else "idle",
-                "active_operations": len(active), "operations_total": len(assigned),
+                "status": "unavailable" if unavailable else "busy" if active else "blocked" if blocked else "idle",
+                "active_operations": len(active), "blocked_operations": len(blocked),
+                "completed_operations": sum(task["status"] == "completed" for task in assigned),
+                "operations_total": len(assigned),
+                "load_percent": round(min(100.0, len(active) * 100.0), 1),
                 "workers": brigade.get("current_load"),
             })
         return {
@@ -422,7 +451,12 @@ class LiveProductionSimulator:
             "brigades": brigades,
             "tasks": sorted(
                 tasks,
-                key=lambda task: (task["status"] != "in_progress", task["status"] != "pending", int(task.get("op_number") or 0))
+                key=lambda task: (
+                    0 if task["status"] == "in_progress" else
+                    1 if task["status"] == "blocked" else
+                    2 if task["status"] == "pending" else 3,
+                    int(task.get("op_number") or 0),
+                )
             )[:120],
             "tasks_total": len(tasks),
             "tasks_visible": min(120, len(tasks)),
