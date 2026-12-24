@@ -181,6 +181,7 @@ def test_demo_enrichment_creates_balanced_schedule_groups_and_states(tmp_path, m
     saved_calendar = json.loads(calendar_path.read_text(encoding="utf-8"))
     assert saved_calendar["brigade_calendars"]["1"]["custom_owner_note"] == "keep-this-profile"
     assert saved_calendar["brigade_calendars"]["12"] == plant_profile
+    assert set(saved_calendar["post_calendars"]) == {str(index) for index in range(1, 7)}
     assert saved_calendar["plant_calendar"] == plant_profile
 
     first_snapshot_id = snapshot["id"]
@@ -215,6 +216,12 @@ def test_demo_enrichment_preserves_a_manual_calendar_plan_snapshot(tmp_path):
     saved = save_calendar_plan(plan_path, manual_plan, {"source": "administrator-manual"})
 
     result = enrich_demo_database(db_path)
+
+    calendar_path = db_path.with_name("production_calendar.json")
+    restored_calendar = json.loads(calendar_path.read_text(encoding="utf-8"))
+    assert set(restored_calendar["post_calendars"]) == {str(index) for index in range(1, 7)}
+    assert set(restored_calendar["brigade_calendars"]) == {str(index) for index in range(1, 13)}
+    assert restored_calendar["allow_brigade_reassignment"] is True
 
     latest = load_latest_calendar_plan(plan_path)
     assert latest["id"] == saved["id"]
