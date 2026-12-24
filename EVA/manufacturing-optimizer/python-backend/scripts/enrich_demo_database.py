@@ -250,6 +250,47 @@ def _ensure_companion_brigades(conn: sqlite3.Connection) -> tuple[list[dict[str,
     return brigades, workers_by_brigade
 
 
+def _ensure_brigade_tasks(
+    conn: sqlite3.Connection,
+    reference_day: date,
+    brigades: list[dict[str, Any]],
+    workers_by_brigade: dict[int, list[dict[str, Any]]],
+) -> int:
+    """Ensure every demo brigade has one visible task without duplicating old rows."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(brigade_tasks)")}
+    created = 0
+    for brigade in brigades:
+        brigade_id = int(brigade["id"])
+        exists = conn.execute(
+            "SELECT id FROM brigade_tasks WHERE brigade_id = ? AND title LIKE ? LIMIT 1",
+            (brigade_id, "Контрольный обход бригады%"),
+        ).fetchone()
+        if exists:
+            continue
+        workers = workers_by_brigade.get(brigade_id, [])
+        worker_id = int(workers[0]["id"]) if workers else None
+        values = {
+            "brigade_id": brigade_id,
+            "title": f"Контрольный обход бригады №{brigade_id}",
+            "description": "СИНТЕТИЧЕСКАЯ ДЕМО-ЗАДАЧА. Проверка очереди задач и карточки бригады.",
+            "priority": "high",
+            "status": "completed" if brigade_id % 3 == 0 else "in_progress",
+            "task_type": "main",
+            "assigned_worker_id": worker_id,
+            "due_date": (reference_day + timedelta(days=1)).isoformat(),
+            "estimated_hours": 2.0,
+            "actual_hours": 1.0 if brigade_id % 3 == 0 else 0.8,
+        }
+        values = {key: value for key, value in values.items() if key in columns}
+        names = list(values)
+        conn.execute(
+            f"INSERT INTO brigade_tasks ({', '.join(names)}) VALUES ({', '.join('?' for _ in names)})",
+            [values[key] for key in names],
+        )
+        created += 1
+    return created
+
+
 def _ensure_demo_calendar_profiles(db_path: Path, brigade_ids: list[int]) -> int:
     """Add missing brigade calendars without discarding existing user profiles."""
     config_path = default_config_path(str(db_path))
@@ -474,8 +515,11 @@ def _ensure_demo_calendar_plan(
     conn: sqlite3.Connection,
     db_path: Path,
 ) -> dict[str, int | str]:
-    """Create the 7-day calendar snapshot only when no saved user plan exists."""
+    """Create a 7-day demo snapshot without overwriting a manually saved plan."""
     plan_path = default_plan_path(str(db_path))
+    expected_schedule_rows = int(conn.execute(
+        "SELECT COUNT(*) FROM brigade_schedule WHERE description LIKE '%SYNTHETIC-DEMO-SCHEDULE-V3%'"
+    ).fetchone()[0])
     existing = load_latest_calendar_plan(plan_path)
     if existing is not None:
         existing_plan = existing.get("plan") if isinstance(existing, dict) else {}
@@ -497,7 +541,7 @@ def _ensure_demo_calendar_plan(
             isinstance(metadata, dict)
             and metadata.get("schedule_seed_version") == SEED_VERSION
             and isinstance(existing_tasks, list)
-            and len(existing_tasks) == 7 * len(SHIFT_SLOTS) * 12
+            and len(existing_tasks) == expected_schedule_rows
         ):
             return {"status": "preserved", "tasks": len(existing_tasks)}
         # Old synthetic snapshots stay in archive history; a new v3 snapshot is appended.
@@ -753,9 +797,12 @@ def enrich_demo_database(db_path: str | Path) -> dict[str, int | str]:
             groups_created_or_reused += 1
 
         _assign_operation_states(conn.cursor(), reference_day, workers_by_brigade)
+        brigade_tasks_created = _ensure_brigade_tasks(
+            conn, reference_day, brigades, workers_by_brigade
+        )
         schedule_count = _populate_schedule(conn.cursor(), reference_day, brigades, workers_by_brigade)
 
-        # Add the six new brigade profiles from the plant calendar while
+        # Add missing brigade profiles from the plant calendar while
         # retaining every already configured user profile and policy.
         added_calendar_profiles = _ensure_demo_calendar_profiles(
             path, [int(brigade["id"]) for brigade in brigades]
@@ -792,6 +839,7 @@ def enrich_demo_database(db_path: str | Path) -> dict[str, int | str]:
             "brigades": int(conn.execute("SELECT COUNT(*) FROM brigades").fetchone()[0]),
             "workers": int(conn.execute("SELECT COUNT(*) FROM workers").fetchone()[0]),
             "calendar_profiles_added": added_calendar_profiles,
+            "brigade_tasks_created": brigade_tasks_created,
             "calendar_plan": str(calendar_plan["status"]),
             "calendar_plan_tasks": int(calendar_plan["tasks"]),
         }
