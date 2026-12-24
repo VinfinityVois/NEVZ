@@ -238,6 +238,13 @@ try {
         try {
             $Health = Invoke-RestMethod -Uri 'http://127.0.0.1:8000/health' -TimeoutSec 2
             if ($Health.status -eq 'healthy' -or $Health.status -eq 'ok') {
+                $HealthOperations = [int]$Health.operations
+                $HealthBrigades = [int]$Health.brigades
+                $HealthWorkers = [int]$Health.workers
+                if ($HealthOperations -le 0) {
+                    throw 'Demo API is healthy but returned 0 operations. Check NEVZ_DB_PATH before opening Electron.'
+                }
+                Write-Host ("Demo API database verified: operations={0}, brigades={1}, workers={2}" -f $HealthOperations, $HealthBrigades, $HealthWorkers) -ForegroundColor Green
                 $ApiReady = $true
                 break
             }
