@@ -647,9 +647,11 @@
                             <input type="search" id="ganttSearch" class="input" placeholder="Поиск операции, бригады или заказа…" oninput="typeof filterGantt==='function'&&filterGantt(this.value)">
                         </div>
                     </div>
-                    <div class="gantt-viewport nv-gantt-viewport">
-                        <div id="nvGanttBoard" class="nv-gantt-board"></div>
-                        <div id="ganttChart" class="nv-gantt-frappe-host" style="display:none"></div>
+                    <div class="gantt-viewport">
+                        <div class="nv-gantt-viewport">
+                            <div id="nvGanttBoard" class="nv-gantt-board"></div>
+                            <div id="ganttChart" class="nv-gantt-frappe-host" style="display:none"></div>
+                        </div>
                     </div>
                     <div class="gantt-legend">
                         <span><i class="gantt-legend-critical"></i>Критический путь</span>
@@ -1195,11 +1197,84 @@
 <div id="ai-tab" class="tab-pane">
 <div class="nv-subtabs" role="tablist" aria-label="Разделы AI-оптимизации" data-nv-tab-group="ai-workspace">
   <button type="button" class="nv-subtab-button is-active" role="tab" id="ai-optimization-tab" aria-controls="ai-optimization" aria-selected="true" data-nv-tab-target="ai-optimization">Оптимизация</button>
+  <button type="button" class="nv-subtab-button" role="tab" id="ai-scenarios-tab" aria-controls="ai-scenario" aria-selected="false" data-nv-tab-target="ai-scenario" tabindex="-1">Сценарии</button>
   <button type="button" class="nv-subtab-button" role="tab" id="ai-qwen-tab" aria-controls="ai-qwen" aria-selected="false" data-nv-tab-target="ai-qwen" tabindex="-1">Qwen чат</button>
   <button type="button" class="nv-subtab-button" role="tab" id="ai-ml-tab" aria-controls="ai-ml" aria-selected="false" data-nv-tab-target="ai-ml" tabindex="-1">ML и диагностика</button>
   <button type="button" class="nv-subtab-button" role="tab" id="ai-config-tab" aria-controls="ai-config" aria-selected="false" data-nv-tab-target="ai-config" tabindex="-1">Конфигурация</button>
   
 </div>
+
+    <div class="nv-subtab-panel" id="ai-scenario" data-nv-tab-panel="ai-scenario" hidden>
+      <section class="nevz-ai-scenario-workspace" id="ai-scenario">
+        <div class="nevz-ai-scenario-heading">
+          <div>
+            <h3 class="card-title">Сценарное моделирование производства</h3>
+            <p class="nevz-ai-scenario-intro">Сравнение альтернативных вариантов на копии текущего плана. Исходная база данных и назначения не изменяются.</p>
+          </div>
+          <span class="nevz-ai-scenario-safety-badge">Изолированная симуляция</span>
+        </div>
+        <div class="nevz-ai-scenario-form">
+          <div class="nevz-ai-scenario-field nevz-ai-scenario-field-wide">
+            <label for="aiScenarioTemplate">Шаблон сценария</label>
+            <select id="aiScenarioTemplate" class="input">
+              <option value="">Загрузка шаблонов…</option>
+            </select>
+            <small>Шаблоны загружаются из API сценарного моделирования.</small>
+          </div>
+          <div class="nevz-ai-scenario-field">
+            <label for="aiScenarioName">Название варианта</label>
+            <input id="aiScenarioName" class="input" type="text" maxlength="120" placeholder="Например, задержка поставки">
+          </div>
+          <div class="nevz-ai-scenario-field">
+            <label for="aiScenarioDescription">Описание</label>
+            <textarea id="aiScenarioDescription" class="input" rows="2" maxlength="500" placeholder="Краткое описание допущений"></textarea>
+          </div>
+          <div class="nevz-ai-scenario-field">
+            <label for="aiScenarioOperationId">Номер операции</label>
+            <input id="aiScenarioOperationId" class="input" type="text" inputmode="numeric" placeholder="Например, 1042">
+          </div>
+          <div class="nevz-ai-scenario-field">
+            <label for="aiScenarioExtraDays">Дополнительная задержка, дни</label>
+            <input id="aiScenarioExtraDays" class="input" type="number" min="0" max="365" step="0.5" value="0">
+          </div>
+          <div class="nevz-ai-scenario-field">
+            <label for="aiScenarioDurationMultiplier">Множитель длительности</label>
+            <input id="aiScenarioDurationMultiplier" class="input" type="number" min="0.1" max="10" step="0.1" value="1">
+          </div>
+          <div class="nevz-ai-scenario-field">
+            <label for="aiScenarioBrigade">Недоступная бригада</label>
+            <select id="aiScenarioBrigade" class="input">
+              <option value="">Не отключать бригаду</option>
+            </select>
+          </div>
+          <div class="nevz-ai-scenario-field">
+            <label for="aiScenarioHorizonDays">Горизонт моделирования, дни</label>
+            <select id="aiScenarioHorizonDays" class="input">
+              <option value="7">7 дней</option>
+              <option value="14">14 дней</option>
+              <option value="30" selected>30 дней</option>
+              <option value="60">60 дней</option>
+              <option value="90">90 дней</option>
+            </select>
+          </div>
+        </div>
+        <div class="nevz-ai-scenario-actions">
+          <button type="button" class="btn btn-outline" id="aiScenarioAddBtn">Добавить вариант</button>
+          <button type="button" class="btn btn-primary" id="aiScenarioRunBtn" disabled>Сравнить сценарии</button>
+        </div>
+        <div id="aiScenarioStatus" class="ai-optimization-status" data-state="idle" role="status" aria-live="polite">Загрузка шаблонов сценариев…</div>
+        <div class="nevz-ai-scenario-queue-section">
+          <div class="nevz-ai-scenario-section-head"><h4>Очередь вариантов</h4><span>До 4 сценариев за один запуск</span></div>
+          <div id="aiScenarioQueue" class="nevz-ai-scenario-queue" aria-live="polite"></div>
+        </div>
+        <div class="nevz-ai-scenario-output">
+          <div class="nevz-ai-scenario-section-head"><h4>Результаты сравнения</h4><span>Базовый план и альтернативы</span></div>
+          <div id="aiScenarioResults" class="nevz-ai-scenario-results" aria-live="polite">
+            <div class="nevz-ai-scenario-empty">Добавьте сценарий и запустите сравнение. Симуляция не изменяет исходные данные.</div>
+          </div>
+        </div>
+      </section>
+    </div>
 
     <div class="nv-subtab-panel" id="ai-qwen" data-nv-tab-panel="ai-qwen" hidden><section class="qwen-assistant-panel" id="qwenAssistantPanel">
         <div class="qwen-assistant-header">
@@ -1631,8 +1706,8 @@
                         <div class="form-group">
                           <label for="themeSelect">Тема</label>
                           <select class="input" id="themeSelect">
-                            <option value="dark" selected>Тёмная</option>
-                            <option value="light">Светлая</option>
+                            <option value="light" selected>Светлая</option>
+                            <option value="dark">Тёмная</option>
                           </select>
                         </div>
                         <div class="form-group check-row">
