@@ -527,6 +527,7 @@ function graphNextFrame() {
 }
 
 function setGraphLoadingMessage(message) {
+    window.__nevzGraphStage = String(message || 'Подготовка данных графа');
     const loading = document.getElementById('graphLoading');
     if (!loading) return;
     loading.style.display = 'flex';
@@ -5831,9 +5832,11 @@ async function renderGraph() {
         if (renderId !== graphRenderToken) return;
         timedOut = true;
         graphRenderToken += 1;
+        const lastStage = window.__nevzGraphStage || 'этап не определён';
+        console.error('[graph] build timeout; last stage:', lastStage);
         showGraphBuildError(new Error(
             'Построение графа превысило 45 секунд. Renderer остановил текущую сборку, чтобы не оставлять вкладку в бесконечной загрузке. ' +
-            'Проверьте Console (F12): там будут этап и причина.'
+            'Последний этап: ' + lastStage
         ));
     }, GRAPH_BUILD_TIMEOUT_MS);
 
