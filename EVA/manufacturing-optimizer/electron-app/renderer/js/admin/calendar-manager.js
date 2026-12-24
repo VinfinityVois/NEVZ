@@ -529,7 +529,7 @@ export class ProductionCalendarManager {
       [['continuous','Непрерывная'],['interruptible','Прерываемая'],['phase_boundary','По этапам']].forEach(([value,label]) => {
         const option = node('option', '', label); option.value = value; select.appendChild(option);
       });
-      select.value = rule.interruption_policy || 'continuous';
+      select.value = rule.interruption_policy || 'interruptible';
       row.appendChild(select);
       const phases = input('text', (rule.phases_hours || []).join(', '), 'phases');
       phases.dataset.phasesId = id;
@@ -582,16 +582,21 @@ export class ProductionCalendarManager {
   }
 
   buildTasks(operations, plan, brigades = this.lastBrigades || []) {
+    const normalizeOperationId = value => String(value ?? '').trim().replace(/^T(?=\\d)/i, '');
     const source = (operations || []).filter(op =>
       op.status !== 'completed' && op.op_number != null && op.op_number !== ''
     );
-    const activeIds = new Set(source.map(op => String(op.op_number)));
-    const planned = new Map((plan?.tasks || []).map(task => [
-      String(task.id ?? task.op_number), task
-    ]));
+    const activeIds = new Set(source.map(op => normalizeOperationId(op.op_number)));
+    const planned = new Map();
+    for (const task of plan?.tasks || []) {
+      for (const candidate of [task.op_number, task.operation_id, task.id]) {
+        const key = normalizeOperationId(candidate);
+        if (key) planned.set(key, task);
+      }
+    }
     const missingDurations = [];
     const tasks = source.map(op => {
-      const id = String(op.op_number);
+      const id = normalizeOperationId(op.op_number);
       const plannedTask = planned.get(id) || {};
       const laborHours = Number(op.labor_hours);
       const peopleCount = Number(op.people_count);
@@ -622,7 +627,7 @@ export class ProductionCalendarManager {
 
       const rawHours = Number(durationSource[1]);
       const rule = this.config.operation_policies?.[id] || {};
-      const policy = rule.interruption_policy || 'continuous';
+      const policy = rule.interruption_policy || op.interruption_policy || plannedTask.interruption_policy || 'interruptible';
       const rawProgress = Number(op.progress ?? 0);
       if (!Number.isFinite(rawProgress) || rawProgress < 0 || rawProgress > 100) {
         throw new Error(`Операция №${id}: прогресс должен быть в диапазоне от 0 до 100%.`);
@@ -654,15 +659,15 @@ export class ProductionCalendarManager {
       const rawDependencies = op.prev_ops || [];
       let dependencies;
       if (Array.isArray(rawDependencies)) {
-        dependencies = rawDependencies.map(String);
+        dependencies = rawDependencies.map(normalizeOperationId);
       } else if (typeof rawDependencies === 'string') {
         try {
           const parsed = JSON.parse(rawDependencies);
           dependencies = Array.isArray(parsed)
-            ? parsed.map(String)
-            : rawDependencies.split(',').map(value => value.trim()).filter(Boolean);
+            ? parsed.map(normalizeOperationId)
+            : rawDependencies.split(',').map(value => normalizeOperationId(value)).filter(Boolean);
         } catch (_) {
-          dependencies = rawDependencies.split(',').map(value => value.trim()).filter(Boolean);
+          dependencies = rawDependencies.split(',').map(value => normalizeOperationId(value)).filter(Boolean);
         }
       } else {
         throw new Error(`Операция №${id}: некорректный список предшествующих операций.`);
