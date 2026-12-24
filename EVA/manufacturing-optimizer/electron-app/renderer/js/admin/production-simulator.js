@@ -3,6 +3,7 @@ const $ = (id) => document.getElementById(id);
 let pollTimer = null;
 let lastState = null;
 let busy = false;
+let eventTargetSignature = '';
 let actionBusy = false;
 
 function escapeText(value) {
@@ -150,7 +151,13 @@ function updateEventTargets(state) {
     : type === 'brigade_unavailable'
       ? (state.brigades || []).map((item) => [item.id, item.name])
       : tasks.map((item) => [item.id, '#' + item.op_number + ' · ' + item.name]);
+  const signature = type + ':' + items.length + ':' +
+    (items[0]?.[0] ?? '') + ':' + (items[items.length - 1]?.[0] ?? '');
+  if (signature === eventTargetSignature && select.options.length === items.length) return;
+  const previous = select.value;
   select.innerHTML = items.map(([value, label]) => '<option value="' + escapeText(value) + '">' + escapeText(label) + '</option>').join('');
+  if (items.some(([value]) => String(value) === previous)) select.value = previous;
+  eventTargetSignature = signature;
 }
 
 function publishSimulationState(state) {
