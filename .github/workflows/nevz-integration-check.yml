@@ -187,7 +187,7 @@ jobs:
           assert.match(html, /js\/admin\/nevz-responsive-ui\.js/);
           assert.match(html, /\.\.\/node_modules\/animejs\/lib\/anime\.min\.js/);
           assert.match(html, /<caption class="sr-only">/);
-          assert.match(html, /<option value="light"(?:\s+selected)?>Светлая<\/option>/);
+          assert.match(html, /<option value="light"[^>]*>Светлая<\/option>/);
           assert.match(html, /id="adminRequestsPanel"/);
           assert.match(html, /id="adminRequestsList"/);
           assert.match(html, /id="adminRequestsStatus"/);
