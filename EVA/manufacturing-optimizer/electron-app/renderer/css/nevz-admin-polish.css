@@ -2753,3 +2753,34 @@ html[data-theme="light"] .modal-overlay { background: rgba(29, 48, 70, .28) !imp
   #ai-tab .nevz-ml-training-heading > button { width: 100%; }
   #ai-tab .nevz-ai-section-body { padding: 12px; }
 }
+
+
+/* Live simulation: five balanced KPI tiles and status-aware resource cards. */
+#simulation-tab .simulation-kpi-grid {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+#simulation-tab .simulation-kpi-grid article {
+  min-width: 0;
+}
+#simulation-tab .simulation-kpi-grid article.is-blocked strong {
+  color: #dc2626 !important;
+}
+#simulation-tab .simulation-resource-card.is-blocked,
+#simulation-tab .sim-task-row.is-blocked {
+  border-color: #fecaca !important;
+  background: #fff7f7 !important;
+}
+#simulation-tab .sim-resource-card .sim-shift-track {
+  margin: 8px 0 6px;
+}
+#simulation-tab .sim-resource-card .sim-shift-track i {
+  transition: width .25s ease;
+}
+@media (max-width: 1100px) {
+  #simulation-tab .simulation-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+}
+@media (max-width: 640px) {
+  #simulation-tab .simulation-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
