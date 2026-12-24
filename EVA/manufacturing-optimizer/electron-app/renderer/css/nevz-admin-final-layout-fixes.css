@@ -56,10 +56,20 @@ html[data-theme="dark"] #dashboard-tab #progressCard #progressCanvas {
   aspect-ratio: 1 / 1 !important;
 }
 
+html[data-theme="light"] #dashboard-tab #statusMiniBars,
+html[data-theme="dark"] #dashboard-tab #statusMiniBars {
+  min-height: 0 !important;
+  max-height: 124px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain !important;
+  scrollbar-gutter: stable !important;
+}
+
 html[data-theme="light"] #dashboard-tab #dashboardAlerts,
 html[data-theme="dark"] #dashboard-tab #dashboardAlerts {
   min-height: 0 !important;
-  max-height: 156px !important;
+  max-height: 112px !important;
   overflow-y: auto !important;
   overflow-x: hidden !important;
   overscroll-behavior: contain !important;
