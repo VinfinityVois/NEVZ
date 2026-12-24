@@ -212,6 +212,7 @@ Start-OllamaForDemo
 $PreviousDbPath = $env:NEVZ_DB_PATH
 $PreviousDataMode = $env:NEVZ_DATA_MODE
 $PreviousPython = $env:NEVZ_PYTHON_EXECUTABLE
+$PreviousExternalApi = $env:NEVZ_EXTERNAL_API
 $BackendProcess = $null
 $BackendOut = Join-Path $env:TEMP 'nevz-demo-backend.stdout.log'
 $BackendErr = Join-Path $env:TEMP 'nevz-demo-backend.stderr.log'
@@ -220,6 +221,9 @@ try {
     $env:NEVZ_DB_PATH = (Resolve-Path $DemoDb).Path
     $env:NEVZ_DATA_MODE = 'demo'
     $env:NEVZ_PYTHON_EXECUTABLE = $PythonExe
+    # PowerShell owns the demo API process. Electron must reuse it and never
+    # try to spawn a second Uvicorn instance on the same port.
+    $env:NEVZ_EXTERNAL_API = '1'
 
     Write-Host "Demo database: $env:NEVZ_DB_PATH" -ForegroundColor Green
     $BackendProcess = Start-Process -FilePath $PythonExe -ArgumentList @('-m', 'uvicorn', 'api:app', '--host', '127.0.0.1', '--port', '8000') -WorkingDirectory $BackendRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput $BackendOut -RedirectStandardError $BackendErr
@@ -266,4 +270,5 @@ finally {
     $env:NEVZ_DB_PATH = $PreviousDbPath
     $env:NEVZ_DATA_MODE = $PreviousDataMode
     $env:NEVZ_PYTHON_EXECUTABLE = $PreviousPython
+    $env:NEVZ_EXTERNAL_API = $PreviousExternalApi
 }
