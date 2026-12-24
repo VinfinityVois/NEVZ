@@ -55,9 +55,11 @@
   }
 
   function collectRows() {
-    const ops = (window.allOperationsCache && window.allOperationsCache.length)
+    const baseOps = (window.allOperationsCache && window.allOperationsCache.length)
       ? window.allOperationsCache
       : ((window.AdminState && window.AdminState.operations) || []);
+    const ops = window.nevzGetEffectiveOperations
+      ? window.nevzGetEffectiveOperations(baseOps) : baseOps;
     const byNum = new Map(ops.map(o => [String(o.op_number), o]));
 
     const isValid = (v) => !!toDate(v);
@@ -76,6 +78,10 @@
         const src = byNum.get(number) || byNum.get(String(raw)) || {};
         return {
           ...src, ...task,
+          status: src.status || task.status,
+          progress: src.progress ?? task.progress,
+          actual_start: src.actual_start ?? task.actual_start,
+          actual_end: src.actual_end ?? task.actual_end,
           op_number: number || src.op_number,
           start_date: task.start ?? task.start_date ?? src.start_date,
           end_date: task.end ?? task.end_date ?? src.end_date,
@@ -456,6 +462,12 @@
 
   function boot() {
     try { install(); } catch (e) { console.error('nv gantt install', e); }
+    window.addEventListener('nevz:simulation-state', function () {
+      const board = document.getElementById('nvGanttBoard');
+      if (board && board.offsetParent !== null && typeof window.renderGantt === 'function') {
+        window.renderGantt();
+      }
+    });
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 0); });
