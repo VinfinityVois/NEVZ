@@ -40,7 +40,9 @@ jobs:
         working-directory: EVA/manufacturing-optimizer/python-backend
         env:
           NEVZ_DB_PATH: ${{ github.workspace }}/EVA/manufacturing-optimizer/python-backend/data/demo/manufacturing_demo.db
-        run: python scripts/create_demo_database.py --reset
+        run: |
+          python scripts/create_demo_database.py --reset
+          python scripts/enrich_demo_database.py --db "$NEVZ_DB_PATH"
       - name: Smoke-test FastAPI startup and health endpoint
         working-directory: EVA/manufacturing-optimizer/python-backend
         env:
@@ -60,6 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           python scripts/create_demo_database.py --reset
+          python scripts/enrich_demo_database.py --db "$NEVZ_DB_PATH"
           python - <<'PY'
           import os
           import sqlite3
@@ -75,6 +78,7 @@ jobs:
                   "planned": conn.execute("SELECT COUNT(*) FROM operations WHERE status='pending'").fetchone()[0],
                   "in_progress": conn.execute("SELECT COUNT(*) FROM operations WHERE status='in_progress'").fetchone()[0],
                   "in_progress_without_actual_end": conn.execute("SELECT COUNT(*) FROM operations WHERE status='in_progress' AND actual_start IS NOT NULL AND actual_end IS NULL").fetchone()[0],
+                  "blocked": conn.execute("SELECT COUNT(*) FROM operations WHERE status='blocked'").fetchone()[0],
                   "brigade_groups": conn.execute("SELECT COUNT(*) FROM brigade_groups").fetchone()[0],
                   "brigade_group_members": conn.execute("SELECT COUNT(*) FROM brigade_group_members").fetchone()[0],
                   "brigade_tasks": conn.execute("SELECT COUNT(*) FROM brigade_tasks").fetchone()[0],
@@ -89,17 +93,18 @@ jobs:
           expected = {
               "operations": 3744,
               "completed_with_actuals": 504,
-              "planned": 3237,
-              "in_progress": 3,
-              "in_progress_without_actual_end": 3,
+              "planned": 3216,
+              "in_progress": 16,
+              "in_progress_without_actual_end": 16,
+              "blocked": 8,
               "brigade_groups": 3,
-              "brigade_group_members": 6,
-              "brigade_tasks": 6,
-              "brigade_schedule": 6,
+              "brigade_group_members": 12,
+              "brigade_tasks": 12,
+              "brigade_schedule": 252,
               "posts": 6,
               "shifts": 6,
-              "brigades": 6,
-              "workers": 24,
+              "brigades": 12,
+              "workers": 48,
               "training_labels": 504,
               "integrity": "ok",
           }
