@@ -243,6 +243,13 @@ function render(state) {
     ['simulationProgressText', progress.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%']
   ];
   mapping.forEach(([id, value]) => { if ($(id)) $(id).textContent = value; });
+  const calendarNote = $('simulationCalendarNote');
+  if (calendarNote) {
+    calendarNote.textContent = state.calendar_note ||
+      (state.database_is_untouched === true
+        ? 'Симуляция изолирована от рабочей БД.'
+        : 'Проверьте режим изоляции симуляции и календарные ограничения.');
+  }
   const progressBar = $('simulationProgressBar');
   const progressFill = $('simulationProgress');
   if (progressFill) progressFill.style.width = progress.toFixed(1) + '%';
