@@ -43,6 +43,37 @@ def test_anomaly_model_load_is_not_blocked_by_broken_delay_artifact(tmp_path, mo
     assert predictor._model_load_errors["anomaly_model"] is None
 
 
+
+def test_joblib_numpy_compat_accepts_bitgenerator_class_and_restores_pickle_hooks(tmp_path, monkeypatch):
+    import numpy as np
+    from numpy.random import _pickle as numpy_pickle
+
+    artifact = tmp_path / "delay_model.joblib"
+    artifact.write_bytes(b"fake-artifact")
+    original_generator_ctor = numpy_pickle.__generator_ctor
+    original_bit_generator_ctor = numpy_pickle.__bit_generator_ctor
+
+    class FakeDelayModel:
+        def predict(self, values):
+            return [0 for _ in values]
+
+    def fake_load(_path):
+        generator = numpy_pickle.__generator_ctor(np.random.MT19937)
+        assert isinstance(generator, np.random.Generator)
+        assert isinstance(generator.bit_generator, np.random.MT19937)
+        bit_generator = numpy_pickle.__bit_generator_ctor(np.random.MT19937)
+        assert isinstance(bit_generator, np.random.MT19937)
+        return FakeDelayModel()
+
+    monkeypatch.setattr(predictor_module.joblib, "load", fake_load)
+
+    loaded = predictor_module._joblib_load_with_numpy_compat(artifact)
+
+    assert isinstance(loaded, FakeDelayModel)
+    assert numpy_pickle.__generator_ctor is original_generator_ctor
+    assert numpy_pickle.__bit_generator_ctor is original_bit_generator_ctor
+
+
 def test_missing_artifact_reports_explicit_path(tmp_path, monkeypatch):
     monkeypatch.setattr(predictor_module, "HAS_SKLEARN", True)
     monkeypatch.setattr(predictor_module.joblib, "load", lambda path: pytest.fail("missing file must not be loaded"))
