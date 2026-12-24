@@ -91,6 +91,24 @@ export class AIPanel {
         this.API_BASE = 'http://127.0.0.1:8000';
         // ML workspace data is loaded on demand when its tab is opened.
         // Do not start protected API requests during application bootstrap.
+        window.addEventListener('nevz:simulation-state', (event) => {
+            const active = Boolean(event.detail?.active);
+            ['aiMlRiskPanel', 'aiRecommendations'].forEach((id) => {
+                const host = document.getElementById(id);
+                if (!host) return;
+                const existing = host.querySelector('.nevz-ai-simulation-note');
+                if (!active) {
+                    existing?.remove();
+                    return;
+                }
+                if (existing || !host.childElementCount) return;
+                const note = document.createElement('p');
+                note.className = 'nevz-ai-simulation-note';
+                note.setAttribute('role', 'status');
+                note.textContent = 'Виртуальные статусы обновляются в реальном времени. ML-прогноз и AI-рекомендации остаются результатом последнего расчёта и не пересчитываются на каждом тике.';
+                host.appendChild(note);
+            });
+        });
     }
 
     
