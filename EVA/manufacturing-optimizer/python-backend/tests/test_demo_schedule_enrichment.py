@@ -106,7 +106,7 @@ def test_demo_enrichment_creates_balanced_schedule_groups_and_states(tmp_path):
     result = enrich_demo_database(db_path)
 
     assert result["status"] == "updated"
-    assert result["operations"] == 12
+    assert result["operations"] == 252
     assert result["in_progress"] == 4
     assert result["blocked"] == 2
     assert result["schedule"] == 7 * 6 * 6

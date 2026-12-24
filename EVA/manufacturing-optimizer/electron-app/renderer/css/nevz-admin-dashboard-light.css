@@ -604,7 +604,7 @@ html[data-theme="light"] #ai-tab #aiRecommendations .nevz-ai-rec-copy .nevz-ai-r
 
 /* The production progress donut keeps a square drawing surface at every width. */
 html[data-theme="light"] #dashboard-tab #progressCard .progress-chart-wrap {
-  width: min(220px, 100%) !important;
+  width: min(220px, calc(100vw - 48px)) !important;
   height: min(220px, calc(100vw - 48px)) !important;
   min-height: 0 !important;
   max-width: 220px !important;

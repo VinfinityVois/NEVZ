@@ -74,10 +74,12 @@ function Start-OllamaForDemo {
             return
         }
 
-        $OllamaLog = Join-Path $env:TEMP ('nevz-ollama-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
+        $OllamaLogPrefix = Join-Path $env:TEMP ('nevz-ollama-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+        $OllamaOut = $OllamaLogPrefix + '.stdout.log'
+        $OllamaErr = $OllamaLogPrefix + '.stderr.log'
         Write-Host 'Starting the installed local Ollama service (no model downloads)...' -ForegroundColor Cyan
         try {
-            $null = Start-Process -FilePath $OllamaCommand.Source -ArgumentList @('serve') -WindowStyle Hidden -PassThru -RedirectStandardOutput $OllamaLog -RedirectStandardError $OllamaLog
+            $null = Start-Process -FilePath $OllamaCommand.Source -ArgumentList @('serve') -WindowStyle Hidden -PassThru -RedirectStandardOutput $OllamaOut -RedirectStandardError $OllamaErr
         }
         catch {
             Write-Warning ('Could not start Ollama: ' + $_.Exception.Message)
@@ -90,7 +92,7 @@ function Start-OllamaForDemo {
             Start-Sleep -Seconds 1
         }
         if (-not $Ready) {
-            Write-Warning "Ollama did not become ready. See $OllamaLog. NEVZ will continue without Qwen."
+            Write-Warning "Ollama did not become ready. Logs: $OllamaOut and $OllamaErr. NEVZ will continue without Qwen."
             return
         }
     }

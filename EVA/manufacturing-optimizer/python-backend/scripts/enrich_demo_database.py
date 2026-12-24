@@ -287,7 +287,14 @@ def _ensure_demo_calendar_plan(
     if existing is not None:
         existing_plan = existing.get("plan") if isinstance(existing, dict) else {}
         existing_tasks = existing_plan.get("tasks", []) if isinstance(existing_plan, dict) else []
-        return {"status": "preserved", "tasks": len(existing_tasks) if isinstance(existing_tasks, list) else 0}
+        if (
+            isinstance(existing_plan, dict)
+            and existing_plan.get("calendar_aware") is True
+            and isinstance(existing_tasks, list)
+            and existing_tasks
+        ):
+            return {"status": "preserved", "tasks": len(existing_tasks)}
+        # Keep the older snapshot in history and append a valid calendar-aware demo plan.
 
     schedule_rows = conn.execute(
         """SELECT id, brigade_id, title, description, scheduled_date, due_date,
