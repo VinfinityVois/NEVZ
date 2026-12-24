@@ -9773,14 +9773,30 @@ window.addEventListener('nevz:simulation-state', (event) => {
     }
 
     const reportsTab = document.getElementById('reports-tab');
-    if (active && reportsTab?.classList.contains('active') && lastGeneratedReportType) {
+    if (reportsTab?.classList.contains('active') && lastGeneratedReportType) {
         renderCatalogReport(lastGeneratedReportType);
     }
 
     // Update existing graph elements in-place. Do not rebuild or relayout a
-    // 3k+ node graph on every simulation tick.
-    if (typeof cy !== 'undefined' && cy && !cy.destroyed() && Array.isArray(state?.task_states)) {
-        const byNumber = new Map(state.task_states.map((task) => [String(task.op_number), task]));
+    // 3k+ node graph on every simulation tick. On stop, restore source statuses.
+    if (typeof cy !== 'undefined' && cy && !cy.destroyed()) {
+        const graphTaskStates = active
+            ? (state?.task_states || [])
+            : baseOperations.map((operation) => ({
+                id: operation.id,
+                op_number: operation.op_number,
+                status: operation.status || 'pending',
+                progress: operation.progress || 0,
+                waiting_reason: null
+            }));
+        const graphBrigades = active
+            ? (state?.brigades || [])
+            : baseBrigades.map((brigade) => ({
+                ...brigade,
+                load_percent: Number(brigade.current_load) || 0,
+                status: 'idle'
+            }));
+        const byNumber = new Map(graphTaskStates.map((task) => [String(task.op_number), task]));
         cy.batch(() => {
             byNumber.forEach((task, operationNumber) => {
                 const node = cy.getElementById('op' + operationNumber);
@@ -9794,7 +9810,7 @@ window.addEventListener('nevz:simulation-state', (event) => {
                 node.addClass(task.status || 'pending');
                 if (node.data('isBlocked')) node.addClass('blocked');
             });
-            (state.brigades || []).forEach((brigade) => {
+            graphBrigades.forEach((brigade) => {
                 const node = cy.getElementById('brigade' + brigade.id);
                 if (!node || !node.length) return;
                 node.data('current_load', brigade.load_percent);
