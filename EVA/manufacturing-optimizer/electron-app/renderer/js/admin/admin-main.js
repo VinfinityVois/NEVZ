@@ -9752,14 +9752,28 @@ window.addEventListener('nevz:simulation-state', (event) => {
         renderBrigadeLoadChart(brigades);
     }
     if (typeof collectDashboardAlerts === 'function' && typeof renderDashboardAlerts === 'function') {
-        renderDashboardAlerts(collectDashboardAlerts(
+        const alerts = collectDashboardAlerts(
             operations,
-            brigades.map((brigade) => ({
-                ...brigade,
-                current_load: active ? brigade.current_load : brigade.current_load
-            })),
+            brigades,
             AdminState.aiCriticalPath || AdminState.criticalPath || []
-        ));
+        );
+        const latestEvent = active && Array.isArray(state?.events) ? state.events[0] : null;
+        const eventAlertLevels = {
+            auto_post_failure: 'high',
+            post_failure: 'high',
+            brigade_unavailable: 'high',
+            material_delay: 'medium',
+            operation_delay: 'medium'
+        };
+        if (latestEvent && eventAlertLevels[latestEvent.type]) {
+            alerts.unshift({
+                level: eventAlertLevels[latestEvent.type],
+                title: 'Событие симуляции',
+                text: latestEvent.message || latestEvent.type,
+                tab: 'simulation'
+            });
+        }
+        renderDashboardAlerts(alerts);
     }
 
     const operationsTab = document.getElementById('operations-tab');
