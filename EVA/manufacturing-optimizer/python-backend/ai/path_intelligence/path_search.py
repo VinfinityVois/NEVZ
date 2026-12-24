@@ -587,6 +587,57 @@ class PathSearcher:
     # ПОИСК ПУТЕЙ МЕЖДУ ВСЕМИ КОРНЯМИ И ЛИСТЬЯМИ
     # ============================================================
 
+    def _find_paths_from_normalized_root(
+        self,
+        normalized_graph: Dict[int, Set[int]],
+        start: int,
+        max_paths: int,
+    ) -> Dict[str, Any]:
+        """Enumerate root-to-leaf paths without normalizing the graph again."""
+        if start not in normalized_graph:
+            return {
+                "success": False, "error": f"Start operation {start} not found in graph.",
+                "start": start, "target": None, "paths": [], "count": 0, "truncated": False,
+            }
+
+        paths: List[List[int]] = []
+        truncated = False
+
+        def dfs(current: int, current_path: List[int]) -> None:
+            nonlocal truncated
+            if len(paths) >= max_paths:
+                truncated = True
+                return
+            if len(current_path) > self.config.max_depth:
+                truncated = True
+                if self.config.allow_partial:
+                    paths.append(current_path.copy())
+                return
+
+            neighbours = sorted(normalized_graph.get(current, set()))
+            if not neighbours:
+                paths.append(current_path.copy())
+                return
+
+            for neighbour in neighbours:
+                if neighbour in current_path:
+                    continue
+                dfs(neighbour, current_path + [neighbour])
+                if len(paths) >= max_paths:
+                    truncated = True
+                    return
+
+        initial_path = [start] if self.config.include_start else []
+        dfs(start, initial_path)
+        return {
+            "success": True,
+            "start": start,
+            "target": None,
+            "paths": paths,
+            "count": len(paths),
+            "truncated": truncated,
+        }
+
     def find_all_root_to_leaf_paths(
         self,
         graph: Dict[Any, Any],
@@ -672,10 +723,15 @@ class PathSearcher:
         truncated = False
 
         for root in roots:
+            remaining = self.config.max_paths - len(all_paths)
+            if remaining <= 0:
+                truncated = True
+                break
 
-            result = self.find_paths_from_root(
+            result = self._find_paths_from_normalized_root(
                 normalized_graph,
                 root,
+                remaining,
             )
 
             root_results[
