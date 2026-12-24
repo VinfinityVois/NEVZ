@@ -13,7 +13,7 @@ def get_qwen_config() -> dict[str, Any]:
         provider = "openai_compatible"
     default_base = "http://127.0.0.1:11434/v1" if provider == "ollama" else ""
     base_url = os.getenv("NEVZ_QWEN_BASE_URL", default_base).strip().rstrip("/")
-    default_model = "qwen3.5:4b" if provider == "ollama" else "qwen3.5-flash"
+    default_model = "qwen2.5:3b" if provider == "ollama" else "qwen3.5-flash"
     model = os.getenv("NEVZ_QWEN_MODEL", default_model).strip()
     api_key = os.getenv("NEVZ_QWEN_API_KEY", "").strip()
     configured = bool(base_url and model and (provider == "ollama" or api_key))
