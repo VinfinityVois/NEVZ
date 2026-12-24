@@ -51,8 +51,8 @@ if (Test-PortListening 8000) {
 }
 
 $PythonCandidates = @(
-    (Join-Path $BackendRoot '.venv\Scripts\python.exe'),
     (Join-Path $BackendRoot '.venv-build\Scripts\python.exe'),
+    (Join-Path $BackendRoot '.venv\Scripts\python.exe'),
     (Join-Path $ProjectRoot '.venv\Scripts\python.exe')
 )
 $PythonExe = $PythonCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -163,6 +163,12 @@ print("QA worker and brigadier accounts seeded with PBKDF2 password hashes.")
 Write-Section 'Seed temporary QA accounts'
 $SeedScriptPath = Join-Path $QaRoot 'seed-qa-users.py'
 Set-Content -Path $SeedScriptPath -Value $SeedScript -Encoding utf8
+$PreviousPythonPath = $env:PYTHONPATH
+if ([string]::IsNullOrWhiteSpace($PreviousPythonPath)) {
+    $env:PYTHONPATH = $BackendRoot
+} else {
+    $env:PYTHONPATH = $BackendRoot + [IO.Path]::PathSeparator + $PreviousPythonPath
+}
 Push-Location $BackendRoot
 try {
     & $PythonExe $SeedScriptPath $QaDb $WorkerPassword $BrigadierPassword
@@ -171,6 +177,11 @@ try {
     }
 }
 finally {
+    if ($null -eq $PreviousPythonPath) {
+        Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+    } else {
+        $env:PYTHONPATH = $PreviousPythonPath
+    }
     Pop-Location
 }
 
