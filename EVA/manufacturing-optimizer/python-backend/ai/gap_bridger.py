@@ -8,6 +8,9 @@
 """
 from __future__ import annotations
 
+from bisect import bisect_left
+from collections import defaultdict
+from itertools import islice
 from typing import Any, Dict, List, Tuple
 from difflib import SequenceMatcher
 
@@ -50,6 +53,7 @@ class GapBridger:
                 pass
         nums_int.sort()
         nums = [n for _, n in nums_int]
+        numeric_values = [value for value, _ in nums_int]
 
         def _norm_list(xs) -> List[str]:
             out: List[str] = []
@@ -83,6 +87,18 @@ class GapBridger:
             import re
             name = (op.get("name") or "").lower()
             return set(re.findall(r"[a-zа-яё0-9]{3,}", name, flags=re.I))
+
+        # Candidate indexes prevent rescanning every operation for each broken
+        # predecessor/successor when the selected planning window is large.
+        by_drawing = defaultdict(list)
+        by_prefix = defaultdict(list)
+        for operation_id, operation in by_num.items():
+            drawing = (operation.get("drawing") or "").strip()
+            if drawing:
+                by_drawing[drawing].append(operation_id)
+            prefix = _name_prefix(operation)
+            if len(prefix) >= 3:
+                by_prefix[prefix].append(operation_id)
 
         def score(a: Dict, b: Dict) -> Tuple[float, List[str]]:
             conf = 0.0
@@ -152,21 +168,28 @@ class GapBridger:
             return max(0.0, min(conf, 0.99)), reasons
 
         def _nearest_ids(node: str, limit: int = 15, prefer_lower: bool = True) -> List[str]:
-            """Ближайшие существующие номера (сначала меньшие — типичный prev)."""
+            """Ближайшие номера за O(log N + limit log limit), без полного пересчёта."""
             try:
                 t = int(float(node))
             except Exception:
                 return [n for n in nums if n != node][:limit]
+            if limit <= 0 or not nums_int:
+                return []
+
+            position = bisect_left(numeric_values, t)
+            # Only the nearest limit values on either side can contribute
+            # to the first limit results. Preserve the existing lower-ID penalty.
+            nearby = nums_int[max(0, position - limit):position]
+            nearby += nums_int[position:min(len(nums_int), position + limit)]
             scored: List[Tuple[float, str]] = []
-            for ni, n in nums_int:
-                if n == node:
+            for ni, operation_id in nearby:
+                if operation_id == node:
                     continue
-                dist = abs(t - ni)
-                # меньший номер чуть предпочтительнее для prev
-                pen = 0.0 if (prefer_lower and ni < t) else 0.15
-                scored.append((dist + pen * 1000, n))
+                distance = abs(t - ni)
+                penalty = 0.0 if (prefer_lower and ni < t) else 0.15
+                scored.append((distance + penalty * 1000, operation_id))
             scored.sort()
-            return [n for _, n in scored[:limit]]
+            return [operation_id for _, operation_id in scored[:limit]]
 
         def _add_proposal(
             frm: str,
@@ -228,13 +251,10 @@ class GapBridger:
                 if ref_s and ref_s in by_num and ref_s != node:
                     cands.append(ref_s)
 
-                for n, op in by_num.items():
-                    if n == node:
-                        continue
-                    if td and (op.get("drawing") or "").strip() == td:
-                        cands.append(n)
-                    elif tprefix and len(tprefix) >= 3 and _name_prefix(op) == tprefix:
-                        cands.append(n)
+                if td:
+                    cands.extend(by_drawing.get(td, ()))
+                if tprefix and len(tprefix) >= 3:
+                    cands.extend(by_prefix.get(tprefix, ()))
 
                 # ключ фикса: всегда ближайшие номера
                 cands.extend(_nearest_ids(node, limit=20, prefer_lower=True))
@@ -286,13 +306,10 @@ class GapBridger:
                 cands = []
                 if ref_s and ref_s in by_num and ref_s != node:
                     cands.append(ref_s)
-                for n, op in by_num.items():
-                    if n == node:
-                        continue
-                    if sd and (op.get("drawing") or "").strip() == sd:
-                        cands.append(n)
-                    elif sprefix and len(sprefix) >= 3 and _name_prefix(op) == sprefix:
-                        cands.append(n)
+                if sd:
+                    cands.extend(by_drawing.get(sd, ()))
+                if sprefix and len(sprefix) >= 3:
+                    cands.extend(by_prefix.get(sprefix, ()))
                 cands.extend(_nearest_ids(node, limit=20, prefer_lower=False))
                 cands = list(dict.fromkeys(cands))[:40]
                 local_best = []
@@ -341,12 +358,16 @@ class GapBridger:
                     island = [node]
                 # главная компонента: всё, что не в острове (приближение) + main_sample
                 island_set = set(island)
-                main_nodes = [n for n in nums if n not in island_set]
+                # Only the first 25 main-component candidates are evaluated
+                # below; avoid materializing the full remainder for every island.
+                main_nodes = list(islice(
+                    (n for n in nums if n not in island_set), 25
+                ))
                 main_sample = g.get("main_sample")
                 if main_sample:
                     ms = _norm_id(main_sample)
                     if ms in by_num and ms not in island_set:
-                        main_nodes = [ms] + [n for n in main_nodes if n != ms]
+                        main_nodes = [ms] + [n for n in main_nodes if n != ms][:24]
 
                 if not main_nodes:
                     continue
