@@ -6,10 +6,12 @@
   const number = (value) => Number(value || 0).toLocaleString('ru-RU');
 
   function getOperations() {
-    return window.allOperationsCache || window.__BOOTSTRAP__?.operations || [];
+    const base = window.allOperationsCache || window.__BOOTSTRAP__?.operations || [];
+    return window.nevzGetEffectiveOperations ? window.nevzGetEffectiveOperations(base) : base;
   }
   function getBrigades() {
-    return window.allBrigadesCache || window.__BOOTSTRAP__?.brigades || [];
+    const base = window.allBrigadesCache || window.__BOOTSTRAP__?.brigades || [];
+    return window.nevzGetEffectiveBrigades ? window.nevzGetEffectiveBrigades(base) : base;
   }
   function getWorkers() {
     return window.allWorkersCache || window.__BOOTSTRAP__?.workers || [];
@@ -113,6 +115,14 @@
       loadSavedPlan();
     });
     window.addEventListener('nevz:admin-data-updated', render);
+    window.addEventListener('nevz:simulation-state', (event) => {
+      const state = event.detail?.state;
+      if (state && state.state !== 'stopped') {
+        setText('aiLiveDataMeta', 'Источник: виртуальная симуляция · время ' +
+          (state.virtual_time ? new Date(state.virtual_time).toLocaleString('ru-RU') : '—'));
+      }
+      render();
+    });
     window.addEventListener('nevz:calendar-plan-updated', (event) => {
       const plan = event.detail?.plan || window.productionCalendarManager?.lastPlan;
       if (plan) updatePlanSummary(plan, Boolean(event.detail?.persisted));
