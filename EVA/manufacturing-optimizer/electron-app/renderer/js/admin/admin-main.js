@@ -517,6 +517,45 @@ let ganttChart = null;
 // Глобальная переменная для графа
 let cy = null;
 let graphElements = [];
+let graphRenderToken = 0;
+const GRAPH_BUILD_BATCH_SIZE = 300;
+const GRAPH_BUILD_TIMEOUT_MS = 45000;
+const GRAPH_LAYOUT_TIMEOUT_MS = 15000;
+
+function graphNextFrame() {
+    return new Promise(resolve => window.requestAnimationFrame(resolve));
+}
+
+function setGraphLoadingMessage(message) {
+    const loading = document.getElementById('graphLoading');
+    if (!loading) return;
+    loading.style.display = 'flex';
+    const label = loading.querySelector('p');
+    if (label) label.textContent = message;
+}
+
+function showGraphBuildError(error) {
+    const loading = document.getElementById('graphLoading');
+    if (!loading) return;
+    const message = error && error.message ? error.message : String(error || 'Неизвестная ошибка');
+    console.error('[graph] build failed:', error);
+    loading.replaceChildren();
+    const panel = document.createElement('div');
+    panel.style.cssText = 'max-width:560px;padding:24px;text-align:center;background:var(--card-bg,#fff);border:1px solid var(--border-color,#d7dee8);border-radius:14px;color:var(--text-color,#1f2937);';
+    const title = document.createElement('strong');
+    title.textContent = 'Не удалось построить граф процессов';
+    const details = document.createElement('p');
+    details.style.cssText = 'margin:10px 0 16px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;';
+    details.textContent = message + '\n\nПодробности: откройте DevTools клавишей F12 и посмотрите первую красную ошибку в Console.';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'btn btn-primary';
+    retry.textContent = 'Повторить построение';
+    retry.addEventListener('click', () => renderGraph());
+    panel.append(title, details, retry);
+    loading.appendChild(panel);
+    loading.style.display = 'flex';
+}
 let graphFilters = {
     showCompleted: true,
     showCriticalOnly: false,
@@ -5763,33 +5802,59 @@ async function saveWorker(id) {
 // ГРАФ, AI, УТИЛИТЫ
 // ================================================================
 
-function renderGraph() {
+async function renderGraph() {
     const DOM = getDOM();
     const container = DOM.cyGraph;
     if (!container) {
-        console.warn('Контейнер для графа не найден');
+        console.warn('[graph] контейнер для графа не найден');
         return;
     }
 
+    const renderId = ++graphRenderToken;
     const graphTab = document.getElementById('graph-tab');
     if (graphTab && !graphTab.classList.contains('active')) {
         console.info('[graph] render skipped: graph tab is hidden');
         return;
     }
-  
+
     const loading = DOM.graphLoading;
-    if (loading) loading.style.display = 'flex';
-  
+    setGraphLoadingMessage('Подготовка данных графа…');
+    let timedOut = false;
+    const buildTimer = window.setTimeout(() => {
+        if (renderId !== graphRenderToken) return;
+        timedOut = true;
+        graphRenderToken += 1;
+        showGraphBuildError(new Error(
+            'Построение графа превысило 45 секунд. Renderer остановил текущую сборку, чтобы не оставлять вкладку в бесконечной загрузке. ' +
+            'Проверьте Console (F12): там будут этап и причина.'
+        ));
+    }, GRAPH_BUILD_TIMEOUT_MS);
+
     try {
+        // Give Chromium a paint opportunity before CPU-heavy work starts.
+        await graphNextFrame();
+        if (renderId !== graphRenderToken) return;
+
+        const elements = await buildGraphElements(renderId);
+        if (!elements || renderId !== graphRenderToken || timedOut) return;
+        graphElements = elements;
+
+        const nodeCount = elements.reduce((count, item) => count + (item.data && !item.data.source ? 1 : 0), 0);
+        const edgeCount = elements.length - nodeCount;
+        setGraphLoadingMessage(
+            'Создание графа: ' + nodeCount.toLocaleString('ru-RU') + ' узлов и ' +
+            edgeCount.toLocaleString('ru-RU') + ' связей…'
+        );
+        await graphNextFrame();
+        if (renderId !== graphRenderToken) return;
+
+        // Keep the previous graph visible until the replacement data is ready.
         if (cy) {
             cy.destroy();
             cy = null;
+            window.cy = null;
         }
-  
-        const elements = buildGraphElements();
-        graphElements = elements;
-        const nodeCount = elements.filter(e => !e.data.source).length;
-  
+
         cy = cytoscape({
             container: container,
             elements: elements,
@@ -5797,7 +5862,6 @@ function renderGraph() {
             layout: { name: 'preset' },
             minZoom: 0.08,
             maxZoom: 2.5,
-            // wheelSensitivity: 0.15,
             selectionType: 'single',
             boxSelectionEnabled: false,
             textureOnViewport: true,
@@ -5805,66 +5869,81 @@ function renderGraph() {
             hideLabelsOnViewport: true,
             pixelRatio: 1,
             motionBlur: false
-
-            
         });
 
         cy.on('tap', 'edge.bridge-proposal', (evt) => {
             const d = evt.target.data();
             const from = String(d.source).replace(/\D/g, '');
             const to = String(d.target).replace(/\D/g, '');
-            if (from && to && confirm(`Применить связь #${from} → #${to}?`)) {
-              window.applyBridgeLink({ from, to });
+            if (from && to && confirm('Применить связь #' + from + ' → #' + to + '?')) {
+                window.applyBridgeLink({ from, to });
             }
-          });
-  
-          applyGraphFilters();
-          setupGraphEvents(cy);
-          window.cy = cy;
-          applyBridgeProposalsToGraph();
-  
-          const savedLayout =
+        });
+
+        applyGraphFilters();
+        setupGraphEvents(cy);
+        window.cy = cy;
+        applyBridgeProposalsToGraph();
+
+        const requestedLayout =
             localStorage.getItem('graphLayout') ||
             document.getElementById('graphLayoutSelect')?.value ||
             'dagre:LR';
-          const sel = document.getElementById('graphLayoutSelect');
-          if (sel) sel.value = savedLayout;
-          changeGraphLayout(savedLayout);
+        const selectedLayout = document.getElementById('graphLayoutSelect');
+        if (selectedLayout) selectedLayout.value = requestedLayout;
 
-        setTimeout(() => {
+        if (nodeCount >= 1000) {
+            setGraphLoadingMessage(
+                'Большой граф (' + nodeCount.toLocaleString('ru-RU') +
+                ' узлов): включён облегчённый иерархический режим…'
+            );
+            await graphNextFrame();
+        }
+
+        const layoutResult = await changeGraphLayout(requestedLayout);
+        if (renderId !== graphRenderToken) return;
+        if (layoutResult && layoutResult.status === 'failed') {
+            throw layoutResult.error || new Error('Не удалось завершить ни основной, ни резервный layout графа.');
+        }
+
+        window.setTimeout(() => {
+            if (renderId !== graphRenderToken || !cy || window.cy !== cy) return;
             if (typeof restoreAIPaths === 'function') restoreAIPaths();
-  
+
             const cp = (
-              AdminState.aiCriticalPath?.length
-                ? AdminState.aiCriticalPath
-                : AdminState.criticalPath || []
+                AdminState.aiCriticalPath?.length
+                    ? AdminState.aiCriticalPath
+                    : AdminState.criticalPath || []
             )
-              .map((id) => Number(String(id).replace(/^T/i, '')))
-              .filter((n) => !Number.isNaN(n));
-  
-            console.log('[graph] highlight cp', cp.length, cp.slice(0, 8));
-  
+                .map(id => Number(String(id).replace(/^T/i, '')))
+                .filter(number => !Number.isNaN(number));
+
             if (graphFilters.highlightCritical !== false && cp.length) {
-              markCriticalPathContinuous(cp);
+                markCriticalPathContinuous(cp);
             }
             if (graphFilters.highlightAdvantage && AdminState.aiAdvantagePath?.length) {
-              highlightAdvantagePath(true);
+                highlightAdvantagePath(true);
             }
-          }, 120);
+        }, 120);
 
         if (nodeCount < 80 && typeof animateNodesAppearance === 'function') {
-          animateNodesAppearance();
+            animateNodesAppearance();
         }
 
         if (loading) loading.style.display = 'none';
-        console.log(`✅ Граф: ${elements.length} элементов, узлов ~${nodeCount}`);
-    } catch (e) {
-        console.error('❌ Ошибка построения графа:', e);
-        if (loading) {
-            loading.innerHTML = `<div style="text-align:center;color:#ef4444;"><p>Ошибка загрузки графа</p><p style="font-size:12px;">${e.message}</p></div>`;
-        }
+        console.info('[graph] ready', {
+            nodes: nodeCount,
+            edges: edgeCount,
+            layout: layoutResult?.layout || 'unknown',
+            status: layoutResult?.status || 'complete'
+        });
+    } catch (error) {
+        if (renderId === graphRenderToken) showGraphBuildError(error);
+    } finally {
+        window.clearTimeout(buildTimer);
     }
-  }
+}
+
   function applyBridgeProposalsToGraph() {
     if (!cy || !window.aiPanel?.lastBridge) return;
     cy.edges('.bridge-proposal').remove();
@@ -5893,210 +5972,240 @@ function renderGraph() {
 
 
 
-function buildGraphElements() {
-  const elements = [];
+async function buildGraphElements(renderId = graphRenderToken) {
+    const elements = [];
+    const ops = (window.allOperationsCache && window.allOperationsCache.length)
+        ? window.allOperationsCache
+        : (AdminState.operations || []);
+    const brigades = AdminState.brigades || [];
+    const workers = AdminState.workers || [];
+    const groups = window.brigadeGroupsData || [];
+    const criticalIds = new Set((AdminState.criticalPath || []).map(String));
 
-  // полные данные (как Операции / Гантт / CPM), не страница таблицы
-  const ops = (window.allOperationsCache && window.allOperationsCache.length)
-      ? window.allOperationsCache
-      : (AdminState.operations || []);
-  const brigades = AdminState.brigades || [];
-  const cp = AdminState.criticalPath || [];
-  
-  // ===== 1. УЗЛЫ ОПЕРАЦИЙ =====
-  ops.forEach(op => {
-    const isCritical = cp.includes(op.op_number);
-    const brigade = brigades.find(b => String(b.id) === String(op.brigade_id));
-    const brigadeGroup = typeof findBrigadeGroup === 'function' ? findBrigadeGroup(op.brigade_id) : null;
+    const operationByNumber = new Map(
+        ops.map(op => [String(op.op_number), op])
+    );
+    const completedOperationIds = new Set(
+        ops.filter(op => op.status === 'completed').map(op => String(op.op_number))
+    );
+    const brigadeById = new Map(brigades.map(brigade => [String(brigade.id), brigade]));
+    const workersByBrigade = new Map();
+    const operationsByBrigade = new Map();
 
-    let nodeStatus = op.status || 'pending';
-    if (op.status === 'in_progress') nodeStatus = 'in_progress';
-
-    const depsCompleted = typeof checkDependenciesCompleted === 'function'
-        ? checkDependenciesCompleted(op)
-        : true;
-    const isBlocked = op.status === 'blocked' || (op.status === 'pending' && !depsCompleted);
-
-    const statusIcon = {
-        completed: '✅',
-        in_progress: '🔄',
-        pending: '⏳',
-        blocked: '🔒'
-    }[op.status] || '📋';
-
-    const blockLabel = [
-        `${statusIcon} #${op.op_number}`,
-        truncate(op.name || '—', 16),
-        `${op.duration || 0}ч · ${brigade?.name ? truncate(brigade.name, 10) : '—'}`
-    ].join('\n');
-
-    elements.push({
-        data: {
-            id: `op${op.op_number}`,
-            label: `#${op.op_number}`,
-            blockLabel: blockLabel,
-            fullLabel: op.name || '—',
-            op_number: op.op_number,
-            name: op.name,
-            status: nodeStatus,
-            duration: Number(op.duration) || 1,
-            labor_hours: op.labor_hours,
-            people_count: op.people_count,
-            brigade_id: op.brigade_id,
-            brigade_name: brigade?.name || '—',
-            time_reserve: op.time_reserve,
-            isCritical: isCritical,
-            isBlocked: isBlocked,
-            prev_ops: op.prev_ops || [],
-            next_ops: op.next_ops || []
-        },
-        classes: `operation ${nodeStatus} ${isCritical ? 'critical' : ''} ${isBlocked ? 'blocked' : ''}`
+    workers.forEach(worker => {
+        const key = String(worker.brigade_id);
+        if (!workersByBrigade.has(key)) workersByBrigade.set(key, []);
+        workersByBrigade.get(key).push(worker);
     });
-});
-  
-  // ===== 2. УЗЛЫ БРИГАД =====
-  if (graphFilters.showBrigades) {
-      AdminState.brigades.forEach(brigade => {
-          const workers = AdminState.workers.filter(w => w.brigade_id === brigade.id);
-          const brigadeOps = ops.filter(o => String(o.brigade_id) === String(brigade.id));
-          
-          // Статус бригады по загрузке
-          let brigadeStatus = 'pending';
-          const load = brigade.current_load || 0;
-          if (load > 80) brigadeStatus = 'blocked';
-          else if (load > 30) brigadeStatus = 'progress';
-          else if (workers.length > 0) brigadeStatus = 'progress';
-          
-          const bgColor = getBrigadeColor(brigade);
-          
-          const label = [
-              `👥 ${brigade.name}`,
-              `${workers.length}/${brigade.max_capacity} чел.`,
-              `📊 ${Math.round(load)}% загрузка`
-          ].join('\n');
-          
-          elements.push({
-              data: {
-                  id: `brigade${brigade.id}`,
-                  label: label,
-                  type: 'brigade',
-                  brigade_id: brigade.id,
-                  name: brigade.name,
-                  status: brigadeStatus,
-                  workers_count: workers.length,
-                  max_capacity: brigade.max_capacity,
-                  current_load: load,
-                  efficiency: brigade.efficiency_rating,
-                  importance: brigade.importance,
-                  operations_count: brigadeOps.length,
-                  size: 65,
-                  bgColor: bgColor
-              },
-              classes: `brigade ${brigadeStatus}`
-          });
-          
-          // Связи бригады с операциями
-          brigadeOps.forEach(op => {
-              elements.push({
-                  data: {
-                      id: `brigade_link_${brigade.id}_${op.op_number}`,
-                      source: `brigade${brigade.id}`,
-                      target: `op${op.op_number}`,
-                      type: 'assignment',
-                      brigade_id: brigade.id,
-                      op_number: op.op_number
-                  },
-                  classes: 'assignment'
-              });
-          });
-      });
-  }
-  
-  // ===== 3. УЗЛЫ ГРУПП БРИГАД =====
-  if (graphFilters.showGroups) {
-      const groups = window.brigadeGroupsData || [];
-      groups.forEach(group => {
-          const groupBrigades = group.brigades || [];
-          const totalWorkers = groupBrigades.reduce((sum, b) => sum + (b.workers_count || 0), 0);
-          
-          const label = [
-              `📦 ${group.name}`,
-              `${groupBrigades.length} бригад`,
-              `👥 ${totalWorkers} рабочих`
-          ].join('\n');
-          
-          elements.push({
-              data: {
-                  id: `group${group.id}`,
-                  label: label,
-                  type: 'group',
-                  group_id: group.id,
-                  name: group.name,
-                  brigades_count: groupBrigades.length,
-                  workers_count: totalWorkers,
-                  size: 75,
-                  bgColor: '#8b5cf6'
-              },
-              classes: 'group'
-          });
-          
-          // Связи группы с бригадами
-          groupBrigades.forEach(brigade => {
-              elements.push({
-                  data: {
-                      id: `group_link_${group.id}_${brigade.id}`,
-                      source: `group${group.id}`,
-                      target: `brigade${brigade.id}`,
-                      type: 'membership'
-                  },
-                  classes: 'membership'
-              });
-          });
-      });
-  }
-  
-  // ===== 4. СВЯЗИ МЕЖДУ ОПЕРАЦИЯМИ =====
-  ops.forEach(op => {
-    (op.next_ops || []).forEach(targetId => {
-        const tid = Number(targetId);
-        const targetOp = ops.find(o => Number(o.op_number) === tid);
-        if (!targetOp) return;
-        // в data: target: `op${tid}`, id: `edge_${op.op_number}_${tid}`
-        if (!targetOp) return;
+    ops.forEach(op => {
+        const key = String(op.brigade_id);
+        if (!operationsByBrigade.has(key)) operationsByBrigade.set(key, []);
+        operationsByBrigade.get(key).push(op);
+    });
 
-        const sourceCompleted = op.status === 'completed';
-        const sourceBlocked = op.status === 'blocked';
-        const targetBlocked = targetOp.status === 'blocked';
-
-        // легенда:
-        // зелёная стрелка = путь открыт (источник завершён)
-        // пунктир = путь заблокирован
-        // янтарный = критический (вешает markCriticalPathContinuous)
-        let edgeClass = 'dependency';
-        if (sourceCompleted) edgeClass += ' path-open';
-        if (sourceBlocked || targetBlocked || (!sourceCompleted && (op.status === 'pending'))) {
-            // не завершённый «вход» в блоке/ожидании — пунктир
-            if (!sourceCompleted) edgeClass += ' path-blocked';
+    const maybeYield = async (processed, total, label) => {
+        if (processed > 0 && processed % GRAPH_BUILD_BATCH_SIZE === 0) {
+            setGraphLoadingMessage(
+                label + ': ' + processed.toLocaleString('ru-RU') + ' / ' +
+                total.toLocaleString('ru-RU') + '…'
+            );
+            await graphNextFrame();
         }
+        return renderId === graphRenderToken;
+    };
+
+    // 1. Operation nodes. Dependency status is resolved in O(1) from a Set,
+    // instead of scanning the full 3k+ operation array for every node.
+    for (let index = 0; index < ops.length; index++) {
+        const op = ops[index];
+        const operationId = String(op.op_number);
+        const isCritical = criticalIds.has(operationId);
+        const brigade = brigadeById.get(String(op.brigade_id));
+
+        const nodeStatus = op.status || 'pending';
+        const dependenciesCompleted = (op.prev_ops || []).every(
+            previousId => completedOperationIds.has(String(previousId))
+        );
+        const isBlocked = op.status === 'blocked' ||
+            (op.status === 'pending' && !dependenciesCompleted);
+
+        const statusIcon = {
+            completed: '✅',
+            in_progress: '🔄',
+            pending: '⏳',
+            blocked: '🔒'
+        }[op.status] || '📋';
+
+        const blockLabel = [
+            statusIcon + ' #' + op.op_number,
+            truncate(op.name || '—', 16),
+            (Number(op.duration) || 0) + 'ч · ' + (brigade?.name ? truncate(brigade.name, 10) : '—')
+        ].join('\n');
 
         elements.push({
             data: {
-                id: `edge_${op.op_number}_${tid}`,
-                source: `op${op.op_number}`,
-                target: `op${tid}`,
-                type: 'dependency',
-                sourceOp: op.op_number,
-                targetOp: tid,
-                isCritical: cp.includes(op.op_number) && cp.includes(tid),
-                sourceCompleted: sourceCompleted
+                id: 'op' + op.op_number,
+                label: '#' + op.op_number,
+                blockLabel,
+                fullLabel: op.name || '—',
+                op_number: op.op_number,
+                name: op.name,
+                status: nodeStatus,
+                duration: Number(op.duration) || 1,
+                labor_hours: op.labor_hours,
+                people_count: op.people_count,
+                brigade_id: op.brigade_id,
+                brigade_name: brigade?.name || '—',
+                time_reserve: op.time_reserve,
+                isCritical,
+                isBlocked,
+                prev_ops: op.prev_ops || [],
+                next_ops: op.next_ops || []
             },
-            classes: edgeClass
+            classes: 'operation ' + nodeStatus + ' ' + (isCritical ? 'critical ' : '') + (isBlocked ? 'blocked' : '')
         });
-    });
-});
-  
-  return elements;
+
+        if (!await maybeYield(index + 1, ops.length, 'Подготовка узлов операций')) return null;
+    }
+
+    // 2. Brigade nodes and assignment edges. Pre-indexed buckets avoid
+    // repeatedly filtering every worker/operation against every brigade.
+    if (graphFilters.showBrigades) {
+        for (let index = 0; index < brigades.length; index++) {
+            const brigade = brigades[index];
+            const brigadeId = String(brigade.id);
+            const brigadeWorkers = workersByBrigade.get(brigadeId) || [];
+            const brigadeOps = operationsByBrigade.get(brigadeId) || [];
+
+            let brigadeStatus = 'pending';
+            const load = Number(brigade.current_load) || 0;
+            if (load > 80) brigadeStatus = 'blocked';
+            else if (load > 30 || brigadeWorkers.length > 0) brigadeStatus = 'progress';
+
+            elements.push({
+                data: {
+                    id: 'brigade' + brigade.id,
+                    label: [
+                        '👥 ' + brigade.name,
+                        brigadeWorkers.length + '/' + brigade.max_capacity + ' чел.',
+                        '📊 ' + Math.round(load) + '% загрузка'
+                    ].join('\n'),
+                    type: 'brigade',
+                    brigade_id: brigade.id,
+                    name: brigade.name,
+                    status: brigadeStatus,
+                    workers_count: brigadeWorkers.length,
+                    max_capacity: brigade.max_capacity,
+                    current_load: load,
+                    efficiency: brigade.efficiency_rating,
+                    importance: brigade.importance,
+                    operations_count: brigadeOps.length,
+                    size: 65,
+                    bgColor: getBrigadeColor(brigade)
+                },
+                classes: 'brigade ' + brigadeStatus
+            });
+
+            for (const op of brigadeOps) {
+                elements.push({
+                    data: {
+                        id: 'brigade_link_' + brigade.id + '_' + op.op_number,
+                        source: 'brigade' + brigade.id,
+                        target: 'op' + op.op_number,
+                        type: 'assignment',
+                        brigade_id: brigade.id,
+                        op_number: op.op_number
+                    },
+                    classes: 'assignment'
+                });
+            }
+            if (!await maybeYield(index + 1, brigades.length, 'Подготовка бригад')) return null;
+        }
+    }
+
+    // 3. Brigade groups.
+    if (graphFilters.showGroups) {
+        for (let index = 0; index < groups.length; index++) {
+            const group = groups[index];
+            const groupBrigades = group.brigades || [];
+            const totalWorkers = groupBrigades.reduce(
+                (sum, brigade) => sum + (brigade.workers_count || 0), 0
+            );
+
+            elements.push({
+                data: {
+                    id: 'group' + group.id,
+                    label: [
+                        '📦 ' + group.name,
+                        groupBrigades.length + ' бригад',
+                        '👥 ' + totalWorkers + ' рабочих'
+                    ].join('\n'),
+                    type: 'group',
+                    group_id: group.id,
+                    name: group.name,
+                    brigades_count: groupBrigades.length,
+                    workers_count: totalWorkers,
+                    size: 75,
+                    bgColor: '#8b5cf6'
+                },
+                classes: 'group'
+            });
+
+            for (const brigade of groupBrigades) {
+                elements.push({
+                    data: {
+                        id: 'group_link_' + group.id + '_' + brigade.id,
+                        source: 'group' + group.id,
+                        target: 'brigade' + brigade.id,
+                        type: 'membership'
+                    },
+                    classes: 'membership'
+                });
+            }
+            if (!await maybeYield(index + 1, groups.length, 'Подготовка групп бригад')) return null;
+        }
+    }
+
+    // 4. Dependency edges. Map lookup replaces Array.find() per edge (O(n²)).
+    for (let index = 0; index < ops.length; index++) {
+        const op = ops[index];
+        const sourceId = String(op.op_number);
+        for (const targetId of (op.next_ops || [])) {
+            const targetKey = String(Number(targetId));
+            if (!operationByNumber.has(targetKey)) continue;
+
+            const sourceCompleted = op.status === 'completed';
+            const sourceBlocked = op.status === 'blocked';
+            const targetBlocked = operationByNumber.get(targetKey)?.status === 'blocked';
+
+            let edgeClass = 'dependency';
+            if (sourceCompleted) edgeClass += ' path-open';
+            if (sourceBlocked || targetBlocked || (!sourceCompleted && op.status === 'pending')) {
+                if (!sourceCompleted) edgeClass += ' path-blocked';
+            }
+
+            elements.push({
+                data: {
+                    id: 'edge_' + sourceId + '_' + targetKey,
+                    source: 'op' + sourceId,
+                    target: 'op' + targetKey,
+                    type: 'dependency',
+                    sourceOp: op.op_number,
+                    targetOp: Number(targetKey),
+                    isCritical: criticalIds.has(sourceId) && criticalIds.has(targetKey),
+                    sourceCompleted
+                },
+                classes: edgeClass
+            });
+        }
+        if (!await maybeYield(index + 1, ops.length, 'Подготовка связей зависимостей')) return null;
+    }
+
+    return elements;
 }
+
+
+
 
 
 function getGraphStyle() {
@@ -6725,188 +6834,219 @@ function toggleGroups(show) {
  * Заменить ЦЕЛИКОМ function changeGraphLayout(...) в admin-main.js
  * (сейчас ~строка 5857)
  */
-function changeGraphLayout(layoutValue) {
-    if (!window.cy) return;
-  
+async function changeGraphLayout(layoutValue) {
+    if (!window.cy) return { status: 'no-graph' };
+
     const raw = String(layoutValue || 'dagre:LR');
     const parts = raw.split(':');
-    const name = parts[0];
+    const requestedName = parts[0];
     const rankDir = parts[1] || 'LR';
-    const cy = window.cy;
-    const n = cy.nodes().length || 0;
-  
-    // какие layout реально доступны после cytoscape.use
+    const currentCy = window.cy;
+    const nodeCount = currentCy.nodes().length || 0;
+    const largeGraph = nodeCount >= 1000;
+    const safeLayoutName = 'breadthfirst';
+    let name = requestedName;
+
+    // Dagre/fCoSE/ELK/Cola can block the Chromium renderer on 1k+ nodes.
+    // Large graphs always use Cytoscape's built-in O(V+E) hierarchy layout.
+    if (largeGraph && !['breadthfirst', 'grid', 'preset'].includes(name)) {
+        name = safeLayoutName;
+        const selector = document.getElementById('graphLayoutSelect');
+        if (selector) selector.value = safeLayoutName;
+        try { localStorage.setItem('graphLayout', safeLayoutName); } catch (_) {}
+        console.warn('[graph] large graph: requested layout "' + requestedName +
+            '" replaced with "' + safeLayoutName + '" for ' + nodeCount + ' nodes');
+        if (typeof showNotification === 'function') {
+            showNotification(
+                'Большой граф',
+                nodeCount.toLocaleString('ru-RU') +
+                ' узлов. Использован облегчённый иерархический layout, чтобы не блокировать интерфейс.',
+                'warning'
+            );
+        }
+    }
+
     function hasLayout(layoutName) {
-      try {
-        // cytoscape хранит расширения в plain object
-        const ext = cytoscape('core', 'layout') || {};
-        // более надёжно: пробный layout на пустом наборе не делаем —
-        // проверяем через прототип регистрацию
-        const layouts = (cytoscape.prototype && cytoscape.prototype._private) ? null : null;
-        void layouts;
-        // fallback: список известных зарегистрированных через use
         const known = window.__cyRegisteredLayouts || {};
         if (known[layoutName]) return true;
-        // dagre/breadthfirst/cose/circle/grid/random — встроенные или dagre
-        if (['breadthfirst', 'cose', 'circle', 'grid', 'random', 'preset', 'null'].includes(layoutName)) {
-          return true;
-        }
-        if (layoutName === 'dagre' && (window.cytoscapeDagre || true)) return true;
-        // если плагин на window — считаем доступным
+        if (['breadthfirst', 'cose', 'circle', 'grid', 'random', 'preset', 'null'].includes(layoutName)) return true;
         const map = {
-          fcose: window.cytoscapeFcose,
-          'cose-bilkent': window.cytoscapeCoseBilkent,
-          cola: window.cytoscapeCola,
-          elk: window.cytoscapeElk,
-          dagre: window.cytoscapeDagre
+            fcose: window.cytoscapeFcose,
+            'cose-bilkent': window.cytoscapeCoseBilkent,
+            cola: window.cytoscapeCola,
+            elk: window.cytoscapeElk,
+            dagre: window.cytoscapeDagre
         };
         return !!map[layoutName];
-      } catch (_) {
-        return false;
-      }
     }
-  
-    let options;
-  
-    if (name === 'dagre') {
-      options = {
-        name: 'dagre',
-        rankDir: rankDir || 'LR',
-        nodeSep: rankDir === 'TB' ? 50 : 60,
-        rankSep: rankDir === 'TB' ? 80 : 100,
-        edgeSep: 16,
-        spacingFactor: 1.5,
-        ranker: 'tight-tree',
-        animate: n < 200,
-        animationDuration: 500,
-        fit: true,
-        padding: 48
-      };
-    } else if (name === 'elk') {
-      options = {
-        name: 'elk',
-        animate: n < 250,
-        animationDuration: 600,
-        fit: true,
-        padding: 48,
-        elk: {
-          algorithm: 'layered',
-          'elk.direction': 'RIGHT',
-          'elk.spacing.nodeNode': 48,
-          'elk.layered.spacing.nodeNodeBetweenLayers': 64,
-          'elk.edgeRouting': 'ORTHOGONAL'
-        }
-      };
-    } else if (name === 'fcose') {
-      options = {
-        name: 'fcose',
-        animate: true,
-        animationDuration: 800,
-        quality: n > 300 ? 'draft' : 'default',
-        randomize: false,
-        nodeSeparation: 70,
-        idealEdgeLength: 90,
-        packing: true,
-        fit: true,
-        padding: 48
-      };
-    } else if (name === 'cose-bilkent') {
-      options = {
-        name: 'cose-bilkent',
-        animate: n < 250 ? 'end' : false,
-        animationDuration: 700,
-        nodeRepulsion: 4500,
-        idealEdgeLength: 90,
-        edgeElasticity: 0.45,
-        gravity: 0.25,
-        numIter: n > 300 ? 1500 : 2500,
-        tile: true,
-        fit: true,
-        padding: 48
-      };
-    } else if (name === 'cola') {
-      if (n > 280 && typeof showNotification === 'function') {
-        showNotification('Граф', 'Cola на ' + n + ' узлах может тормозить', 'warning');
-      }
-      options = {
-        name: 'cola',
-        animate: true,
-        maxSimulationTime: n > 200 ? 1200 : 2500,
-        edgeLength: 100,
-        nodeSpacing: 24,
-        randomize: false,
-        fit: true,
-        padding: 48
-      };
-    } else if (name === 'breadthfirst') {
-      options = {
+
+    const breadthfirstOptions = {
         name: 'breadthfirst',
         directed: true,
-        spacingFactor: 1.5,
-        animate: true,
-        animationDuration: 500,
+        circle: false,
+        avoidOverlap: true,
+        spacingFactor: nodeCount >= 2500 ? 0.85 : 1.15,
+        animate: false,
         fit: true,
-        padding: 48
-      };
+        padding: 42
+    };
+
+    let options;
+    if (name === 'dagre') {
+        options = {
+            name: 'dagre',
+            rankDir,
+            nodeSep: rankDir === 'TB' ? 50 : 60,
+            rankSep: rankDir === 'TB' ? 80 : 100,
+            edgeSep: 16,
+            spacingFactor: 1.5,
+            ranker: 'tight-tree',
+            animate: nodeCount < 200,
+            animationDuration: 500,
+            fit: true,
+            padding: 48
+        };
+    } else if (name === 'elk') {
+        options = {
+            name: 'elk',
+            animate: nodeCount < 250,
+            animationDuration: 600,
+            fit: true,
+            padding: 48,
+            elk: {
+                algorithm: 'layered',
+                'elk.direction': 'RIGHT',
+                'elk.spacing.nodeNode': 48,
+                'elk.layered.spacing.nodeNodeBetweenLayers': 64,
+                'elk.edgeRouting': 'ORTHOGONAL'
+            }
+        };
+    } else if (name === 'fcose') {
+        options = {
+            name: 'fcose',
+            animate: nodeCount < 250,
+            animationDuration: 800,
+            quality: nodeCount > 300 ? 'draft' : 'default',
+            randomize: false,
+            nodeSeparation: 70,
+            idealEdgeLength: 90,
+            packing: true,
+            fit: true,
+            padding: 48
+        };
+    } else if (name === 'cose-bilkent') {
+        options = {
+            name: 'cose-bilkent',
+            animate: nodeCount < 250 ? 'end' : false,
+            animationDuration: 700,
+            nodeRepulsion: 4500,
+            idealEdgeLength: 90,
+            edgeElasticity: 0.45,
+            gravity: 0.25,
+            numIter: nodeCount > 300 ? 1500 : 2500,
+            tile: true,
+            fit: true,
+            padding: 48
+        };
+    } else if (name === 'cola') {
+        options = {
+            name: 'cola',
+            animate: false,
+            maxSimulationTime: nodeCount > 200 ? 1200 : 2500,
+            edgeLength: 100,
+            nodeSpacing: 24,
+            randomize: false,
+            fit: true,
+            padding: 48
+        };
+    } else if (name === 'breadthfirst') {
+        options = breadthfirstOptions;
+    } else if (name === 'grid') {
+        options = { name: 'grid', animate: false, fit: true, padding: 42 };
+    } else if (name === 'preset' || name === 'null') {
+        options = { name: 'preset', fit: true, padding: 42 };
     } else if (name === 'cose') {
-      options = {
-        name: 'cose',
-        idealEdgeLength: 100,
-        nodeOverlap: 20,
-        animate: true,
-        animationDuration: 500,
-        fit: true,
-        padding: 48
-      };
+        options = {
+            name: 'cose',
+            idealEdgeLength: 100,
+            nodeOverlap: 20,
+            animate: nodeCount < 250,
+            animationDuration: 500,
+            fit: true,
+            padding: 48
+        };
     } else {
-      options = {
-        name: 'dagre',
-        rankDir: 'LR',
-        fit: true,
-        padding: 48
-      };
+        name = 'dagre';
+        options = { name: 'dagre', rankDir: 'LR', fit: true, padding: 48, animate: false };
     }
-  
-    // проверка плагина до run
-    const needPlugin = ['elk', 'fcose', 'cose-bilkent', 'cola'].includes(name);
-    if (needPlugin && !hasLayout(name)) {
-      console.warn('[graph] layout plugin missing:', name, {
-        fcose: !!window.cytoscapeFcose,
-        bilkent: !!window.cytoscapeCoseBilkent,
-        cola: !!window.cytoscapeCola,
-        elk: !!window.cytoscapeElk
-      });
-      if (typeof showNotification === 'function') {
-        showNotification(
-          'Граф',
-          'Layout ' + name + ' не загружен (нет плагина/CDN). Ставлю dagre.',
-          'warning'
-        );
-      }
-      options = {
-        name: 'dagre',
-        rankDir: 'LR',
-        fit: true,
-        padding: 48,
-        animate: false
-      };
+
+    const pluginNames = ['elk', 'fcose', 'cose-bilkent', 'cola'];
+    if (pluginNames.includes(name) && !hasLayout(name)) {
+        console.warn('[graph] layout plugin missing:', name);
+        name = 'dagre';
+        options = { name: 'dagre', rankDir: 'LR', fit: true, padding: 48, animate: false };
     }
-  
+
+    const runWithDeadline = (layoutOptions, timeoutMs) => new Promise(resolve => {
+        let settled = false;
+        let instance = null;
+        const finish = result => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timer);
+            currentCy.off('layoutstop', onLayoutStop);
+            resolve(result);
+        };
+        const onLayoutStop = () => finish({ status: 'complete' });
+        const timer = window.setTimeout(() => {
+            try { instance?.stop(); } catch (_) {}
+            finish({ status: 'timeout' });
+        }, timeoutMs);
+
+        try {
+            currentCy.one('layoutstop', onLayoutStop);
+            instance = currentCy.layout(layoutOptions);
+            instance.run();
+        } catch (error) {
+            finish({ status: 'error', error });
+        }
+    });
+
+    const timeoutMs = largeGraph ? 18000 : GRAPH_LAYOUT_TIMEOUT_MS;
+    let result = await runWithDeadline(options, timeoutMs);
+
+    if (result.status !== 'complete' && name !== safeLayoutName) {
+        console.error('[graph] layout failed or timed out; switching to safe breadthfirst', {
+            layout: name, nodeCount, result
+        });
+        if (typeof showNotification === 'function') {
+            showNotification(
+                'Граф процессов',
+                'Алгоритм ' + name + ' не завершился за ' +
+                Math.round(timeoutMs / 1000) + ' с. Переключаюсь на облегчённый layout.',
+                'warning'
+            );
+        }
+        result = await runWithDeadline(breadthfirstOptions, 12000);
+        name = safeLayoutName;
+    }
+
+    if (result.status !== 'complete') {
+        console.error('[graph] safe layout did not finish:', { nodeCount, result });
+        return {
+            status: 'failed',
+            layout: name,
+            error: result.error || new Error('Построение графа не завершилось за отведённое время.')
+        };
+    }
+
     try {
-      cy.layout(options).run();
-      try { localStorage.setItem('graphLayout', raw); } catch (_) {}
-    } catch (e) {
-      console.error('[graph] layout failed', name, e);
-      if (typeof showNotification === 'function') {
-        showNotification('Граф', 'Layout ' + name + ' упал: ' + (e.message || e), 'error');
-      }
-      try {
-        cy.layout({ name: 'dagre', rankDir: 'LR', fit: true, padding: 48 }).run();
-      } catch (e2) {
-        console.error('[graph] dagre fallback failed', e2);
-      }
-    }
-  }
+        localStorage.setItem('graphLayout', name === 'dagre' && raw.includes(':') ? raw : name);
+    } catch (_) {}
+
+    return { status: result.status, layout: name };
+}
+
   
   window.changeGraphLayout = changeGraphLayout;
   
@@ -7247,13 +7387,13 @@ function highlightNode(opNumber) {
 
 function checkDependenciesCompleted(op) {
   if (!op.prev_ops || op.prev_ops.length === 0) return true;
-  
+
   const operations = (window.allOperationsCache && window.allOperationsCache.length)
       ? window.allOperationsCache : (AdminState.operations || []);
-  return op.prev_ops.every(prevId => {
-      const prevOp = operations.find(o => String(o.op_number) === String(prevId));
-      return prevOp && prevOp.status === 'completed';
-  });
+  const completedIds = new Set(
+      operations.filter(item => item.status === 'completed').map(item => String(item.op_number))
+  );
+  return op.prev_ops.every(previousId => completedIds.has(String(previousId)));
 }
 
 function findBrigadeGroup(brigadeId) {
