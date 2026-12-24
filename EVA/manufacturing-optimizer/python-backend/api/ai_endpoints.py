@@ -479,7 +479,7 @@ def save_production_calendar_config(req: ProductionCalendarConfigIn):
         for profile in profiles:
             _calendar_profile_to_intervals(profile, validation_start, validation_end)
         for operation_id, rule in req.operation_policies.items():
-            policy = rule.get("interruption_policy", "continuous")
+            policy = rule.get("interruption_policy", "interruptible")
             if policy not in ("continuous", "interruptible", "phase_boundary"):
                 raise ShiftCalendarError(f"Операция {operation_id}: неизвестная политика прерывания {policy}")
             if policy == "phase_boundary":
@@ -627,7 +627,7 @@ def build_interval_schedule(req: IntervalScheduleRequest):
             operation_id = str(task.get("id", ""))
             rule = req.operation_policies.get(operation_id)
             if rule:
-                task["interruption_policy"] = rule.get("interruption_policy", "continuous")
+                task["interruption_policy"] = rule.get("interruption_policy", "interruptible")
                 if task["interruption_policy"] == "phase_boundary":
                     task["phases_hours"] = rule.get("phases_hours", [])
             scheduled_tasks.append(task)
