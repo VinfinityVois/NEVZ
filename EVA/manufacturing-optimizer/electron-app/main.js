@@ -802,6 +802,22 @@ function attachAdminDiagnostics(win) {
     const diagnosticLog = attachAdminDiagnostics(adminWindow);
     log('INFO', 'Admin renderer diagnostics:', diagnosticLog);
 
+    if (UI_QA_MODE) {
+      // Open DevTools before renderer startup so F12 is not required for diagnosis.
+      adminWindow.webContents.openDevTools({ mode: 'detach' });
+      adminWindow.webContents.on('before-input-event', (event, input) => {
+        const key = String(input.key || '').toLowerCase();
+        if (
+          input.type === 'keyDown' &&
+          (key === 'f12' || (input.control && input.shift && key === 'i'))
+        ) {
+          event.preventDefault();
+          adminWindow.webContents.openDevTools({ mode: 'detach' });
+        }
+      });
+      log('INFO', 'Admin DevTools forced open (UI_QA_MODE=1)');
+    }
+
     adminWindow.loadFile(
       path.join(__dirname, 'renderer', 'admin.html')
     ).catch((error) => {
