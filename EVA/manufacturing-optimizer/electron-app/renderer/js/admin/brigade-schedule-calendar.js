@@ -161,6 +161,18 @@
     return Number.isFinite(start) && Number.isFinite(end) && start <= Date.now() && end > Date.now();
   }
   function brigadeStatus(brigade) {
+    var simulation = window.nevzSimulationState;
+    if (simulation && simulation.state !== 'stopped') {
+      var simulated = (simulation.brigades || []).find(function (item) {
+        return String(item.id) === String(brigade.id);
+      });
+      if (simulated) {
+        if (simulated.status === 'unavailable') return ['Недоступна в симуляции','unavailable'];
+        if (simulated.status === 'busy') return ['Работает в симуляции','busy'];
+        if (simulated.status === 'blocked') return ['Ожидает в симуляции','blocked'];
+        return ['Свободна в симуляции','free'];
+      }
+    }
     var assigned = forBrigade(brigade.id);
     if (assigned.some(isBusyNow)) return ['Занята сейчас','busy'];
     var from = Date.parse(state.weekStart + 'T00:00:00Z'), to = from + 7 * 86400000;
@@ -630,8 +642,12 @@
     if (!state.host || state.loading) return;
     state.loading = true;
     try {
-      state.operations = sourceOperations();
-      state.brigades = sourceBrigades();
+      var baseOperations = sourceOperations();
+      var baseBrigades = sourceBrigades();
+      state.operations = window.nevzGetEffectiveOperations
+        ? window.nevzGetEffectiveOperations(baseOperations) : baseOperations;
+      state.brigades = window.nevzGetEffectiveBrigades
+        ? window.nevzGetEffectiveBrigades(baseBrigades) : baseBrigades;
       state.workers = sourceWorkers();
       state.groups = await loadGroups();
       await loadPlan();
@@ -681,6 +697,18 @@
       if (!panel || panel.hidden) return;
       var plan = event.detail && event.detail.plan || manager() && manager().lastPlan || state.plan;
       if (plan) state.plan = JSON.parse(JSON.stringify(plan));
+      render();
+    });
+    window.addEventListener('nevz:simulation-state',function (event) {
+      var panel = document.getElementById('brigades-schedule');
+      if (!panel || panel.hidden || !state.plan) return;
+      var active = Boolean(event.detail && event.detail.active);
+      var baseOperations = sourceOperations();
+      var baseBrigades = sourceBrigades();
+      state.operations = active && window.nevzGetEffectiveOperations
+        ? window.nevzGetEffectiveOperations(baseOperations) : baseOperations;
+      state.brigades = active && window.nevzGetEffectiveBrigades
+        ? window.nevzGetEffectiveBrigades(baseBrigades) : baseBrigades;
       render();
     });
   }
