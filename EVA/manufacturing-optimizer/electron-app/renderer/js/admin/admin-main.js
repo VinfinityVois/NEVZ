@@ -6707,32 +6707,51 @@ window.highlightPathForNode = highlightPathForNode;
 function ensurePathEdges(path, className) {
     if (!cy || !path || path.length < 2) return [];
     const gaps = [];
+    const edgeByPair = new Map();
+    const pairKey = (source, target) => source + '\u0000' + target;
+
+    // Build one directed-edge index, instead of querying every Cytoscape edge
+    // collection again for every hop in a long path.
+    cy.edges().forEach(edge => {
+        const source = edge.data('source');
+        const target = edge.data('target');
+        if (source && target) edgeByPair.set(pairKey(source, target), edge);
+    });
+
     for (let i = 0; i < path.length - 1; i++) {
-      const a = `op${path[i]}`, b = `op${path[i + 1]}`;
-      let edge = cy.edges(`[source = "${a}"][target = "${b}"]`);
-      if (edge.empty()) edge = cy.edges(`[source = "${b}"][target = "${a}"]`);
-      if (edge.nonempty()) {
-        edge.addClass(className);
-        continue;
-      }
-      // виртуальное ребро пути
-      const id = `pathlink-${className}-${path[i]}-${path[i + 1]}`;
-      if (cy.$id(a).empty() || cy.$id(b).empty()) {
-        gaps.push({ from: path[i], to: path[i + 1] });
-        continue;
-      }
-      if (cy.$id(id).empty()) {
-        cy.add({
-          group: 'edges',
-          data: { id, source: a, target: b, kind: 'path-virtual' },
-          classes: `${className} path-virtual`
-        });
-      } else {
-        cy.$id(id).addClass(className);
-      }
+        const a = 'op' + path[i];
+        const b = 'op' + path[i + 1];
+        let edge = edgeByPair.get(pairKey(a, b)) || edgeByPair.get(pairKey(b, a));
+
+        if (edge && edge.nonempty()) {
+            edge.addClass(className);
+            if (className === 'critical') edge.data('isCritical', true);
+            continue;
+        }
+
+        // If a task is not present in the current graph, don't create an orphan edge.
+        if (cy.$id(a).empty() || cy.$id(b).empty()) {
+            gaps.push({ from: path[i], to: path[i + 1] });
+            continue;
+        }
+
+        const id = 'pathlink-' + className + '-' + path[i] + '-' + path[i + 1];
+        let virtualEdge = cy.$id(id);
+        if (virtualEdge.empty()) {
+            virtualEdge = cy.add({
+                group: 'edges',
+                data: { id, source: a, target: b, kind: 'path-virtual' },
+                classes: className + ' path-virtual'
+            });
+        } else {
+            virtualEdge.addClass(className);
+        }
+        if (className === 'critical') virtualEdge.data('isCritical', true);
+        edgeByPair.set(pairKey(a, b), virtualEdge);
     }
     return gaps;
-  }
+}
+
   
   function markCriticalPathContinuous(cpList) {
     if (!cy) return [];
@@ -6761,14 +6780,7 @@ function ensurePathEdges(path, className) {
     });
 
     const gaps = ensurePathEdges(path, 'critical');
-    // пометить рёбра
-    for (let i = 0; i < path.length - 1; i++) {
-      const a = `op${path[i]}`;
-      const b = `op${path[i + 1]}`;
-      cy.edges().filter((e) => e.data('source') === a && e.data('target') === b)
-        .addClass('critical')
-        .data('isCritical', true);
-    }
+    // ensurePathEdges() already indexed and marked the path edges in one pass.
 
     if (gaps.length) {
       showNotification(
