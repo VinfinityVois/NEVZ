@@ -7866,7 +7866,8 @@ function renderCatalogReport(type) {
         const listItems = items => Array.isArray(items) && items.length
             ? '<ul class="report-generated-list">' + items.slice(0, 30).map(item => {
                 const label = typeof item === 'string' ? item :
-                    (item.title || item.message || item.description || item.name || JSON.stringify(item));
+                    (item && (item.title || item.message || item.description || item.name)) ||
+                    (item == null ? '—' : JSON.stringify(item));
                 return '<li>' + escapeHtml(label) + '</li>';
             }).join('') + '</ul>'
             : '<p class="report-compare-empty">Нет сохранённых результатов последнего AI-анализа. Запустите AI-оптимизацию.</p>';
@@ -7920,6 +7921,16 @@ async function refreshReportsData() {
         if (workers !== null) {
             AdminState.workers = workers;
             window.allWorkersCache = workers;
+        }
+        if (operations !== null) {
+            const total = operations.length;
+            const completed = operations.filter(item => item.status === 'completed').length;
+            const inProgress = operations.filter(item => item.status === 'in_progress').length;
+            const blocked = operations.filter(item => item.status === 'blocked').length;
+            saveAndCompareSnapshot({
+                total, completed, inProgress, blocked,
+                pending: Math.max(0, total - completed - inProgress - blocked)
+            });
         }
         renderReportsCompare();
         if (lastGeneratedReportType) renderCatalogReport(lastGeneratedReportType);
