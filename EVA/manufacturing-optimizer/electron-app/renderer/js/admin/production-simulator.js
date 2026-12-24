@@ -17,14 +17,31 @@ function authHeaders() {
   return { Authorization: 'Bearer ' + auth.token, 'Content-Type': 'application/json' };
 }
 async function request(path, method = 'GET', body) {
-  const response = await fetch(API + path, {
-    method,
-    headers: authHeaders(),
-    body: body === undefined ? undefined : JSON.stringify(body)
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || data.message || ('HTTP ' + response.status));
-  return data;
+  const normalizedMethod = String(method || 'GET').toUpperCase();
+  const timeoutMs = normalizedMethod === 'GET'
+    ? 8000
+    : path.endsWith('/start') ? 45000 : 15000;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(API + path, {
+      method: normalizedMethod,
+      headers: authHeaders(),
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || data.message || ('HTTP ' + response.status));
+    return data;
+  } catch (error) {
+    if (error?.name === 'AbortError') {
+      throw new Error('Симулятор не ответил за ' + Math.round(timeoutMs / 1000) +
+        ' сек. Запрос отменён, чтобы интерфейс не зависал.');
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 function setStatus(text, type = 'info') {
   const el = $('simulationStatus');
