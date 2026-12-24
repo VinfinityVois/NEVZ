@@ -627,7 +627,7 @@ export class ProductionCalendarManager {
 
       const rawHours = Number(durationSource[1]);
       const rule = this.config.operation_policies?.[id] || {};
-      const policy = rule.interruption_policy || op.interruption_policy || plannedTask.interruption_policy || 'interruptible';
+      const policy = rule.interruption_policy || op.interruption_policy || 'interruptible';
       const rawProgress = Number(op.progress ?? 0);
       if (!Number.isFinite(rawProgress) || rawProgress < 0 || rawProgress > 100) {
         throw new Error(`Операция №${id}: прогресс должен быть в диапазоне от 0 до 100%.`);
