@@ -7570,7 +7570,7 @@ function buildPeriodReportRows() {
         const key = 'dash_snap_' + d.toISOString().slice(0, 10);
         try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; }
     };
-    const today = loadSnap(0) || captureOpsSnapshot('today');
+    const today = captureOpsSnapshot('today');
     const periods = [
         { label: 'Сутки', snap: loadSnap(1) },
         { label: 'Неделя', snap: loadSnap(7) },
@@ -7709,8 +7709,242 @@ function renderReportsCompare() {
         '<p class="report-table-note">Загрузка и простой рассчитываются только при наличии временных интервалов. Неизвестные значения отображаются как «—».</p>';
 }
 
+
 window.renderReportsCompare = renderReportsCompare;
 window.buildPeriodReportRows = buildPeriodReportRows;
+
+let lastGeneratedReportType = null;
+let reportsRefreshPromise = null;
+
+function renderReportTable(headers, rows, emptyText) {
+    const head = '<thead><tr class="report-table-head">' +
+        headers.map(value => '<th scope="col">' + escapeHtml(value) + '</th>').join('') +
+        '</tr></thead>';
+    const body = rows.length
+        ? rows.map(row => '<tr class="report-table-row">' +
+            row.map(value => '<td>' + escapeHtml(value == null || value === '' ? '—' : value) + '</td>').join('') +
+            '</tr>').join('')
+        : '<tr><td class="report-table-empty" colspan="' + headers.length + '">' +
+            escapeHtml(emptyText || 'Нет данных для отчёта') + '</td></tr>';
+    return '<div class="report-compare-table-wrap"><table class="report-table">' +
+        head + '<tbody>' + body + '</tbody></table></div>';
+}
+
+function reportDate(value) {
+    if (value == null || value === '') return '—';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('ru-RU');
+}
+
+function renderCatalogReport(type) {
+    const root = document.getElementById('reportGeneratedOutput');
+    if (!root) return;
+    lastGeneratedReportType = type;
+
+    const operations = window.allOperationsCache || AdminState.operations || [];
+    const brigades = AdminState.brigades || [];
+    const workers = AdminState.workers || [];
+    const statusLabels = {
+        completed: 'Завершена',
+        in_progress: 'В работе',
+        pending: 'Ожидает',
+        blocked: 'Заблокирована',
+        available: 'Доступна'
+    };
+    const brigadeId = operation => operation.brigade_id == null ? '' : String(operation.brigade_id);
+    const workerId = operation => {
+        const value = operation.assigned_worker_id ?? operation.worker_id ?? operation.employee_id;
+        return value == null ? '' : String(value);
+    };
+    const brigadeById = new Map(brigades.map(item => [String(item.id), item]));
+    const countBy = (items, keyFn) => {
+        const result = new Map();
+        items.forEach(item => {
+            const key = keyFn(item);
+            if (key) result.set(key, (result.get(key) || 0) + 1);
+        });
+        return result;
+    };
+    const operationCountByBrigade = countBy(operations, brigadeId);
+    const workerOperationCount = countBy(operations, workerId);
+    const table = (title, headers, rows, empty) =>
+        '<section class="report-compare-section"><h4 class="report-compare-section-title">' +
+        escapeHtml(title) + '</h4>' + renderReportTable(headers, rows, empty) + '</section>';
+
+    let title = '';
+    let content = '';
+    if (type === 'efficiency') {
+        title = 'Отчёт по эффективности';
+        const brigadeRows = brigades.map(brigade => {
+            const assigned = operations.filter(item => brigadeId(item) === String(brigade.id));
+            const completed = assigned.filter(item => item.status === 'completed').length;
+            const active = assigned.filter(item => item.status === 'in_progress').length;
+            const blocked = assigned.filter(item => item.status === 'blocked').length;
+            const percent = assigned.length ? (completed / assigned.length * 100).toFixed(1) + '%' : '0.0%';
+            return [
+                brigade.name || ('Бригада ' + brigade.id),
+                assigned.length,
+                completed,
+                active,
+                blocked,
+                percent
+            ];
+        });
+        const assignedWorkers = workers.map(worker => [
+            worker.name || worker.full_name || ('Сотрудник ' + worker.id),
+            worker.brigade_name || brigadeById.get(String(worker.brigade_id))?.name || worker.brigade_id || '—',
+            workerOperationCount.get(String(worker.id)) || 0,
+            worker.status || (worker.is_active === false ? 'Неактивен' : '—')
+        ]);
+        content =
+            '<p class="report-table-note">Сформировано по текущему кэшу: ' + operations.length +
+            ' операций, ' + brigades.length + ' бригад, ' + workers.length + ' сотрудников.</p>' +
+            table('Эффективность бригад', ['Бригада', 'Операций', 'Завершено', 'В работе', 'Заблокировано', 'Выполнение'], brigadeRows, 'Нет бригад') +
+            table('Назначения сотрудников', ['Сотрудник', 'Бригада', 'Операций назначено', 'Статус'], assignedWorkers, 'Нет сотрудников');
+    } else if (type === 'timeline') {
+        title = 'Временная диаграмма';
+        const rows = operations.map(operation => {
+            const start = operation.actual_start || operation.start_at || operation.start_date ||
+                operation.planned_start || operation.start_time || operation.start;
+            const end = operation.actual_end || operation.end_at || operation.end_date ||
+                operation.planned_end || operation.end_time || operation.end;
+            return {
+                operation,
+                start,
+                end
+            };
+        }).sort((a, b) => {
+            const ta = a.start ? new Date(a.start).getTime() : Number.MAX_SAFE_INTEGER;
+            const tb = b.start ? new Date(b.start).getTime() : Number.MAX_SAFE_INTEGER;
+            return ta - tb;
+        });
+        content =
+            '<p class="report-table-note">Показано до 150 операций. Пустые даты означают, что в исходных данных нет временных отметок.</p>' +
+            table('Операции во времени', ['Операция', 'Начало', 'Окончание', 'Статус', 'Пост', 'Бригада'],
+                rows.slice(0, 150).map(item => [
+                    (item.operation.op_number ?? item.operation.id) + ' · ' + (item.operation.name || ''),
+                    reportDate(item.start),
+                    reportDate(item.end),
+                    statusLabels[item.operation.status] || item.operation.status || '—',
+                    item.operation.post ?? '—',
+                    item.operation.brigade_id ?? '—'
+                ]), 'Операций нет');
+    } else if (type === 'resources') {
+        title = 'Использование ресурсов';
+        const brigadeRows = brigades.map(brigade => [
+            brigade.name || ('Бригада ' + brigade.id),
+            brigade.workers_count ?? brigade.members_count ?? brigade.members?.length ?? '—',
+            operationCountByBrigade.get(String(brigade.id)) || 0,
+            brigade.current_load ?? brigade.load_percent ?? brigade.load ?? '—',
+            brigade.capacity ?? brigade.max_capacity ?? '—'
+        ]);
+        const workerRows = workers.map(worker => [
+            worker.name || worker.full_name || ('Сотрудник ' + worker.id),
+            worker.brigade_name || brigadeById.get(String(worker.brigade_id))?.name || worker.brigade_id || '—',
+            worker.current_load ?? worker.load_percent ?? '—',
+            worker.is_active === false ? 'Неактивен' : 'Активен'
+        ]);
+        content =
+            '<p class="report-table-note">Назначения рассчитаны по текущим операциям; значения загрузки берутся из API, а не моделируются.</p>' +
+            table('Загрузка бригад', ['Бригада', 'Сотрудников', 'Операций назначено', 'Текущая загрузка', 'Ёмкость'], brigadeRows, 'Нет бригад') +
+            table('Состав и загрузка сотрудников', ['Сотрудник', 'Бригада', 'Загрузка', 'Статус'], workerRows, 'Нет сотрудников');
+    } else if (type === 'ai-analysis') {
+        title = 'AI-анализ';
+        const ai = window.aiPanel || {};
+        const plan = ai.lastPlan || {};
+        const criticalPath = AdminState.aiCriticalPath || AdminState.criticalPath || plan.critical_path_ids || [];
+        const gaps = ai.lastGaps?.gaps || ai.lastGaps?.items || [];
+        const recommendations = ai._lastRecommendations || ai.lastRecommendations || [];
+        const anomalies = ai.lastAnomalies?.anomalies || ai.lastAnomalies || [];
+        const summaryRows = [
+            ['Операций в последнем календарном плане', plan.task_count ?? plan.tasks?.length ?? '—'],
+            ['Критических операций', Array.isArray(criticalPath) ? criticalPath.length : '—'],
+            ['Разрывов цепочки', ai.lastGaps?.count ?? gaps.length ?? '—'],
+            ['Аномалий ML', Array.isArray(anomalies) ? anomalies.length : '—'],
+            ['Последний план', plan.start && plan.end ? reportDate(plan.start) + ' — ' + reportDate(plan.end) : 'не построен']
+        ];
+        const listItems = items => Array.isArray(items) && items.length
+            ? '<ul class="report-generated-list">' + items.slice(0, 30).map(item => {
+                const label = typeof item === 'string' ? item :
+                    (item.title || item.message || item.description || item.name || JSON.stringify(item));
+                return '<li>' + escapeHtml(label) + '</li>';
+            }).join('') + '</ul>'
+            : '<p class="report-compare-empty">Нет сохранённых результатов последнего AI-анализа. Запустите AI-оптимизацию.</p>';
+        content =
+            table('Сводка AI', ['Показатель', 'Значение'], summaryRows, 'Нет данных') +
+            '<section class="report-compare-section"><h4 class="report-compare-section-title">Рекомендации</h4>' +
+            listItems(recommendations) + '</section>' +
+            '<section class="report-compare-section"><h4 class="report-compare-section-title">Разрывы цепочки</h4>' +
+            listItems(gaps) + '</section>';
+    } else {
+        root.innerHTML = '<p class="report-compare-empty">Неизвестный тип отчёта.</p>';
+        return;
+    }
+
+    const generatedAt = new Date().toLocaleString('ru-RU');
+    root.innerHTML =
+        '<div class="report-generated-heading"><h3>' + escapeHtml(title) +
+        '</h3><span>Сформировано: ' + escapeHtml(generatedAt) + '</span></div>' + content;
+}
+
+async function refreshReportsData() {
+    if (reportsRefreshPromise) return reportsRefreshPromise;
+    reportsRefreshPromise = (async () => {
+        const settled = await Promise.allSettled([
+            api.getOperations(),
+            api.getBrigades(),
+            api.getWorkers()
+        ]);
+        const unwrap = (result, keys) => {
+            if (result.status !== 'fulfilled') return null;
+            const value = result.value;
+            if (Array.isArray(value)) return value;
+            for (const key of keys) if (Array.isArray(value?.[key])) return value[key];
+            return [];
+        };
+        const operations = unwrap(settled[0], ['items', 'operations']);
+        const brigades = unwrap(settled[1], ['items', 'data']);
+        const workers = unwrap(settled[2], ['items', 'data']);
+        if (operations !== null) {
+            allOperationsCache = operations.slice().sort((a, b) => (a.id || 0) - (b.id || 0));
+            window.allOperationsCache = allOperationsCache;
+            filteredOperationsCache = [...allOperationsCache];
+            window.filteredOperationsCache = filteredOperationsCache;
+            totalOperations = filteredOperationsCache.length;
+            AdminState.operations = allOperationsCache;
+        }
+        if (brigades !== null) {
+            AdminState.brigades = brigades;
+            window.allBrigadesCache = brigades;
+        }
+        if (workers !== null) {
+            AdminState.workers = workers;
+            window.allWorkersCache = workers;
+        }
+        renderReportsCompare();
+        if (lastGeneratedReportType) renderCatalogReport(lastGeneratedReportType);
+        const failed = settled.filter(item => item.status === 'rejected').length;
+        if (failed) {
+            console.warn('[Reports] Не все источники обновились; показаны последние доступные данные.', settled);
+        }
+    })().finally(() => {
+        reportsRefreshPromise = null;
+    });
+    return reportsRefreshPromise;
+}
+
+function initReportCatalog() {
+    document.querySelectorAll('.generate-report-btn').forEach(button => {
+        if (button.dataset.reportBound === 'true') return;
+        button.dataset.reportBound = 'true';
+        button.addEventListener('click', () => {
+            const type = button.closest('[data-report]')?.dataset.report;
+            renderCatalogReport(type);
+        });
+    });
+}
+initReportCatalog();
+
 async function runOptimization() {
     const aiStatus = document.getElementById('aiOptimizationStatus');
     const aiHorizonDays = Number(document.getElementById('aiOptimizationHorizon')?.value || 30);
@@ -8302,9 +8536,10 @@ function switchTab(tabId) {
     }
 
     if (tabId === 'reports') {
-        if (typeof renderReportsCompare === 'function') {
-            renderReportsCompare();
-        }
+        renderReportsCompare();
+        refreshReportsData().catch(error => {
+            console.error('[Reports] Не удалось обновить источники отчётов:', error);
+        });
     }
     if (tabId === 'settings') fillAdminSettings();
     if (tabId === 'messages') {
@@ -9260,7 +9495,21 @@ function snapshotKey(date = new Date()) {
 
 function saveAndCompareSnapshot(stats) {
     const todayKey = snapshotKey();
-    localStorage.setItem(todayKey, JSON.stringify({ ...stats, ts: Date.now() }));
+    const total = Number(stats.total) || 0;
+    const completed = Number(stats.completed) || 0;
+    const currentSnapshot = {
+        ...stats,
+        total,
+        completed,
+        inProgress: Number(stats.inProgress) || 0,
+        blocked: Number(stats.blocked) || 0,
+        pending: Number(stats.pending) || 0,
+        pct: total ? +(completed / total * 100).toFixed(1) : 0,
+        criticalLen: (AdminState.aiCriticalPath || AdminState.criticalPath || []).length,
+        gaps: window.aiPanel?.lastGaps?.count ?? window.aiPanel?.lastGaps?.gaps?.length ?? null,
+        ts: Date.now()
+    };
+    localStorage.setItem(todayKey, JSON.stringify(currentSnapshot));
     const y = new Date();
     y.setDate(y.getDate() - 1);
     const yRaw = localStorage.getItem(snapshotKey(y));
@@ -9332,6 +9581,8 @@ function updateDashboardCards(ops, brigades) {
     const total = list.length;
     const completed = list.filter(o => o.status === 'completed').length;
     const inProgress = list.filter(o => o.status === 'in_progress').length;
+    const blocked = list.filter(o => o.status === 'blocked').length;
+    const pending = Math.max(0, total - completed - inProgress - blocked);
     const pct = (n) => total ? ((n / total) * 100).toFixed(1) : '0.0';
 
     const elTotal = document.getElementById('totalOps');
@@ -9349,7 +9600,7 @@ function updateDashboardCards(ops, brigades) {
     if (elOpsTrend) elOpsTrend.textContent = total ? `100%` : '—';
     if (elProgTrend) elProgTrend.textContent = `${pct(inProgress)}%`;
 
-    const dayDelta = saveAndCompareSnapshot({ total, completed, inProgress, pending: total - completed - inProgress });
+    const dayDelta = saveAndCompareSnapshot({ total, completed, inProgress, blocked, pending });
     if (elDoneTrend) {
         const p = pct(completed);
         if (dayDelta === null) {
