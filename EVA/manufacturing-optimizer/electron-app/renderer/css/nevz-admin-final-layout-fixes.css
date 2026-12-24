@@ -1,0 +1,254 @@
+/* Final scoped layout overrides. Loaded after every theme and workspace stylesheet. */
+
+/* Dashboard: progress card stretches to the same grid-row height as statuses/alerts. */
+html[data-theme="light"] #dashboard-tab .charts-row,
+html[data-theme="dark"] #dashboard-tab .charts-row {
+  align-items: stretch !important;
+}
+
+html[data-theme="light"] #dashboard-tab #progressCard,
+html[data-theme="dark"] #dashboard-tab #progressCard {
+  align-self: stretch !important;
+  height: auto !important;
+  min-height: 340px !important;
+  max-height: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme="light"] #dashboard-tab .charts-row > .chart-card:nth-child(2),
+html[data-theme="dark"] #dashboard-tab .charts-row > .chart-card:nth-child(2) {
+  align-self: stretch !important;
+  height: auto !important;
+  min-height: 340px !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme="light"] #dashboard-tab #progressCard .progress-chart-wrap,
+html[data-theme="dark"] #dashboard-tab #progressCard .progress-chart-wrap {
+  flex: 1 1 auto !important;
+  align-self: center !important;
+  width: min(100%, 260px) !important;
+  height: auto !important;
+  max-width: 260px !important;
+  max-height: 260px !important;
+  min-height: 0 !important;
+  aspect-ratio: 1 / 1 !important;
+  margin: auto !important;
+  display: block !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme="light"] #dashboard-tab #progressCard #progressCanvas,
+html[data-theme="dark"] #dashboard-tab #progressCard #progressCanvas {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  aspect-ratio: 1 / 1 !important;
+}
+
+/* Production simulator: cap the operation stream and scroll inside its panel. */
+#simulation-tab .simulation-bottom-grid,
+#simulation-tab .simulation-two-column {
+  min-width: 0 !important;
+  min-height: 0 !important;
+  align-items: start !important;
+}
+
+#simulation-tab .simulation-bottom-grid > .simulation-panel {
+  min-width: 0 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+#simulation-tab #simulationTasks.simulation-task-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  min-height: 0 !important;
+  max-height: 430px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain !important;
+  scrollbar-gutter: stable !important;
+  padding-right: 5px !important;
+}
+
+/* AI diagnostics: four fixed-height cards stacked on the left. */
+html[data-theme="light"] #ai-optimization .nevz-ai-diag-rec-row,
+html[data-theme="dark"] #ai-optimization .nevz-ai-diag-rec-row {
+  display: grid !important;
+  grid-template-columns: minmax(0, 0.92fr) minmax(340px, 1.08fr) !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+  align-items: stretch !important;
+  gap: 14px !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+
+html[data-theme="light"] #ai-optimization .nevz-ai-diag-rec-row > .nevz-ai-diag-grid,
+html[data-theme="dark"] #ai-optimization .nevz-ai-diag-rec-row > .nevz-ai-diag-grid {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: repeat(4, 190px) !important;
+  grid-auto-rows: 190px !important;
+  align-content: start !important;
+  align-items: stretch !important;
+  gap: 14px !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  min-width: 0 !important;
+}
+
+html[data-theme="light"] #ai-optimization .nevz-ai-diag-rec-row .nevz-ai-diag-card,
+html[data-theme="dark"] #ai-optimization .nevz-ai-diag-rec-row .nevz-ai-diag-card {
+  display: flex !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  height: 190px !important;
+  min-height: 190px !important;
+  max-height: 190px !important;
+  min-width: 0 !important;
+  align-self: stretch !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme="light"] #ai-optimization .nevz-ai-diag-rec-row .nevz-ai-diag-card > .card-header,
+html[data-theme="dark"] #ai-optimization .nevz-ai-diag-rec-row .nevz-ai-diag-card > .card-header {
+  flex: 0 0 auto !important;
+  min-height: 42px !important;
+}
+
+html[data-theme="light"] #ai-optimization .nevz-ai-diag-rec-row .nevz-ai-diag-card > .nevz-ai-section-body,
+html[data-theme="dark"] #ai-optimization .nevz-ai-diag-rec-row .nevz-ai-diag-card > .nevz-ai-section-body {
+  flex: 1 1 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain !important;
+  scrollbar-gutter: stable !important;
+  padding-bottom: 8px !important;
+}
+
+/* Recommendations occupy the full height of all four diagnostic cards. */
+html[data-theme="light"] #ai-optimization .nevz-ai-diag-rec-row > .nevz-ai-rec-card,
+html[data-theme="dark"] #ai-optimization .nevz-ai-diag-rec-row > .nevz-ai-rec-card {
+  display: flex !important;
+  flex-direction: column !important;
+  align-self: stretch !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+
+html[data-theme="light"] #ai-optimization .nevz-ai-diag-rec-row .nevz-ai-rec-card-inner,
+html[data-theme="dark"] #ai-optimization .nevz-ai-diag-rec-row .nevz-ai-rec-card-inner {
+  display: flex !important;
+  flex: 1 1 auto !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: hidden !important;
+}
+
+html[data-theme="light"] #ai-optimization .nevz-ai-diag-rec-row .nevz-ai-rec-card-inner > .card-header,
+html[data-theme="dark"] #ai-optimization .nevz-ai-diag-rec-row .nevz-ai-rec-card-inner > .card-header {
+  flex: 0 0 auto !important;
+}
+
+html[data-theme="light"] #ai-optimization .nevz-ai-diag-rec-row #aiRecommendations.nevz-ai-rec-scroll,
+html[data-theme="dark"] #ai-optimization .nevz-ai-diag-rec-row #aiRecommendations.nevz-ai-rec-scroll {
+  flex: 1 1 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain !important;
+  scrollbar-gutter: stable !important;
+}
+
+/* Generated report catalog results. */
+#reports-tab .report-generated-output {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin-top: 16px;
+}
+
+#reports-tab .report-generated-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+#reports-tab .report-generated-heading h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+#reports-tab .report-generated-heading span {
+  color: var(--d-muted, #64748b);
+  font-size: 12px;
+}
+
+#reports-tab .report-generated-list {
+  margin: 0;
+  padding-left: 20px;
+}
+
+#reports-tab .report-generated-list li {
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1050px) {
+  html[data-theme="light"] #ai-optimization .nevz-ai-diag-rec-row,
+  html[data-theme="dark"] #ai-optimization .nevz-ai-diag-rec-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  html[data-theme="light"] #ai-optimization .nevz-ai-diag-rec-row > .nevz-ai-rec-card,
+  html[data-theme="dark"] #ai-optimization .nevz-ai-diag-rec-row > .nevz-ai-rec-card {
+    min-height: 420px !important;
+  }
+
+  #simulation-tab #simulationTasks.simulation-task-list {
+    max-height: 360px !important;
+  }
+}
+
+@media (max-width: 760px) {
+  html[data-theme="light"] #dashboard-tab .charts-row,
+  html[data-theme="dark"] #dashboard-tab .charts-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  html[data-theme="light"] #dashboard-tab #progressCard,
+  html[data-theme="dark"] #dashboard-tab #progressCard,
+  html[data-theme="light"] #dashboard-tab .charts-row > .chart-card:nth-child(2),
+  html[data-theme="dark"] #dashboard-tab .charts-row > .chart-card:nth-child(2) {
+    min-height: 300px !important;
+  }
+}
