@@ -30,6 +30,12 @@ def _make_demo_db(path):
             id INTEGER PRIMARY KEY, name TEXT NOT NULL, brigade_id INTEGER,
             is_brigadier INTEGER DEFAULT 0
         );
+        CREATE TABLE brigade_tasks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, brigade_id INTEGER, title TEXT,
+            description TEXT, priority TEXT, status TEXT, task_type TEXT,
+            assigned_worker_id INTEGER, due_date TEXT, estimated_hours REAL,
+            actual_hours REAL
+        );
         CREATE TABLE brigade_groups (
             id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT
         );
@@ -107,10 +113,13 @@ def test_demo_enrichment_creates_balanced_schedule_groups_and_states(tmp_path):
 
     assert result["status"] == "updated"
     assert result["operations"] == 252
-    assert result["in_progress"] == 4
-    assert result["blocked"] == 2
+    assert result["in_progress"] == 16
+    assert result["blocked"] == 8
     assert result["schedule"] == 7 * 6 * 6
     assert result["groups"] == 3
+    assert result["brigades"] == 12
+    assert result["workers"] == 48
+    assert result["brigade_tasks_created"] == 6
     assert result["calendar_plan"] == "created"
     assert result["calendar_plan_tasks"] == 252
     assert (tmp_path / "demo" / ("manufacturing_demo.db" + BACKUP_SUFFIX)).is_file()
@@ -123,13 +132,16 @@ def test_demo_enrichment_creates_balanced_schedule_groups_and_states(tmp_path):
     assert plan["calendar_timezone"] == "Europe/Moscow"
     assert len(plan["tasks"]) == 252
     assert len({task["op_number"] for task in plan["tasks"]}) == 252
-    assert len({task["assigned_worker_id"] for task in plan["tasks"] if task["assigned_worker_id"] is not None}) == 24
-    assert sum(task["status"] == "in_progress" for task in plan["tasks"]) == 4
-    assert sum(task["status"] == "blocked" for task in plan["tasks"]) == 2
+    assert len({task["assigned_worker_id"] for task in plan["tasks"] if task["assigned_worker_id"] is not None}) == 48
+    assert sum(task["status"] == "in_progress" for task in plan["tasks"]) == 16
+    assert sum(task["status"] == "blocked" for task in plan["tasks"]) == 8
 
     conn = sqlite3.connect(db_path)
     assert conn.execute("SELECT COUNT(*) FROM brigade_groups").fetchone()[0] == 3
-    assert conn.execute("SELECT COUNT(*) FROM brigade_group_members").fetchone()[0] == 6
+    assert conn.execute("SELECT COUNT(*) FROM brigade_group_members").fetchone()[0] == 12
+    assert conn.execute("SELECT COUNT(*) FROM brigades").fetchone()[0] == 12
+    assert conn.execute("SELECT COUNT(*) FROM workers").fetchone()[0] == 48
+    assert conn.execute("SELECT COUNT(*) FROM brigade_tasks").fetchone()[0] == 12
     assert conn.execute(
         "SELECT COUNT(*) FROM brigade_schedule WHERE assigned_worker_id IS NOT NULL"
     ).fetchone()[0] == 252
@@ -138,13 +150,15 @@ def test_demo_enrichment_creates_balanced_schedule_groups_and_states(tmp_path):
     ).fetchone()[0] == 24
     assert conn.execute(
         "SELECT MIN(current_load), MAX(current_load) FROM brigades"
-    ).fetchone() == (75.0, 75.0)
+    ).fetchone() == (37.5, 37.5)
     conn.close()
 
     first_snapshot_id = snapshot["id"]
     again = enrich_demo_database(db_path)
     assert again["status"] == "already_current"
     assert again["schedule"] == 252
+    assert again["brigades"] == 12
+    assert again["workers"] == 48
     assert again["calendar_plan"] == "preserved"
     assert load_latest_calendar_plan(plan_path)["id"] == first_snapshot_id
 
