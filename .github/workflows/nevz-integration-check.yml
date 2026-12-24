@@ -168,7 +168,6 @@ jobs:
           const tokens = fs.readFileSync(`${renderer}/css/nevz-admin-design-system.css`, 'utf8');
           const responsive = fs.readFileSync(`${renderer}/js/admin/nevz-responsive-ui.js`, 'utf8');
           const adminMain = fs.readFileSync(`${renderer}/js/admin/admin-main.js`, 'utf8');
-          const electronMain = fs.readFileSync(`${renderer}/../main.js`, 'utf8');
           const demoLauncher = fs.readFileSync(`${renderer}/../scripts/start-demo.ps1`, 'utf8');
           const dashboardLayout = fs.readFileSync(`${renderer}/css/nevz-admin-final-layout-fixes.css`, 'utf8');
           const simulator = fs.readFileSync(`${renderer}/js/admin/production-simulator.js`, 'utf8');
