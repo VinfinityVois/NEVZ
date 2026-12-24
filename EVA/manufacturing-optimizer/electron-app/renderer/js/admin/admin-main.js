@@ -2037,7 +2037,9 @@ function renderOperationsTable() {
   const tbody = DOM.operationsTableBody;
   if (!tbody) return;
   
-  const ops = AdminState.operations;
+  const ops = window.nevzGetEffectiveOperations
+    ? window.nevzGetEffectiveOperations(AdminState.operations)
+    : AdminState.operations;
   
   if (!ops || ops.length === 0) {
       // Проверяем, есть ли данные в оригинальном кэше
@@ -7741,8 +7743,14 @@ function renderCatalogReport(type) {
     if (!root) return;
     lastGeneratedReportType = type;
 
-    const operations = window.allOperationsCache || AdminState.operations || [];
-    const brigades = AdminState.brigades || [];
+    const baseOperations = window.allOperationsCache || AdminState.operations || [];
+    const operations = window.nevzGetEffectiveOperations
+        ? window.nevzGetEffectiveOperations(baseOperations)
+        : baseOperations;
+    const baseBrigades = AdminState.brigades || [];
+    const brigades = window.nevzGetEffectiveBrigades
+        ? window.nevzGetEffectiveBrigades(baseBrigades)
+        : baseBrigades;
     const workers = AdminState.workers || [];
     const statusLabels = {
         completed: 'Завершена',
@@ -9587,7 +9595,7 @@ window.showPeriodComparisonModal = function() {
     document.getElementById('periodClose').onclick = close;
 };
 
-function updateDashboardCards(ops, brigades) {
+function updateDashboardCards(ops, brigades, options = {}) {
     const list = ops || [];
     const total = list.length;
     const completed = list.filter(o => o.status === 'completed').length;
@@ -9611,10 +9619,15 @@ function updateDashboardCards(ops, brigades) {
     if (elOpsTrend) elOpsTrend.textContent = total ? `100%` : '—';
     if (elProgTrend) elProgTrend.textContent = `${pct(inProgress)}%`;
 
-    const dayDelta = saveAndCompareSnapshot({ total, completed, inProgress, blocked, pending });
+    const dayDelta = options.simulation
+        ? null
+        : saveAndCompareSnapshot({ total, completed, inProgress, blocked, pending });
     if (elDoneTrend) {
         const p = pct(completed);
-        if (dayDelta === null) {
+        if (options.simulation) {
+            elDoneTrend.textContent = `${p}% · симуляция`;
+            elDoneTrend.style.color = '#64748b';
+        } else if (dayDelta === null) {
             elDoneTrend.textContent = `${p}% · нет вчера`;
             elDoneTrend.style.color = '#64748b';
         } else if (dayDelta > 0) {
@@ -9685,6 +9698,79 @@ function renderDashboardAlerts(alerts) {
             <div style="font-size:11px;color:#64748b;">${a.text}</div>
         </div>`).join('');
 }
+
+window.addEventListener('nevz:simulation-state', (event) => {
+    const state = event.detail?.state;
+    const active = Boolean(event.detail?.active && state);
+    const baseOperations = window.allOperationsCache || AdminState.operations || [];
+    const baseBrigades = AdminState.brigades || [];
+    const operations = active && window.nevzGetEffectiveOperations
+        ? window.nevzGetEffectiveOperations(baseOperations)
+        : baseOperations;
+    const brigades = active && window.nevzGetEffectiveBrigades
+        ? window.nevzGetEffectiveBrigades(baseBrigades)
+        : baseBrigades;
+
+    // Dashboard values are virtual while simulation is active; never write a
+    // simulated snapshot into the historical daily-comparison store.
+    if (typeof updateDashboardCards === 'function') {
+        updateDashboardCards(operations, brigades, { simulation: active });
+    }
+    if (typeof collectDashboardAlerts === 'function' && typeof renderDashboardAlerts === 'function') {
+        renderDashboardAlerts(collectDashboardAlerts(
+            operations,
+            brigades.map((brigade) => ({
+                ...brigade,
+                current_load: active ? brigade.current_load : brigade.current_load
+            })),
+            AdminState.aiCriticalPath || AdminState.criticalPath || []
+        ));
+    }
+
+    const operationsTab = document.getElementById('operations-tab');
+    if (operationsTab?.classList.contains('active')) {
+        const source = active && window.nevzGetEffectiveOperations
+            ? window.nevzGetEffectiveOperations(filteredOperationsCache || baseOperations)
+            : (filteredOperationsCache || baseOperations);
+        const start = (currentPage - 1) * pageSize;
+        AdminState.operations = source.slice(start, start + pageSize);
+        renderOperationsTable();
+    }
+
+    const reportsTab = document.getElementById('reports-tab');
+    if (active && reportsTab?.classList.contains('active') && lastGeneratedReportType) {
+        renderCatalogReport(lastGeneratedReportType);
+    }
+
+    // Update existing graph elements in-place. Do not rebuild or relayout a
+    // 3k+ node graph on every simulation tick.
+    if (typeof cy !== 'undefined' && cy && !cy.destroyed() && Array.isArray(state?.task_states)) {
+        const byNumber = new Map(state.task_states.map((task) => [String(task.op_number), task]));
+        cy.batch(() => {
+            byNumber.forEach((task, operationNumber) => {
+                const node = cy.getElementById('op' + operationNumber);
+                if (!node || !node.length) return;
+                node.data('status', task.status);
+                node.data('progress', task.progress);
+                node.data('isBlocked', task.status === 'blocked' ||
+                    Boolean(task.waiting_reason && task.waiting_reason.startsWith('Ожидает операции')));
+                node.data('simulation_waiting_reason', task.waiting_reason || '');
+                node.removeClass('completed in_progress pending blocked');
+                node.addClass(task.status || 'pending');
+                if (node.data('isBlocked')) node.addClass('blocked');
+            });
+            (state.brigades || []).forEach((brigade) => {
+                const node = cy.getElementById('brigade' + brigade.id);
+                if (!node || !node.length) return;
+                node.data('current_load', brigade.load_percent);
+                node.data('simulation_status', brigade.status);
+                const label = String(node.data('label') || '');
+                node.data('label', label.replace(/\n[^\n]*% загрузка/, '\n📊 ' +
+                    Math.round(Number(brigade.load_percent) || 0) + '% загрузка'));
+            });
+        });
+    }
+});
 
 window.applyBridgeLink = async function (p) {
     try {
