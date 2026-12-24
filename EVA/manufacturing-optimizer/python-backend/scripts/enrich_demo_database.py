@@ -353,7 +353,7 @@ def _populate_schedule(
     brigades: list[dict[str, Any]],
     workers_by_brigade: dict[int, list[dict[str, Any]]],
 ) -> int:
-    # Replace only rows created by this demo schedule generator.
+    """Create one shift assignment for each real operation in the 7-day window."""
     cursor.execute(
         "DELETE FROM brigade_schedule WHERE description LIKE '%SYNTHETIC-DEMO-SCHEDULE-V2%'"
     )
@@ -366,84 +366,81 @@ def _populate_schedule(
     )
 
     operation_rows = cursor.execute(
-        """SELECT op_number, brigade_id, shift_id, status, assigned_workers
+        """SELECT op_number, post, brigade_id, shift_id, name, status,
+                  people_count, assigned_workers, priority, notes,
+                  start_date, end_date
            FROM operations
            WHERE date(start_date) BETWEEN ? AND ?
-             AND status IN ('pending', 'in_progress', 'blocked')""",
+             AND status IN ('pending', 'in_progress', 'blocked')
+           ORDER BY start_date, post, op_number""",
         (reference_day.isoformat(), (reference_day + timedelta(days=6)).isoformat()),
     ).fetchall()
-    operation_by_slot = {
-        (str(row["shift_id"] or ""), int(row["brigade_id"]), str(row["op_number"])): row
-        for row in operation_rows if row["brigade_id"] is not None
-    }
 
+    brigade_names = {int(item["id"]): str(item["name"]) for item in brigades}
     inserted = 0
-    for brigade_index, brigade in enumerate(brigades):
-        brigade_id = int(brigade["id"])
-        brigade_name = str(brigade["name"])
+    for operation in operation_rows:
+        brigade_id = int(operation["brigade_id"] or 0)
+        if brigade_id not in workers_by_brigade:
+            continue
+        shift_id = str(operation["shift_id"] or "S1")
+        shift_index = int(shift_id[1:]) - 1 if shift_id.startswith("S") and shift_id[1:].isdigit() else 0
+        if shift_index not in range(len(SHIFT_SLOTS)):
+            raise ValueError(f"Некорректная смена в операции {operation['op_number']}: {shift_id}")
+        slot_id, start_time, end_time = SHIFT_SLOTS[shift_index]
+        work_day = date.fromisoformat(str(operation["start_date"])[:10])
+        brigade_name = brigade_names.get(brigade_id, f"Бригада {brigade_id}")
         templates = BRIGADE_WORK.get(
             brigade_name,
             tuple(f"Производственное задание · этап {index + 1}" for index in range(6)),
         )
         workers = workers_by_brigade.get(brigade_id, [])
+        reserve_index = (work_day.toordinal() + brigade_id) % len(workers) if workers else None
+        active_workers = [
+            worker for index, worker in enumerate(workers)
+            if index != reserve_index
+        ] or workers[:]
+        fallback_worker = active_workers[min(shift_index // 2, len(active_workers) - 1)] if active_workers else None
 
-        for day_offset in range(7):
-            work_day = reference_day + timedelta(days=day_offset)
-            reserve_index = (day_offset + brigade_index) % len(workers) if workers else None
-            active_workers = [
-                worker for index, worker in enumerate(workers)
-                if index != reserve_index
-            ] or workers[:]
-
-            for shift_index, (shift_id, start_time, end_time) in enumerate(SHIFT_SLOTS):
-                worker = active_workers[min(shift_index // 2, len(active_workers) - 1)] if active_workers else None
-                worker_id = int(worker["id"]) if worker else None
-                title = f"{templates[shift_index]} · {shift_id} ({start_time}–{end_time})"
-                reserve_name = str(workers[reserve_index]["name"]) if reserve_index is not None else "не назначен"
-                worker_name = str(worker["name"]) if worker else "не назначен"
-                status = "pending"
-                assigned_worker_id = worker_id
-                actual_hours = 0.0
-
-                if day_offset == 0:
-                    matching = [
-                        row for row in operation_rows
-                        if str(row["shift_id"] or "") == shift_id
-                        and int(row["brigade_id"] or 0) == brigade_id
-                    ]
-                    if matching:
-                        operation = matching[0]
-                        status = str(operation["status"] or "pending")
-                        worker_ids = _json_int_list(operation["assigned_workers"])
-                        if status == "blocked":
-                            assigned_worker_id = None
-                        elif status == "in_progress" and worker_ids:
-                            assigned_worker_id = worker_ids[0]
-                            actual_hours = 1.0
-
-                description = (
-                    f"SYNTHETIC-DEMO-SCHEDULE-V3 · {shift_id} {start_time}–{end_time}. "
-                    f"Исполнитель: {worker_name}. Резерв бригады на день: {reserve_name}. "
-                    "Синтетическое учебное расписание, не фактический производственный наряд."
-                )
-                cursor.execute(
-                    """INSERT INTO brigade_schedule(
-                        brigade_id, title, description, scheduled_date, due_date,
-                        priority, priority_order, status, assigned_worker_id,
-                        estimated_hours, actual_hours
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (
-                        brigade_id, title, description,
-                        work_day.isoformat(), work_day.isoformat(),
-                        "high" if shift_index in (1, 3) else "medium",
-                        2 if shift_index in (1, 3) else 3,
-                        status, assigned_worker_id, 4.0, actual_hours,
-                    ),
-                )
-                inserted += 1
+        status = str(operation["status"] or "pending")
+        assigned_ids = _json_int_list(operation["assigned_workers"])
+        assigned_worker_id = (
+            assigned_ids[0] if assigned_ids else
+            (int(fallback_worker["id"]) if fallback_worker and status != "blocked" else None)
+        )
+        assigned_name = next(
+            (str(worker["name"]) for worker in workers if int(worker["id"]) == assigned_worker_id),
+            "не назначен",
+        )
+        reserve_name = str(workers[reserve_index]["name"]) if reserve_index is not None else "не назначен"
+        title = f"{templates[shift_index]} · {slot_id} ({start_time}–{end_time})"
+        description = (
+            f"SYNTHETIC-DEMO-SCHEDULE-V3 · операция {operation['op_number']} · "
+            f"{slot_id} {start_time}–{end_time}. Исполнитель: {assigned_name}. "
+            f"Резерв бригады на день: {reserve_name}. "
+            "Синтетическое учебное расписание, не фактический производственный наряд."
+        )
+        cursor.execute(
+            """INSERT INTO brigade_schedule(
+                brigade_id, title, description, scheduled_date, due_date,
+                priority, priority_order, status, assigned_worker_id,
+                estimated_hours, actual_hours
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                brigade_id,
+                title,
+                description,
+                work_day.isoformat(),
+                work_day.isoformat(),
+                str(operation["priority"] or "medium"),
+                1 if str(operation["priority"] or "").lower() == "critical" else 2,
+                status,
+                assigned_worker_id,
+                4.0,
+                1.0 if status == "in_progress" else 0.0,
+            ),
+        )
+        inserted += 1
     return inserted
-
-
 
 
 def _plant_iso(value: str | None) -> str | None:
