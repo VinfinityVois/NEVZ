@@ -952,7 +952,11 @@ export class ProductionCalendarManager {
       this.showStatus('Проверяем графики смен и правила операций…', 'info');
       this.readCurrentProfile();
       this.readPolicies();
-      const operations = window.allOperationsCache || window.__BOOTSTRAP__?.operations || [];
+      const operations = Array.isArray(window.allOperationsCache) && window.allOperationsCache.length
+        ? window.allOperationsCache
+        : Array.isArray(window.__BOOTSTRAP__?.operations)
+          ? window.__BOOTSTRAP__.operations
+          : [];
       if (!operations.length) throw new Error('Нет загруженных операций. Сначала дождитесь загрузки производственных данных.');
       this.config.planning_horizon_days = Math.min(730, Math.max(1,
         Number(document.getElementById('calendarHorizonDays')?.value || 90)));
@@ -972,9 +976,12 @@ export class ProductionCalendarManager {
       this.showStatus(`Подготовка ${activeOperations.length.toLocaleString('ru-RU')} операций к календарному планированию…`, 'info');
       const plan = window.aiPanel?.lastPlan || this.lastPlan || null;
       const bootstrapBrigades = window.__BOOTSTRAP__?.brigades;
+      const cachedBrigades = window.allBrigadesCache;
       const brigades = Array.isArray(bootstrapBrigades) && bootstrapBrigades.length
         ? bootstrapBrigades
-        : (window.allBrigadesCache || this.lastBrigades || []);
+        : Array.isArray(cachedBrigades) && cachedBrigades.length
+          ? cachedBrigades
+          : (this.lastBrigades || []);
       const scheduled = await this.schedulePlan(plan, activeOperations, brigades, {
         configAlreadySaved: true
       });
