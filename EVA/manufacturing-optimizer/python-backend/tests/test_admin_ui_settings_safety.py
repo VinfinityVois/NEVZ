@@ -1,4 +1,4 @@
-"""Static regression checks for administrator UI preference persistence.
+""""Static regression checks for administrator UI preference persistence.
 
 These checks protect the renderer's local preference boundary. They do not
 claim that preferences are server-side production configuration.
@@ -27,7 +27,6 @@ class AdminUiSettingsSafetyTests(unittest.TestCase):
         start = self.source.index(f"function {name}(")
         end = self.source.index(next_marker, start)
         return self.source[start:end]
-
 
     def test_avatar_upload_has_type_and_size_limits_and_handles_storage_errors(self):
         start = self.source.index("document.getElementById('avatarFileInput')")
@@ -99,10 +98,9 @@ class AdminUiSettingsSafetyTests(unittest.TestCase):
         save = self.function("saveAdminUiSettings", "function applyAvatarFromStorageAdmin")
         self.assertIn("applyAdminTheme()", save)
 
-
     def test_administrator_theme_selector_defaults_to_light_and_keeps_dark_available(self):
         html = (RENDERER.parents[2] / "admin.html").read_text(encoding="utf-8")
-        self.assertIn('<option value="light">Светлая</option>', html)
+        self.assertRegex(html, r'<option value="light"\s+selected>Светлая</option>')
         self.assertIn('<option value="dark">Тёмная</option>', html)
         self.assertIn('data-theme="light"', html)
         self.assertIn('id="theme-stylesheet"', html)
