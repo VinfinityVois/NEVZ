@@ -89,6 +89,25 @@ export class ProductionCalendarManager {
     };
   }
 
+  normalizeLegacyPolicies() {
+    const policies = this.config.operation_policies || {};
+    let migrated = 0;
+    for (const rule of Object.values(policies)) {
+      if (!rule || typeof rule !== 'object') continue;
+      // Previous UI versions persisted their implicit default as "continuous".
+      // A deliberately chosen continuous policy is now stored with explicit=true.
+      if (rule.interruption_policy === 'continuous' && rule.explicit !== true) {
+        rule.interruption_policy = 'interruptible';
+        rule.legacy_default_migrated = true;
+        migrated += 1;
+      }
+    }
+    if (migrated) {
+      console.info('[Calendar] Migrated legacy implicit continuous policies:', migrated);
+    }
+    return migrated;
+  }
+
   init() {
     if (this.initialized) return;
     this.initialized = true;
@@ -149,6 +168,7 @@ export class ProductionCalendarManager {
     this.config.equipment_calendars ||= {};
     this.config.operation_policies ||= {};
     this.config.maintenance ||= [];
+    this.normalizeLegacyPolicies();
     this.config.planning_horizon_days ||= 90;
     this.config.inherit_plant_calendar_for_brigades ??= true;
     this.config.allow_brigade_reassignment ??= false;
@@ -529,13 +549,19 @@ export class ProductionCalendarManager {
       [['continuous','Непрерывная'],['interruptible','Прерываемая'],['phase_boundary','По этапам']].forEach(([value,label]) => {
         const option = node('option', '', label); option.value = value; select.appendChild(option);
       });
-      select.value = rule.interruption_policy || 'interruptible';
+      select.value = rule.explicit === true
+        ? (rule.interruption_policy || 'interruptible')
+        : (rule.interruption_policy === 'continuous' ? 'interruptible' : (rule.interruption_policy || 'interruptible'));
+      select.dataset.explicit = rule.explicit === true ? 'true' : 'false';
       row.appendChild(select);
       const phases = input('text', (rule.phases_hours || []).join(', '), 'phases');
       phases.dataset.phasesId = id;
       phases.placeholder = 'Этапы, ч; для начатой операции — оставшиеся: 2, 3, 1.5';
       phases.hidden = select.value !== 'phase_boundary';
-      select.addEventListener('change', () => { phases.hidden = select.value !== 'phase_boundary'; });
+      select.addEventListener('change', () => {
+        phases.hidden = select.value !== 'phase_boundary';
+        select.dataset.explicit = 'true';
+      });
       row.appendChild(phases);
       root.appendChild(row);
     });
@@ -548,7 +574,10 @@ export class ProductionCalendarManager {
     selectors.forEach(select => {
       const id = select.dataset.policyId;
       const policy = select.value;
-      const rule = { interruption_policy: policy };
+      const rule = {
+        interruption_policy: policy,
+        explicit: select.dataset.explicit === 'true'
+      };
       if (policy === 'phase_boundary') {
         const raw = document.querySelector(`[data-phases-id="${CSS.escape(id)}"]`)?.value || '';
         const tokens = raw.split(',').map(value => value.trim());
@@ -758,6 +787,8 @@ export class ProductionCalendarManager {
       const loaded = await this.request('GET', '/ai/calendar/config');
       if (!loaded.configured || !loaded.config) return {};
       this.config = loaded.config;
+      this.config.operation_policies ||= {};
+      this.normalizeLegacyPolicies();
       this.lastBrigades = brigades || [];
       const plantHours = this.averageHoursPerDay(this.config.plant_calendar);
       if (!(plantHours > 0)) {
@@ -792,6 +823,8 @@ export class ProductionCalendarManager {
     const loaded = await this.request('GET', '/ai/calendar/config');
     if (!loaded.configured || !loaded.config?.plant_calendar) return null;
     this.config = loaded.config;
+    this.config.operation_policies ||= {};
+    this.normalizeLegacyPolicies();
     this.lastBrigades = brigades || [];
     const tasks = this.buildTasks(operations, plan, this.lastBrigades);
     if (!tasks.length) return null;
