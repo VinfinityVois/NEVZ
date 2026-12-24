@@ -1973,3 +1973,67 @@ html[data-theme="light"] #ai-tab #ai-qwen #qwenStatus.qwen-status[data-state="in
   border-color:#abd9eb !important;
   border-left-color:#248bb8 !important;
 }
+
+
+/* AI diagnostics: expanded content determines the left grid height.
+   Recommendations stretch to that height and scroll independently. */
+#ai-optimization .nevz-ai-diag-rec-row {
+  grid-template-rows: auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  align-items: stretch !important;
+}
+#ai-optimization .nevz-ai-diag-rec-row > .nevz-ai-diag-grid {
+  grid-template-rows: repeat(2, auto) !important;
+  grid-auto-rows: auto !important;
+  align-content: start !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+#ai-optimization .nevz-ai-diag-rec-row .nevz-ai-diag-card {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  align-self: stretch !important;
+  overflow: visible !important;
+}
+#ai-optimization .nevz-ai-diag-rec-row .nevz-ai-diag-card > .nevz-ai-section-body {
+  flex: 0 0 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+#ai-optimization .nevz-ai-critical-list,
+#ai-optimization .nevz-ai-bottleneck-table-wrap,
+#ai-optimization .nevz-ai-gaps-column,
+#ai-optimization .nevz-ai-gaps-list,
+#ai-optimization .nevz-ai-proposals-list {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+#ai-optimization .nevz-ai-critical-name {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  overflow-wrap: anywhere !important;
+}
+#ai-optimization .nevz-ai-diag-rec-row > .nevz-ai-rec-card {
+  align-self: stretch !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+#ai-optimization .nevz-ai-diag-rec-row .nevz-ai-rec-card-inner {
+  height: 100% !important;
+  min-height: 0 !important;
+}
+#ai-optimization .nevz-ai-diag-rec-row #aiRecommendations.nevz-ai-rec-scroll {
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+}

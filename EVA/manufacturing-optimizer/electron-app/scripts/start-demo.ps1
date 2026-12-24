@@ -26,6 +26,93 @@ function Test-Port8000 {
     }
 }
 
+
+function Test-PortInUse([int]$Port) {
+    try {
+        return [bool](Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1)
+    }
+    catch {
+        $client = [System.Net.Sockets.TcpClient]::new()
+        try {
+            $client.Connect('127.0.0.1', $Port)
+            return $true
+        }
+        catch {
+            return $false
+        }
+        finally {
+            $client.Dispose()
+        }
+    }
+}
+
+function Test-OllamaApi {
+    try {
+        $null = Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec 2
+        return $true
+    }
+    catch {
+        return $false
+    }
+}
+
+function Start-OllamaForDemo {
+    $Provider = if ([string]::IsNullOrWhiteSpace($env:NEVZ_QWEN_PROVIDER)) { 'ollama' } else { $env:NEVZ_QWEN_PROVIDER.Trim().ToLowerInvariant() }
+    if ($Provider -ne 'ollama') { return }
+
+    if (Test-OllamaApi) {
+        Write-Host 'Ollama is already responding on 127.0.0.1:11434.' -ForegroundColor Green
+    }
+    elseif (Test-PortInUse 11434) {
+        Write-Warning 'Port 11434 is occupied, but Ollama API did not answer. Qwen will remain unavailable; inspect the process using this port.'
+        return
+    }
+    else {
+        $OllamaCommand = Get-Command ollama -ErrorAction SilentlyContinue
+        if (-not $OllamaCommand) {
+            Write-Warning 'Ollama executable was not found in PATH. NEVZ will start, but local Qwen requires Ollama.'
+            return
+        }
+
+        $OllamaLog = Join-Path $env:TEMP ('nevz-ollama-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
+        Write-Host 'Starting the installed local Ollama service (no model downloads)...' -ForegroundColor Cyan
+        try {
+            $null = Start-Process -FilePath $OllamaCommand.Source -ArgumentList @('serve') -WindowStyle Hidden -PassThru -RedirectStandardOutput $OllamaLog -RedirectStandardError $OllamaLog
+        }
+        catch {
+            Write-Warning ('Could not start Ollama: ' + $_.Exception.Message)
+            return
+        }
+
+        $Ready = $false
+        for ($Attempt = 1; $Attempt -le 12; $Attempt++) {
+            if (Test-OllamaApi) { $Ready = $true; break }
+            Start-Sleep -Seconds 1
+        }
+        if (-not $Ready) {
+            Write-Warning "Ollama did not become ready. See $OllamaLog. NEVZ will continue without Qwen."
+            return
+        }
+    }
+
+    try {
+        $Tags = Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec 3
+        $Installed = @($Tags.models | ForEach-Object {
+            if ($_.name) { [string]$_.name } elseif ($_.model) { [string]$_.model }
+        })
+        $ExpectedModel = if ([string]::IsNullOrWhiteSpace($env:NEVZ_QWEN_MODEL)) { 'qwen2.5:3b' } else { $env:NEVZ_QWEN_MODEL.Trim() }
+        if ($Installed -notcontains $ExpectedModel) {
+            Write-Warning "Ollama is running, but '$ExpectedModel' is not installed. Install it manually with: ollama pull $ExpectedModel"
+        }
+        else {
+            Write-Host "Qwen model found: $ExpectedModel" -ForegroundColor Green
+        }
+    }
+    catch {
+        Write-Warning ('Ollama responded, but model discovery failed: ' + $_.Exception.Message)
+    }
+}
+
 if (Test-Port8000) {
     throw 'Port 8000 is already in use. Stop the other API before starting the isolated demo stack.'
 }
@@ -116,6 +203,9 @@ try {
 finally {
     Pop-Location
 }
+
+# Start the installed local Ollama service when needed; never download weights on app startup.
+Start-OllamaForDemo
 
 $PreviousDbPath = $env:NEVZ_DB_PATH
 $PreviousDataMode = $env:NEVZ_DATA_MODE

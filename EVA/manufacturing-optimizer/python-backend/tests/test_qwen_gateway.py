@@ -14,6 +14,15 @@ class QwenGatewayConfigTests(unittest.TestCase):
         self.assertEqual(config["model"], "qwen2.5:3b")
         self.assertEqual(config["api_key"], "")
 
+    def test_ollama_root_url_is_normalized_to_openai_compatible_v1(self):
+        with patch.dict(os.environ, {
+            "NEVZ_QWEN_PROVIDER": "ollama",
+            "NEVZ_QWEN_BASE_URL": "http://127.0.0.1:11434",
+        }, clear=True):
+            config = get_qwen_config()
+        self.assertTrue(config["configured"])
+        self.assertEqual(config["base_url"], "http://127.0.0.1:11434/v1")
+
     def test_cloud_provider_requires_endpoint_and_api_key(self):
         with patch.dict(os.environ, {
             "NEVZ_QWEN_PROVIDER": "dashscope",

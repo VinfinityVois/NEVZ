@@ -3,7 +3,8 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from scripts.enrich_demo_database import BACKUP_SUFFIX, enrich_demo_database
+from production.plan_store import load_latest_calendar_plan
+from scripts.enrich_demo_database import BACKUP_SUFFIX, SHIFT_SLOTS, enrich_demo_database
 
 
 BRIGADE_NAMES = [
@@ -39,7 +40,8 @@ def _make_demo_db(path):
             op_number INTEGER PRIMARY KEY, post INTEGER, brigade_id INTEGER,
             people_count INTEGER, status TEXT, start_date TEXT, end_date TEXT,
             actual_start TEXT, actual_end TEXT, shift_id TEXT,
-            assigned_workers TEXT, notes TEXT
+            assigned_workers TEXT, notes TEXT, name TEXT, prev_ops TEXT,
+            next_ops TEXT, duration REAL, priority TEXT
         );
         CREATE TABLE brigade_schedule (
             id INTEGER PRIMARY KEY AUTOINCREMENT, brigade_id INTEGER, title TEXT,
@@ -70,18 +72,28 @@ def _make_demo_db(path):
             )
 
     operation_number = 1
-    for shift_id, hours in (("S1", 0), ("S2", 4)):
-        start = (datetime.combine(reference_day, datetime.min.time()) + timedelta(hours=hours)).isoformat()
-        end = (datetime.combine(reference_day, datetime.min.time()) + timedelta(hours=hours + 4)).isoformat()
-        for post in range(1, 7):
-            conn.execute(
-                """INSERT INTO operations(
-                    op_number, post, brigade_id, people_count, status, start_date,
-                    end_date, actual_start, actual_end, shift_id, assigned_workers, notes
-                ) VALUES (?, ?, ?, 2, 'pending', ?, ?, NULL, NULL, ?, '[]', 'synthetic demo')""",
-                (operation_number, post, post, start, end, shift_id),
+    for day_offset in range(7):
+        work_day = reference_day + timedelta(days=day_offset)
+        for shift_id, start_clock, _end_clock in SHIFT_SLOTS:
+            start_dt = datetime.combine(work_day, datetime.min.time()) + timedelta(
+                hours=int(start_clock[:2]), minutes=int(start_clock[3:])
             )
-            operation_number += 1
+            end_dt = start_dt + timedelta(hours=3)
+            for post in range(1, 7):
+                conn.execute(
+                    """INSERT INTO operations(
+                        op_number, post, brigade_id, people_count, status, start_date,
+                        end_date, actual_start, actual_end, shift_id, assigned_workers,
+                        notes, name, prev_ops, next_ops, duration, priority
+                    ) VALUES (?, ?, ?, 2, 'pending', ?, ?, NULL, NULL, ?, '[]',
+                              'synthetic demo', ?, '[]', '[]', 3.0, 'high')""",
+                    (
+                        operation_number, post, post, start_dt.isoformat(timespec="seconds"),
+                        end_dt.isoformat(timespec="seconds"), shift_id,
+                        f"Операция {operation_number}",
+                    ),
+                )
+                operation_number += 1
     conn.commit()
     conn.close()
     return reference_day
@@ -99,7 +111,21 @@ def test_demo_enrichment_creates_balanced_schedule_groups_and_states(tmp_path):
     assert result["blocked"] == 2
     assert result["schedule"] == 7 * 6 * 6
     assert result["groups"] == 3
+    assert result["calendar_plan"] == "created"
+    assert result["calendar_plan_tasks"] == 252
     assert (tmp_path / "demo" / ("manufacturing_demo.db" + BACKUP_SUFFIX)).is_file()
+
+    plan_path = tmp_path / "demo" / "production_schedule_plans.json"
+    snapshot = load_latest_calendar_plan(plan_path)
+    assert snapshot is not None
+    plan = snapshot["plan"]
+    assert plan["calendar_aware"] is True
+    assert plan["calendar_timezone"] == "Europe/Moscow"
+    assert len(plan["tasks"]) == 252
+    assert len({task["op_number"] for task in plan["tasks"]}) == 252
+    assert len({task["assigned_worker_id"] for task in plan["tasks"] if task["assigned_worker_id"] is not None}) == 24
+    assert sum(task["status"] == "in_progress" for task in plan["tasks"]) == 4
+    assert sum(task["status"] == "blocked" for task in plan["tasks"]) == 2
 
     conn = sqlite3.connect(db_path)
     assert conn.execute("SELECT COUNT(*) FROM brigade_groups").fetchone()[0] == 3
@@ -115,9 +141,20 @@ def test_demo_enrichment_creates_balanced_schedule_groups_and_states(tmp_path):
     ).fetchone() == (75.0, 75.0)
     conn.close()
 
+    first_snapshot_id = snapshot["id"]
     again = enrich_demo_database(db_path)
     assert again["status"] == "already_current"
     assert again["schedule"] == 252
+    assert again["calendar_plan"] == "preserved"
+    assert load_latest_calendar_plan(plan_path)["id"] == first_snapshot_id
+
+    # A missing sidecar is restored on the next launch without reseeding SQLite.
+    plan_path.unlink()
+    repaired = enrich_demo_database(db_path)
+    assert repaired["status"] == "already_current"
+    assert repaired["calendar_plan"] == "created"
+    assert repaired["calendar_plan_tasks"] == 252
+    assert len(load_latest_calendar_plan(plan_path)["plan"]["tasks"]) == 252
 
 
 def test_demo_enrichment_refuses_non_demo_paths(tmp_path):

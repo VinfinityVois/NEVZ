@@ -600,3 +600,26 @@ html[data-theme="light"] #ai-tab #aiRecommendations .nevz-ai-rec-copy .nevz-ai-r
     max-width: 200px !important;
   }
 }
+
+
+/* The production progress donut keeps a square drawing surface at every width. */
+html[data-theme="light"] #dashboard-tab #progressCard .progress-chart-wrap {
+  width: min(220px, 100%) !important;
+  height: min(220px, calc(100vw - 48px)) !important;
+  min-height: 0 !important;
+  max-width: 220px !important;
+  max-height: 220px !important;
+  aspect-ratio: 1 / 1 !important;
+  flex: 0 0 auto !important;
+  box-sizing: border-box !important;
+}
+html[data-theme="light"] #dashboard-tab #progressCard #progressCanvas {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  aspect-ratio: 1 / 1 !important;
+}

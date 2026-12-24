@@ -2109,7 +2109,7 @@ export class AIPanel {
             } else if (!active && loadError) {
                 stateLabel = 'ОШИБКА ЗАГРУЗКИ';
                 stateClass = 'is-error';
-                description = 'Backend обнаружил ошибку при чтении артефакта.';
+                description = `Ошибка чтения артефакта: ${loadError.slice(0, 220)}`;
             } else if (!active && item.key === 'ml_runtime_available' && status?.ml_runtime_error) {
                 stateLabel = 'RUNTIME ERROR';
                 stateClass = 'is-error';

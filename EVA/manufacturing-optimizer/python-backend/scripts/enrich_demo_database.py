@@ -12,11 +12,23 @@ import argparse
 import json
 import shutil
 import sqlite3
-from datetime import date, datetime, timedelta
+import sys
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+if str(BACKEND_ROOT) not in sys.path:
+    sys.path.insert(0, str(BACKEND_ROOT))
+
+from production.plan_store import (  # noqa: E402
+    default_plan_path,
+    load_latest_calendar_plan,
+    save_calendar_plan,
+)
+
 SEED_VERSION = "2026-12-demo-schedule-v2"
+PLANT_TIMEZONE = timezone(timedelta(hours=3), "Europe/Moscow")
 BACKUP_SUFFIX = ".before-demo-schedule-v2.bak"
 
 GROUP_SPECS = (
@@ -238,6 +250,200 @@ def _populate_schedule(
     return inserted
 
 
+def _plant_iso(value: str | None) -> str | None:
+    if not value:
+        return None
+    parsed = datetime.fromisoformat(str(value))
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=PLANT_TIMEZONE)
+    return parsed.isoformat(timespec="seconds")
+
+
+def _json_int_list(value: Any) -> list[int]:
+    try:
+        payload = json.loads(value or "[]") if isinstance(value, str) else value
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return []
+    if not isinstance(payload, list):
+        return []
+    result: list[int] = []
+    for item in payload:
+        try:
+            number = int(item)
+        except (TypeError, ValueError):
+            continue
+        if number not in result:
+            result.append(number)
+    return result
+
+
+def _ensure_demo_calendar_plan(
+    conn: sqlite3.Connection,
+    db_path: Path,
+) -> dict[str, int | str]:
+    """Create the 7-day calendar snapshot only when no saved user plan exists."""
+    plan_path = default_plan_path(str(db_path))
+    existing = load_latest_calendar_plan(plan_path)
+    if existing is not None:
+        existing_plan = existing.get("plan") if isinstance(existing, dict) else {}
+        existing_tasks = existing_plan.get("tasks", []) if isinstance(existing_plan, dict) else []
+        return {"status": "preserved", "tasks": len(existing_tasks) if isinstance(existing_tasks, list) else 0}
+
+    schedule_rows = conn.execute(
+        """SELECT id, brigade_id, title, description, scheduled_date, due_date,
+                  priority, status, assigned_worker_id, estimated_hours, actual_hours
+           FROM brigade_schedule
+           WHERE description LIKE ?
+           ORDER BY scheduled_date, brigade_id, id""",
+        ("%SYNTHETIC-DEMO-SCHEDULE-V2%",),
+    ).fetchall()
+    if not schedule_rows:
+        raise ValueError("Не найдены строки SYNTHETIC-DEMO-SCHEDULE-V2 для календарного плана")
+
+    operations = conn.execute(
+        """SELECT op_number, post, prev_ops, next_ops, name, duration, people_count,
+                  brigade_id, status, priority, start_date, end_date,
+                  assigned_workers, notes, shift_id
+           FROM operations
+           WHERE status IN ('pending', 'in_progress', 'blocked')
+             AND start_date IS NOT NULL AND end_date IS NOT NULL
+           ORDER BY start_date, brigade_id, op_number"""
+    ).fetchall()
+    operation_by_slot: dict[tuple[str, str, int], sqlite3.Row] = {}
+    for operation in operations:
+        operation_brigade = operation["brigade_id"]
+        if operation_brigade is None:
+            continue
+        slot_key = (
+            str(operation["start_date"])[:10],
+            str(operation["shift_id"] or ""),
+            int(operation_brigade),
+        )
+        operation_by_slot[slot_key] = operation
+
+    brigade_rows = conn.execute("SELECT id, name FROM brigades ORDER BY id").fetchall()
+    worker_rows = conn.execute("SELECT id, name, brigade_id FROM workers ORDER BY brigade_id, id").fetchall()
+    worker_names = {int(row["id"]): str(row["name"]) for row in worker_rows}
+    brigades_payload = [
+        {"id": int(row["id"]), "name": str(row["name"])}
+        for row in brigade_rows
+    ]
+    workers_payload = [
+        {"id": int(row["id"]), "name": str(row["name"]), "brigade_id": int(row["brigade_id"])}
+        for row in worker_rows if row["brigade_id"] is not None
+    ]
+
+    tasks: list[dict[str, Any]] = []
+    for scheduled in schedule_rows:
+        title = str(scheduled["title"] or "")
+        slot = next((item for item in SHIFT_SLOTS if f"· {item[0]} (" in title), None)
+        if slot is None:
+            raise ValueError(f"Не удалось определить смену для демо-записи: {title}")
+        shift_id, start_clock, end_clock = slot
+        work_day = date.fromisoformat(str(scheduled["scheduled_date"]))
+        brigade_id = int(scheduled["brigade_id"])
+        operation = operation_by_slot.get((work_day.isoformat(), shift_id, brigade_id))
+
+        if operation is not None:
+            op_number = int(operation["op_number"])
+            start_iso = _plant_iso(operation["start_date"])
+            end_iso = _plant_iso(operation["end_date"])
+            name = str(operation["name"] or title)
+            status = str(operation["status"] or scheduled["status"] or "pending")
+            post = int(operation["post"] or brigade_id)
+            duration_hours = float(operation["duration"] or 0)
+            people_count = max(1, int(operation["people_count"] or 1))
+            assigned_workers = _json_int_list(operation["assigned_workers"])
+            if status != "blocked" and not assigned_workers and scheduled["assigned_worker_id"] is not None:
+                assigned_workers = [int(scheduled["assigned_worker_id"])]
+            prev_ops = _json_int_list(operation["prev_ops"])
+            next_ops = _json_int_list(operation["next_ops"])
+            description = str(operation["notes"] or scheduled["description"] or "")
+            priority = str(operation["priority"] or scheduled["priority"] or "medium")
+            task_id = f"T{op_number}"
+        else:
+            start_dt = datetime.combine(work_day, time.fromisoformat(start_clock), tzinfo=PLANT_TIMEZONE)
+            end_day = work_day + timedelta(days=1) if end_clock <= start_clock else work_day
+            end_dt = datetime.combine(end_day, time.fromisoformat(end_clock), tzinfo=PLANT_TIMEZONE)
+            start_iso = start_dt.isoformat(timespec="seconds")
+            end_iso = end_dt.isoformat(timespec="seconds")
+            op_number = None
+            name = title
+            status = str(scheduled["status"] or "pending")
+            post = brigade_id
+            duration_hours = float(scheduled["estimated_hours"] or 0)
+            people_count = 1
+            assigned_workers = (
+                [int(scheduled["assigned_worker_id"])]
+                if scheduled["assigned_worker_id"] is not None and status != "blocked" else []
+            )
+            prev_ops, next_ops = [], []
+            description = str(scheduled["description"] or "")
+            priority = str(scheduled["priority"] or "medium")
+            task_id = f"DEMO-SCHEDULE-{int(scheduled['id'])}"
+
+        if not start_iso or not end_iso:
+            continue
+        assigned_worker_id = assigned_workers[0] if assigned_workers else None
+        tasks.append({
+            "id": task_id,
+            "op_number": op_number,
+            "name": name,
+            "description": description,
+            "status": status,
+            "post": post,
+            "brigade_id": brigade_id,
+            "priority": priority,
+            "shift_id": shift_id,
+            "start": start_iso,
+            "end": end_iso,
+            "segments": [{"start": start_iso, "end": end_iso}],
+            "duration_hours": duration_hours,
+            "people_count": people_count,
+            "assigned_worker_id": assigned_worker_id,
+            "assigned_workers": assigned_workers,
+            "assigned_worker_names": [worker_names[item] for item in assigned_workers if item in worker_names],
+            "prev_ops": prev_ops,
+            "next_ops": next_ops,
+            "dependencies": [f"T{item}" for item in prev_ops],
+            "resource_keys": [f"brigade:{brigade_id}", f"post:{post}"],
+            "source_schedule_id": int(scheduled["id"]),
+        })
+
+    if not tasks:
+        raise ValueError("Календарный план демо-данных не содержит задач с датами")
+    tasks.sort(key=lambda item: (item["start"], item["brigade_id"], item["shift_id"]))
+    plan = {
+        "calendar_aware": True,
+        "calendar_timezone": "Europe/Moscow",
+        "planning_horizon_days": 7,
+        "hours_per_workday": 8.0,
+        "hours_per_shift": 4.0,
+        "shift_count": len(SHIFT_SLOTS),
+        "start": min(task["start"] for task in tasks),
+        "end": max(task["end"] for task in tasks),
+        "task_count": len(tasks),
+        "total_work_hours": round(sum(float(task["duration_hours"] or 0) for task in tasks), 2),
+        "brigades": brigades_payload,
+        "workers": workers_payload,
+        "tasks": tasks,
+        "synthetic_demo": True,
+        "source": "brigade_schedule",
+    }
+    snapshot = save_calendar_plan(
+        plan_path,
+        plan,
+        {
+            "source": "synthetic-demo-seed",
+            "schedule_seed_version": SEED_VERSION,
+            "synthetic_demo": True,
+            "task_count": len(tasks),
+        },
+    )
+    return {"status": "created", "tasks": len(tasks), "snapshot_id": str(snapshot["id"])}
+
+
+
 def enrich_demo_database(db_path: str | Path) -> dict[str, int | str]:
     path = Path(db_path).expanduser().resolve()
     if path.name != "manufacturing_demo.db" or path.parent.name.lower() != "demo":
@@ -265,6 +471,7 @@ def enrich_demo_database(db_path: str | Path) -> dict[str, int | str]:
             raise ValueError("Отказ: demo_metadata.dataset_type не равен synthetic_demo")
 
         if metadata.get("schedule_seed_version") == SEED_VERSION:
+            calendar_plan = _ensure_demo_calendar_plan(conn, path)
             return {
                 "status": "already_current",
                 "operations": int(conn.execute("SELECT COUNT(*) FROM operations").fetchone()[0]),
@@ -272,6 +479,8 @@ def enrich_demo_database(db_path: str | Path) -> dict[str, int | str]:
                 "blocked": int(conn.execute("SELECT COUNT(*) FROM operations WHERE status='blocked'").fetchone()[0]),
                 "schedule": int(conn.execute("SELECT COUNT(*) FROM brigade_schedule").fetchone()[0]),
                 "groups": int(conn.execute("SELECT COUNT(*) FROM brigade_groups").fetchone()[0]),
+                "calendar_plan": str(calendar_plan["status"]),
+                "calendar_plan_tasks": int(calendar_plan["tasks"]),
             }
 
         reference_day_text = metadata.get("reference_day")
@@ -331,6 +540,7 @@ def enrich_demo_database(db_path: str | Path) -> dict[str, int | str]:
             (SEED_VERSION,),
         )
         conn.commit()
+        calendar_plan = _ensure_demo_calendar_plan(conn, path)
 
         return {
             "status": "updated",
@@ -339,6 +549,8 @@ def enrich_demo_database(db_path: str | Path) -> dict[str, int | str]:
             "blocked": int(conn.execute("SELECT COUNT(*) FROM operations WHERE status='blocked'").fetchone()[0]),
             "schedule": schedule_count,
             "groups": groups_created_or_reused,
+            "calendar_plan": str(calendar_plan["status"]),
+            "calendar_plan_tasks": int(calendar_plan["tasks"]),
         }
     except Exception:
         if conn.in_transaction:
