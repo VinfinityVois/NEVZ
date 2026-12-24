@@ -663,7 +663,6 @@ window._chatPollAdmin = setInterval(() => {
   } else if (typeof loadChatThreadsAdmin === 'function') {
     loadChatThreadsAdmin(); // обновит notifDot
   }
-  if (tab === 'settings') fillAdminSettings();
 }, 8000);
 
 
@@ -8063,6 +8062,7 @@ function switchTab(tabId) {
             renderReportsCompare();
         }
     }
+    if (tabId === 'settings') fillAdminSettings();
     if (tabId === 'messages') {
       loadChatThreadsAdmin?.();
       fillChatTemplatesAdmin?.();
