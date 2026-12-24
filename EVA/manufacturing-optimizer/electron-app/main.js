@@ -650,8 +650,11 @@ app.on('before-quit', () => {
 function blockDevShortcuts(win) {
   if (!win || !win.webContents || UI_QA_MODE) return;
   win.webContents.on('before-input-event', (event, input) => {
-    if (input.key === 'F12') {
+    if (input.type === 'keyDown' && input.key === 'F12') {
       event.preventDefault();
+      if (!win.webContents.isDevToolsOpened()) {
+        win.webContents.openDevTools({ mode: 'detach' });
+      }
       return;
     }
     const key = (input.key || '').toUpperCase();
@@ -796,7 +799,7 @@ function attachAdminDiagnostics(win) {
         nodeIntegration: false,
         contextIsolation: true,
         preload: path.join(__dirname, 'preload.js'),
-        devTools: UI_QA_MODE,
+        devTools: true,
       },
     });
     const diagnosticLog = attachAdminDiagnostics(adminWindow);
