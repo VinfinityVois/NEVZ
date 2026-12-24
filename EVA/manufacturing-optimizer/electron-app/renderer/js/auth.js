@@ -60,12 +60,17 @@ export class AuthManager {
                 this.resetAttempts();
                 
                 // Сохраняем логин если нужно
+                // Store the session token for authenticated API requests.
+                const authStorage = {
+                    token: result.token,
+                    rememberMe: rememberMe
+                };
+
                 if (rememberMe) {
-                    window.electronAPI?.storage?.set('auth', {
-                        login: login,
-                        rememberMe: true
-                    });
+                    authStorage.login = login;
                 }
+
+                window.electronAPI?.storage?.set('auth', authStorage);
                 
                 return result.user;
             } else {
