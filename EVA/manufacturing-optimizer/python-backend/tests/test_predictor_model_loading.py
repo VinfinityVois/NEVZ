@@ -16,6 +16,26 @@ def test_relative_model_directory_is_anchored_to_backend_root():
     assert resolve_model_dir("var/nevz-models") == (backend_root / "var" / "nevz-models").resolve()
 
 
+
+def test_model_dir_uses_explicit_environment_override(tmp_path, monkeypatch):
+    expected = tmp_path / "custom-models"
+    monkeypatch.setenv("NEVZ_MODEL_DIR", str(expected))
+    assert resolve_model_dir() == expected.resolve()
+
+
+def test_model_dir_finds_artifact_in_legacy_backend_location(tmp_path, monkeypatch):
+    package_dir = tmp_path / "backend" / "ai"
+    package_dir.mkdir(parents=True)
+    artifact_dir = tmp_path / "backend" / "models" / "saved"
+    artifact_dir.mkdir(parents=True)
+    (artifact_dir / "delay_model.joblib").write_bytes(b"existing-model")
+
+    monkeypatch.setattr(predictor_module, "__file__", str(package_dir / "predictor.py"))
+    monkeypatch.delenv("NEVZ_MODEL_DIR", raising=False)
+
+    assert resolve_model_dir() == artifact_dir.resolve()
+
+
 def test_anomaly_model_load_is_not_blocked_by_broken_delay_artifact(tmp_path, monkeypatch):
     (tmp_path / "delay_model.joblib").write_bytes(b"broken-delay-artifact")
     (tmp_path / "anomaly_model.joblib").write_bytes(b"valid-anomaly-artifact")
@@ -61,6 +81,9 @@ def test_joblib_numpy_compat_accepts_bitgenerator_class_and_restores_pickle_hook
         generator = numpy_pickle.__generator_ctor(np.random.MT19937)
         assert isinstance(generator, np.random.Generator)
         assert isinstance(generator.bit_generator, np.random.MT19937)
+        class_repr = "<class 'numpy.random._mt19937.MT19937'>"
+        generator_from_repr = numpy_pickle.__generator_ctor(class_repr)
+        assert isinstance(generator_from_repr.bit_generator, np.random.MT19937)
         bit_generator = numpy_pickle.__bit_generator_ctor(np.random.MT19937)
         assert isinstance(bit_generator, np.random.MT19937)
         return FakeDelayModel()
