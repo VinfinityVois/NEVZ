@@ -470,6 +470,7 @@ class LiveProductionSimulator:
                 {
                     "id": task["id"],
                     "op_number": task.get("op_number"),
+                    "name": task.get("name"),
                     "status": task["status"],
                     "progress": round(float(task.get("progress") or 0), 2),
                     "actual_start": task.get("actual_start"),
