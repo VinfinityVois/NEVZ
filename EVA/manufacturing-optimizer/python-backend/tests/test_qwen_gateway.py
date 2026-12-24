@@ -11,7 +11,7 @@ class QwenGatewayConfigTests(unittest.TestCase):
             config = get_qwen_config()
         self.assertTrue(config["configured"])
         self.assertEqual(config["base_url"], "http://127.0.0.1:11434/v1")
-        self.assertEqual(config["model"], "qwen3.5:4b")
+        self.assertEqual(config["model"], "qwen2.5:3b")
         self.assertEqual(config["api_key"], "")
 
     def test_cloud_provider_requires_endpoint_and_api_key(self):
@@ -40,7 +40,7 @@ class _FakeResponse:
     status_code = 200
 
     def json(self):
-        return {"models": [{"name": "qwen3.5:4b", "model": "qwen3.5:4b"}]}
+        return {"models": [{"name": "qwen2.5:3b", "model": "qwen2.5:3b"}]}
 
 
 class _FakeAsyncClient:
@@ -106,7 +106,7 @@ class QwenGatewayEmptyModelListTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["configured"])
         self.assertTrue(result["reachable"])
         self.assertFalse(result["model_available"])
-        self.assertIn("ollama pull qwen3.5:4b", result["error"])
+        self.assertIn("ollama pull qwen2.5:3b", result["error"])
 
 
 if __name__ == "__main__":
