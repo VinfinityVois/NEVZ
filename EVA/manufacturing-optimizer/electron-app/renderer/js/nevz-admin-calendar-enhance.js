@@ -93,11 +93,24 @@
   function boot() {
     const root = document.getElementById('calendarWeekEditor');
     if (!root) { setTimeout(boot, 400); return; }
-    const obs = new MutationObserver(() => enhance());
-    obs.observe(root, { childList: true, subtree: true });
-    root.addEventListener('change', enhance, true);
-    root.addEventListener('input', enhance, true);
-    enhance();
+
+    // enhance() mutates descendants of root. Disconnect while it runs so
+    // its own insert/remove operations cannot recursively trigger the observer.
+    const options = { childList: true, subtree: true };
+    const obs = new MutationObserver(() => run());
+
+    function run() {
+      obs.disconnect();
+      try {
+        enhance();
+      } finally {
+        obs.observe(root, options);
+      }
+    }
+
+    root.addEventListener('change', run, true);
+    root.addEventListener('input', run, true);
+    run();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
