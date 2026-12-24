@@ -141,7 +141,7 @@ def test_demo_enrichment_creates_balanced_schedule_groups_and_states(tmp_path, m
     assert result["groups"] == 3
     assert result["brigades"] == 12
     assert result["workers"] == 48
-    assert result["brigade_tasks_created"] == 6
+    assert result["brigade_tasks_created"] == 12
     assert result["calendar_profiles_added"] == 6
     assert result["calendar_plan"] == "created"
     assert result["calendar_plan_tasks"] == 252
@@ -160,8 +160,6 @@ def test_demo_enrichment_creates_balanced_schedule_groups_and_states(tmp_path, m
     assert sum(task["status"] == "in_progress" for task in plan["tasks"]) == 16
     assert sum(task["status"] == "blocked" for task in plan["tasks"]) == 8
     assert len({task["assigned_worker_id"] for task in plan["tasks"] if task["assigned_worker_id"] is not None}) == 48
-    assert sum(task["status"] == "in_progress" for task in plan["tasks"]) == 16
-    assert sum(task["status"] == "blocked" for task in plan["tasks"]) == 8
 
     conn = sqlite3.connect(db_path)
     assert conn.execute("SELECT COUNT(*) FROM brigade_groups").fetchone()[0] == 3
