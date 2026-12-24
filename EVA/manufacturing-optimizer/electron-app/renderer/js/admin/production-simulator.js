@@ -64,37 +64,64 @@ function syncControls(state = lastState) {
 function renderResources(state) {
   const posts = $('simulationPosts');
   const brigades = $('simulationBrigades');
+  const statusLabel = (item, unavailableLabel) => {
+    if (item.status === 'maintenance' || item.status === 'unavailable') return unavailableLabel;
+    if (item.status === 'busy') return 'Работает';
+    if (item.status === 'blocked') return 'Есть блок';
+    return 'Свободен';
+  };
+  const progressTrack = (label, value) => {
+    const load = clampPercent(value);
+    return '<div class="sim-shift-track" role="progressbar" aria-label="' + escapeText(label) +
+      '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + load.toFixed(1) +
+      '"><i style="width:' + load.toFixed(1) + '%"></i></div>';
+  };
+
   if (posts) posts.innerHTML = (state.posts || []).map((item) => {
-    const status = item.status === 'maintenance' ? 'Простой' : item.status === 'busy' ? 'Занят' : 'Свободен';
+    const status = statusLabel(item, 'Техобслуживание');
     return '<article class="sim-resource-card is-' + escapeText(item.status) + '">' +
       '<div class="sim-resource-top"><strong>' + escapeText(item.name) + '</strong><span>' + status + '</span></div>' +
       '<div class="sim-resource-value">' + formatCount(item.active_operations) + ' активных</div>' +
-      '<small>Назначено операций: ' + formatCount(item.operations_total) + '</small></article>';
+      progressTrack('Загрузка ' + item.name, item.load_percent) +
+      '<small>Назначено: ' + formatCount(item.operations_total) +
+      ' · Блок: ' + formatCount(item.blocked_operations) +
+      ' · Завершено: ' + formatCount(item.completed_operations) + '</small></article>';
   }).join('') || '<p class="sim-muted">Нет данных по постам.</p>';
+
   const shifts = $('simulationShifts');
   if (shifts) shifts.innerHTML = (state.shifts || []).map((item) => {
     const active = Number(item.active_operations) || 0;
     const total = Number(item.operations_total) || 0;
     const completed = Number(item.completed_operations) || 0;
+    const blocked = Number(item.blocked_operations) || 0;
     const load = clampPercent(item.load_percent);
-    return '<article class="sim-shift-card"><div class="sim-resource-top"><strong>' + escapeText(item.name) + '</strong><span>' + formatCount(active) + ' активно</span></div>' +
-      '<div class="sim-shift-track" role="progressbar" aria-label="Загрузка ' + escapeText(item.name) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + load.toFixed(1) + '" aria-valuetext="' + load.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' процентов"><i style="width:' + load.toFixed(1) + '%"></i></div><small>Операций: ' + formatCount(total) + ' · Завершено: ' + formatCount(completed) + '</small></article>';
+    return '<article class="sim-shift-card"><div class="sim-resource-top"><strong>' + escapeText(item.name) +
+      '</strong><span>' + formatCount(active) + ' активно</span></div>' +
+      progressTrack('Текущая загрузка ' + item.name, load) +
+      '<small>Всего: ' + formatCount(total) + ' · Завершено: ' + formatCount(completed) +
+      ' · Блок: ' + formatCount(blocked) + '</small></article>';
   }).join('') || '<p class="sim-muted">Нет данных по сменам.</p>';
+
   if (brigades) brigades.innerHTML = (state.brigades || []).map((item) => {
-    const status = item.status === 'unavailable' ? 'Недоступна' : item.status === 'busy' ? 'Работает' : 'Свободна';
+    const status = statusLabel(item, 'Недоступна');
     return '<article class="sim-resource-card is-' + escapeText(item.status) + '">' +
       '<div class="sim-resource-top"><strong>' + escapeText(item.name) + '</strong><span>' + status + '</span></div>' +
       '<div class="sim-resource-value">' + formatCount(item.active_operations) + ' активных</div>' +
-      '<small>Назначено операций: ' + formatCount(item.operations_total) + '</small></article>';
+      progressTrack('Загрузка ' + item.name, item.load_percent) +
+      '<small>Назначено: ' + formatCount(item.operations_total) +
+      ' · Блок: ' + formatCount(item.blocked_operations) +
+      ' · Завершено: ' + formatCount(item.completed_operations) + '</small></article>';
   }).join('') || '<p class="sim-muted">Нет данных по бригадам.</p>';
 }
 function renderTasks(state) {
   const box = $('simulationTasks');
   if (!box) return;
   box.innerHTML = (state.tasks || []).map((task) => {
-    const status = task.status === 'completed' ? 'Завершена' : task.status === 'in_progress' ? 'В работе' : 'Ожидает';
+    const status = task.status === 'completed' ? 'Завершена'
+      : task.status === 'in_progress' ? 'В работе'
+      : task.status === 'blocked' ? 'Заблокирована' : 'Ожидает';
     const width = Math.max(0, Math.min(100, Number(task.progress) || 0));
-    return '<div class="sim-task-row">' +
+    return '<div class="sim-task-row is-' + escapeText(task.status) + '">' +
       '<div class="sim-task-main"><strong>#' + escapeText(task.op_number) + ' · ' + escapeText(task.name) + '</strong>' +
       '<span>' + escapeText(status) + ' · Пост ' + escapeText(task.post ?? '—') + ' · Бригада ' + escapeText(task.brigade_id ?? '—') + '</span>' +
       (task.waiting_reason ? '<small>' + escapeText(task.waiting_reason) + '</small>' : '') + '</div>' +
@@ -136,6 +163,7 @@ function render(state) {
     ['simulationCompleted', formatCount(counts.completed)],
     ['simulationActive', formatCount(counts.in_progress)],
     ['simulationWaiting', formatCount(counts.pending)],
+    ['simulationBlocked', formatCount(counts.blocked)],
     ['simulationTotal', formatCount(counts.total)],
     ['simulationProgressText', progress.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%']
   ];
