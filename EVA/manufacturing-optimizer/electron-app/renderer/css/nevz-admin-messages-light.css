@@ -1,0 +1,286 @@
+/* NEVZ Admin — Messages (chats + requests) + Graph light mockup */
+html[data-theme="light"] #messages-tab {
+  --msg-border: #e8eef5;
+  --msg-text: #0f172a;
+  --msg-muted: #64748b;
+  --msg-blue: #2563eb;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+html[data-theme="light"] #messages-tab .nv-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  width: fit-content;
+  padding: 3px;
+  background: #eef2f7;
+  border: 1px solid var(--msg-border);
+  border-radius: 12px;
+}
+html[data-theme="light"] #messages-tab .nv-subtab-button {
+  min-height: 34px !important;
+  padding: 7px 14px !important;
+  border: none !important;
+  border-radius: 9px !important;
+  background: transparent !important;
+  color: var(--msg-muted) !important;
+  font-size: 13px !important;
+  font-weight: 650 !important;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+html[data-theme="light"] #messages-tab .nv-subtab-button.is-active,
+html[data-theme="light"] #messages-tab .nv-subtab-button[aria-selected="true"] {
+  background: #fff !important;
+  color: var(--msg-text) !important;
+  box-shadow: 0 1px 2px rgba(15,23,42,.06) !important;
+}
+
+html[data-theme="light"] #messages-tab .chat-layout,
+html[data-theme="light"] #messages-tab .requests-layout {
+  display: grid !important;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr) !important;
+  gap: 0 !important;
+  background: #fff !important;
+  border: 1px solid var(--msg-border) !important;
+  border-radius: 16px !important;
+  overflow: hidden !important;
+  min-height: 560px !important;
+  box-shadow: 0 1px 2px rgba(15,23,42,.04) !important;
+}
+@media (max-width: 900px) {
+  html[data-theme="light"] #messages-tab .chat-layout,
+  html[data-theme="light"] #messages-tab .requests-layout {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+html[data-theme="light"] #messages-tab .chat-list-pane {
+  border-right: 1px solid var(--msg-border) !important;
+  background: #fff !important;
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+}
+html[data-theme="light"] #messages-tab .chat-list-toolbar {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  padding: 12px !important;
+  border-bottom: 1px solid var(--msg-border) !important;
+}
+html[data-theme="light"] #messages-tab .chat-list-toolbar .input {
+  flex: 1 1 140px !important;
+  min-height: 36px !important;
+  border-radius: 10px !important;
+  border: 1px solid #d0d7e2 !important;
+  background: #fff !important;
+  font-size: 13px !important;
+  box-shadow: none !important;
+}
+html[data-theme="light"] #messages-tab .chat-list-toolbar .btn-primary,
+html[data-theme="light"] #messages-tab #btnChatNew {
+  background: var(--msg-blue) !important;
+  color: #fff !important;
+  border: none !important;
+  border-radius: 10px !important;
+  font-weight: 650 !important;
+  min-height: 36px !important;
+}
+
+html[data-theme="light"] #messages-tab .chat-thread-list,
+html[data-theme="light"] #messages-tab .admin-requests-list {
+  flex: 1 1 auto !important;
+  overflow-y: auto !important;
+  padding: 6px !important;
+}
+
+html[data-theme="light"] #messages-tab .chat-thread-item,
+html[data-theme="light"] #messages-tab .admin-request-item,
+html[data-theme="light"] #messages-tab .chat-thread-list > div,
+html[data-theme="light"] #messages-tab .admin-requests-list > div {
+  display: flex !important;
+  gap: 10px !important;
+  align-items: flex-start !important;
+  padding: 10px 12px !important;
+  border-radius: 12px !important;
+  cursor: pointer !important;
+  border: 1px solid transparent !important;
+  margin-bottom: 2px !important;
+  background: transparent !important;
+  color: var(--msg-text) !important;
+}
+html[data-theme="light"] #messages-tab .chat-thread-item:hover,
+html[data-theme="light"] #messages-tab .admin-request-item:hover,
+html[data-theme="light"] #messages-tab .chat-thread-list > div:hover {
+  background: #f8fafc !important;
+}
+html[data-theme="light"] #messages-tab .chat-thread-item.is-active,
+html[data-theme="light"] #messages-tab .admin-request-item.is-active,
+html[data-theme="light"] #messages-tab .chat-thread-list > div.active {
+  background: #eff6ff !important;
+  border-color: #bfdbfe !important;
+}
+
+html[data-theme="light"] #messages-tab .chat-main-pane {
+  display: flex !important;
+  flex-direction: column !important;
+  min-width: 0 !important;
+  background: #fff !important;
+}
+html[data-theme="light"] #messages-tab .chat-main-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 12px 16px !important;
+  border-bottom: 1px solid var(--msg-border) !important;
+  flex-wrap: wrap !important;
+}
+html[data-theme="light"] #messages-tab #chatPeerName,
+html[data-theme="light"] #messages-tab #adminRequestTitle {
+  font-size: 15px !important;
+  font-weight: 750 !important;
+  color: var(--msg-text) !important;
+}
+html[data-theme="light"] #messages-tab .chat-main-head-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+html[data-theme="light"] #messages-tab .chat-main-head-actions .btn {
+  min-height: 34px !important;
+  border-radius: 10px !important;
+  font-weight: 650 !important;
+  font-size: 12.5px !important;
+  background: #fff !important;
+  border: 1px solid #d0d7e2 !important;
+  color: var(--msg-text) !important;
+}
+
+html[data-theme="light"] #messages-tab .chat-messages,
+html[data-theme="light"] #messages-tab .admin-request-detail {
+  flex: 1 1 auto !important;
+  overflow-y: auto !important;
+  padding: 16px 18px !important;
+  background: #f8fafc !important;
+  min-height: 280px !important;
+}
+
+html[data-theme="light"] #messages-tab .chat-bubble.is-me,
+html[data-theme="light"] #messages-tab .msg-out,
+html[data-theme="light"] #messages-tab .chat-messages .from-admin {
+  margin-left: auto;
+  background: var(--msg-blue) !important;
+  color: #fff !important;
+  border-bottom-right-radius: 4px;
+}
+html[data-theme="light"] #messages-tab .chat-bubble.is-peer,
+html[data-theme="light"] #messages-tab .msg-in,
+html[data-theme="light"] #messages-tab .chat-messages .from-peer {
+  margin-right: auto;
+  background: #fff !important;
+  color: var(--msg-text) !important;
+  border: 1px solid var(--msg-border);
+  border-bottom-left-radius: 4px;
+}
+
+html[data-theme="light"] #messages-tab .chat-compose {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  padding: 12px 14px !important;
+  border-top: 1px solid var(--msg-border) !important;
+  background: #fff !important;
+  align-items: flex-end !important;
+}
+html[data-theme="light"] #messages-tab .chat-compose .input,
+html[data-theme="light"] #messages-tab .chat-compose textarea {
+  border-radius: 10px !important;
+  border: 1px solid #d0d7e2 !important;
+  background: #fff !important;
+  font-size: 13px !important;
+  box-shadow: none !important;
+}
+html[data-theme="light"] #messages-tab #btnChatSend,
+html[data-theme="light"] #messages-tab .chat-compose .btn-primary {
+  background: var(--msg-blue) !important;
+  color: #fff !important;
+  border: none !important;
+  border-radius: 10px !important;
+  font-weight: 650 !important;
+  min-height: 40px !important;
+}
+html[data-theme="light"] #messages-tab .admin-request-actions {
+  justify-content: flex-end !important;
+}
+
+/* Graph processes */
+html[data-theme="light"] #graph-tab .graph-rpg-container {
+  background: #f8fafc !important;
+  border: 1px solid #e8eef5 !important;
+  border-radius: 16px !important;
+  overflow: hidden !important;
+  min-height: 640px !important;
+  position: relative !important;
+}
+html[data-theme="light"] #graph-tab #cyGraph {
+  background: #f8fafc !important;
+  min-height: 640px !important;
+}
+html[data-theme="light"] #graph-tab .graph-toolbar-top {
+  position: absolute !important;
+  top: 12px !important;
+  left: 12px !important;
+  right: 12px !important;
+  z-index: 5 !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 10px !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 10px 12px !important;
+  background: rgba(255,255,255,.92) !important;
+  border: 1px solid #e8eef5 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 4px 16px rgba(15,23,42,.06) !important;
+  backdrop-filter: blur(8px);
+}
+html[data-theme="light"] #graph-tab .graph-toolbar-btn {
+  min-height: 34px !important;
+  padding: 6px 12px !important;
+  border-radius: 10px !important;
+  border: 1px solid #d0d7e2 !important;
+  background: #fff !important;
+  color: #0f172a !important;
+  font-size: 12.5px !important;
+  font-weight: 650 !important;
+}
+html[data-theme="light"] #graph-tab .graph-select {
+  min-height: 34px !important;
+  border-radius: 10px !important;
+  border: 1px solid #d0d7e2 !important;
+  background: #fff !important;
+  color: #0f172a !important;
+  font-size: 12.5px !important;
+}
+html[data-theme="light"] #graph-tab .graph-rpg-legend {
+  position: absolute !important;
+  left: 12px !important;
+  bottom: 12px !important;
+  z-index: 5 !important;
+  background: rgba(255,255,255,.95) !important;
+  border: 1px solid #e8eef5 !important;
+  border-radius: 12px !important;
+  padding: 12px 14px !important;
+  box-shadow: 0 4px 16px rgba(15,23,42,.06) !important;
+  color: #0f172a !important;
+  font-size: 12px !important;
+}
+html[data-theme="light"] #graph-tab .graph-loading {
+  background: rgba(248,250,252,.85) !important;
+  color: #64748b !important;
+}
