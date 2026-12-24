@@ -140,13 +140,27 @@ async def lifespan(app: FastAPI):
         seed_database()
     conn.close()
     ml_training_task = None
-    try:
-        from ml_training_api import daily_ml_training_loop
-        import asyncio
-        ml_training_task = asyncio.create_task(daily_ml_training_loop())
-        print("[OK] Daily ML training scheduler started (02:00 UTC)")
-    except Exception:
-        logging.getLogger("nevz.api").exception("Daily ML scheduler could not start")
+
+    demo_mode = os.getenv("NEVZ_DATA_MODE", "").strip().lower() == "demo"
+    disable_daily_training = os.getenv(
+        "NEVZ_DISABLE_DAILY_ML_TRAINING", ""
+    ).strip().lower() in {"1", "true", "yes", "on"}
+
+    if demo_mode or disable_daily_training:
+        print(
+            "[INFO] Daily ML training scheduler disabled "
+            "(demo mode or NEVZ_DISABLE_DAILY_ML_TRAINING)."
+        )
+    else:
+        try:
+            from ml_training_api import daily_ml_training_loop
+            import asyncio
+            ml_training_task = asyncio.create_task(daily_ml_training_loop())
+            print("[OK] Daily ML training scheduler started (02:00 UTC)")
+        except Exception:
+            logging.getLogger("nevz.api").exception(
+                "Daily ML scheduler could not start"
+            )
     print("[INFO] API running at: http://127.0.0.1:8000")
     print("[INFO] API docs at: http://127.0.0.1:8000/docs")
     print("=" * 60)

@@ -726,6 +726,63 @@ function applyWindowScale(win, factor = UI_ZOOM) {
     loginWindow.on('closed', () => { loginWindow = null; });
   }
   
+function attachAdminDiagnostics(win) {
+  const logPath = path.join(app.getPath('temp'), 'nevz-renderer-debug.log');
+
+  const write = (eventName, details = {}) => {
+    try {
+      const entry = {
+        timestamp: new Date().toISOString(),
+        event: eventName,
+        ...details
+      };
+
+      fs.appendFileSync(logPath, JSON.stringify(entry) + '\n', 'utf8');
+    } catch (error) {
+      console.error('[ADMIN-DIAGNOSTICS] Log write failed:', error);
+    }
+  };
+
+  write('SESSION_START', {
+    pid: process.pid,
+    platform: process.platform,
+    url: 'renderer/admin.html'
+  });
+
+  win.webContents.on('console-message', (_event, level, message, line, sourceId) => {
+    write('CONSOLE_MESSAGE', {
+      level,
+      message: String(message),
+      line,
+      source: String(sourceId || '')
+    });
+  });
+
+  win.webContents.on('did-start-loading', () => write('DID_START_LOADING'));
+  win.webContents.on('dom-ready', () => write('DOM_READY'));
+
+  win.webContents.on('did-finish-load', () => {
+    write('DID_FINISH_LOAD', { url: win.webContents.getURL() });
+  });
+
+  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    write('DID_FAIL_LOAD', {
+      errorCode,
+      errorDescription,
+      validatedURL,
+      isMainFrame
+    });
+  });
+
+  win.webContents.on('render-process-gone', (_event, details) => {
+    write('RENDER_PROCESS_GONE', details || {});
+  });
+
+  win.on('unresponsive', () => write('WINDOW_UNRESPONSIVE'));
+  win.on('responsive', () => write('WINDOW_RESPONSIVE'));
+
+  return logPath;
+}
   function createAdminWindow() {
     if (adminWindow) {
       adminWindow.focus();
@@ -742,7 +799,14 @@ function applyWindowScale(win, factor = UI_ZOOM) {
         devTools: UI_QA_MODE,
       },
     });
-    adminWindow.loadFile(path.join(__dirname, 'renderer', 'admin.html'));
+    const diagnosticLog = attachAdminDiagnostics(adminWindow);
+    log('INFO', 'Admin renderer diagnostics:', diagnosticLog);
+
+    adminWindow.loadFile(
+      path.join(__dirname, 'renderer', 'admin.html')
+    ).catch((error) => {
+      log('ERROR', 'Admin HTML load failed:', error);
+    });
     blockDevShortcuts(adminWindow);
     applyWindowScale(adminWindow, UI_ZOOM_ADMIN);
     adminWindow.on('closed', () => {
