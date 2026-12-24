@@ -49,6 +49,7 @@
     <link rel="stylesheet" href="css/nevz-admin-dashboard-light.css">
     <link rel="stylesheet" href="css/nevz-admin-gantt-light.css">
     <link rel="stylesheet" href="css/nevz-admin-calendar-light.css">
+    <link rel="stylesheet" href="css/nevz-admin-final-layout-fixes.css">
     <link rel="icon" type="image/png" href="assets/icons/app-icon.png">
 </head>
 <body>
@@ -766,7 +767,7 @@
                     <section class="card calendar-policies-panel">
                         <div class="card-header">
                             <h3 class="card-title">Правила прерывания операций</h3>
-                            <span class="calendar-hint">Настраивается отдельно для каждой операции</span>
+                            <span class="calendar-hint">По умолчанию — «Прерываемая»: работа продолжается между сменами. Для непрерывных процессов выберите «Непрерывная».</span>
                         </div>
                         <div class="calendar-panel-body">
                             <div class="calendar-policy-toolbar">
@@ -1567,6 +1568,9 @@
                             <p>Детальный анализ и рекомендации от AI</p>
                             <button type="button" class="btn btn-outline generate-report-btn">Сгенерировать</button>
                         </div>
+                    </div>
+                    <div id="reportGeneratedOutput" class="report-generated-output" aria-live="polite">
+                        <p class="report-compare-empty">Выберите тип отчёта и нажмите «Сгенерировать».</p>
                     </div></div>
                 </div>
                 
