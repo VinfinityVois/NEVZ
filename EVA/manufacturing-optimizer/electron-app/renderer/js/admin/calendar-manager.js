@@ -67,6 +67,7 @@ export class ProductionCalendarManager {
     this.lastSchedule = null;
     this.lastPlan = null;
     this.initialized = false;
+    this.calendarBusy = false;
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', () => this.init(), { once: true });
     } else {
@@ -147,17 +148,56 @@ export class ProductionCalendarManager {
   async request(method, path, body) {
     let auth = null;
     try { auth = window.electronAPI?.storage?.get('auth') || null; } catch (_) {}
-    const response = await fetch(API + path, {
-      method,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(auth?.token ? { Authorization: `Bearer ${auth.token}` } : {})
-      },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {})
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
-    return payload;
+    if (!auth?.token) {
+      throw new Error('Нет действующей сессии администратора. Перезайдите в приложение.');
+    }
+
+    const timeoutMs = path === '/ai/calendar/interval-schedule'
+      ? 120000
+      : String(method).toUpperCase() === 'GET' ? 10000 : 20000;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(API + path, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${auth.token}`
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        signal: controller.signal
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = payload.detail || payload.message || `HTTP ${response.status}`;
+        throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+      }
+      return payload;
+    } catch (error) {
+      if (error?.name === 'AbortError') {
+        throw new Error(path === '/ai/calendar/interval-schedule'
+          ? 'Построение расписания не завершилось за 120 секунд. Проверьте ошибки backend и не запускайте повторный расчёт, пока предыдущий запрос не завершился.'
+          : `Запрос к календарю не ответил за ${Math.round(timeoutMs / 1000)} сек. Повторите после проверки backend.`);
+      }
+      throw error;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  setCalendarBusy(busy, action = '') {
+    this.calendarBusy = Boolean(busy);
+    const saveButton = document.getElementById('calendarSaveBtn');
+    const previewButton = document.getElementById('calendarPreviewBtn');
+    if (saveButton) {
+      saveButton.disabled = this.calendarBusy;
+      saveButton.textContent = this.calendarBusy && action === 'save' ? 'Сохранение…' : 'Сохранить календарь';
+    }
+    if (previewButton) {
+      previewButton.disabled = this.calendarBusy;
+      previewButton.textContent = this.calendarBusy && action === 'preview'
+        ? 'Построение расписания…' : 'Сохранить и построить план';
+    }
   }
 
   async load() {
@@ -594,19 +634,31 @@ export class ProductionCalendarManager {
   }
 
   async save() {
+    if (this.calendarBusy) return;
+    this.setCalendarBusy(true, 'save');
+    this.showStatus('Сохраняем конфигурацию смен и ресурсов…', 'info');
     try {
       this.readCurrentProfile();
       this.readPolicies();
-      this.config.planning_horizon_days = Number(document.getElementById('calendarHorizonDays')?.value || 90);
+      this.config.planning_horizon_days = Math.min(730, Math.max(1,
+        Number(document.getElementById('calendarHorizonDays')?.value || 90)));
       this.config.inherit_plant_calendar_for_brigades = document.getElementById('calendarInheritBrigade')?.checked !== false;
       this.config.allow_brigade_reassignment = document.getElementById('calendarAutoBalanceBrigades')?.checked === true;
       const timezone = document.getElementById('calendarTimezone')?.value || 'Europe/Moscow';
-      for (const key of this.profileKeys()) this.getProfile(key).timezone = timezone;
+      for (const key of this.profileKeys()) {
+        const profile = this.getProfile(key);
+        if (profile) profile.timezone = timezone;
+      }
       const result = await this.request('PUT', '/ai/calendar/config', this.config);
+      this.showStatus('Конфигурация сохранена. Обновляем подтверждённое состояние…', 'info');
       await this.load();
       this.showStatus(`Календарь сохранён. Часовой пояс: ${result.timezone}. Постов: ${result.post_calendars}, бригад: ${result.brigade_calendars}.`, 'success');
+      return result;
     } catch (error) {
       this.showStatus(error.message, 'error');
+      return null;
+    } finally {
+      this.setCalendarBusy(false);
     }
   }
 
@@ -820,7 +872,9 @@ export class ProductionCalendarManager {
   }
 
   async schedulePlan(plan, operations, brigades = this.lastBrigades || [], options = {}) {
-    const loaded = await this.request('GET', '/ai/calendar/config');
+    const loaded = options.configAlreadySaved
+      ? { configured: true, config: this.config }
+      : await this.request('GET', '/ai/calendar/config');
     if (!loaded.configured || !loaded.config?.plant_calendar) return null;
     this.config = loaded.config;
     this.config.operation_policies ||= {};
@@ -892,27 +946,50 @@ export class ProductionCalendarManager {
   }
 
   async preview() {
+    if (this.calendarBusy) return null;
+    this.setCalendarBusy(true, 'preview');
     try {
+      this.showStatus('Проверяем графики смен и правила операций…', 'info');
       this.readCurrentProfile();
       this.readPolicies();
-      const operations = window.allOperationsCache || [];
-      if (!operations.length) throw new Error('Сначала загрузите операции.');
-      this.config.planning_horizon_days = Number(document.getElementById('calendarHorizonDays')?.value || 90);
+      const operations = window.allOperationsCache || window.__BOOTSTRAP__?.operations || [];
+      if (!operations.length) throw new Error('Нет загруженных операций. Сначала дождитесь загрузки производственных данных.');
+      this.config.planning_horizon_days = Math.min(730, Math.max(1,
+        Number(document.getElementById('calendarHorizonDays')?.value || 90)));
       this.config.inherit_plant_calendar_for_brigades = document.getElementById('calendarInheritBrigade')?.checked !== false;
       this.config.allow_brigade_reassignment = document.getElementById('calendarAutoBalanceBrigades')?.checked === true;
       const timezone = document.getElementById('calendarTimezone')?.value || 'Europe/Moscow';
-      for (const key of this.profileKeys()) this.getProfile(key).timezone = timezone;
+      for (const key of this.profileKeys()) {
+        const profile = this.getProfile(key);
+        if (profile) profile.timezone = timezone;
+      }
+      this.showStatus('Сохраняем настройки календаря…', 'info');
       await this.request('PUT', '/ai/calendar/config', this.config);
-      const plan = window.aiPanel?.lastPlan || null;
-      const brigades = window.__BOOTSTRAP__?.brigades || window.allBrigadesCache || this.lastBrigades || [];
-      const scheduled = await this.schedulePlan(plan, operations, brigades);
-      if (!scheduled) throw new Error('Календарь не сохранён или нет операций для планирования.');
+
+      const activeOperations = operations.filter(operation =>
+        operation.status !== 'completed' && operation.op_number != null && operation.op_number !== ''
+      );
+      this.showStatus(`Подготовка ${activeOperations.length.toLocaleString('ru-RU')} операций к календарному планированию…`, 'info');
+      const plan = window.aiPanel?.lastPlan || this.lastPlan || null;
+      const bootstrapBrigades = window.__BOOTSTRAP__?.brigades;
+      const brigades = Array.isArray(bootstrapBrigades) && bootstrapBrigades.length
+        ? bootstrapBrigades
+        : (window.allBrigadesCache || this.lastBrigades || []);
+      const scheduled = await this.schedulePlan(plan, activeOperations, brigades, {
+        configAlreadySaved: true
+      });
+      if (!scheduled) throw new Error('Планировщик не вернул расписание. Проверьте календарь предприятия, длительности операций и состав бригад.');
       this.showStatus(
-        `Расписание рассчитано: ${scheduled.tasks.length} операций, ${scheduled.start} — ${scheduled.end}. График не изменял данные операций.`,
+        `Расписание рассчитано: ${scheduled.tasks.length.toLocaleString('ru-RU')} операций, ${scheduled.start} — ${scheduled.end}.`,
         'success'
       );
+      return scheduled;
     } catch (error) {
-      this.showStatus(error.message, 'error');
+      console.error('[Calendar] Не удалось сохранить календарь и построить план:', error);
+      this.showStatus(error.message || String(error), 'error');
+      return null;
+    } finally {
+      this.setCalendarBusy(false);
     }
   }
 
