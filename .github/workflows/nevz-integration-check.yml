@@ -35,7 +35,7 @@ jobs:
       - name: Compile backend modules
         working-directory: EVA/manufacturing-optimizer/python-backend
         run: |
-          python -m compileall -q ai api analytics production *.py
+          python -m compileall -q ai api analytics production scripts *.py
       - name: Create isolated demo database for smoke test
         working-directory: EVA/manufacturing-optimizer/python-backend
         env:
