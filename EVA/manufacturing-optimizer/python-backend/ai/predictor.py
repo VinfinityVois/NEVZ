@@ -13,6 +13,7 @@ from datetime import datetime
 import numpy as np
 
 import threading
+import os
 
 logger = logging.getLogger(__name__)
 
@@ -39,24 +40,28 @@ def _joblib_load_with_numpy_compat(path: Path):
                 return value
             if isinstance(value, type) and issubclass(value, np.random.BitGenerator):
                 return value()
+
+            # NumPy 2.x artifacts may serialize either the class object or its
+            # fully-qualified repr. Resolve both to the matching NumPy 1.26 class.
+            if isinstance(value, str):
+                name = value.strip()
+                if name.startswith("<class '") and name.endswith("'>"):
+                    name = name[8:-2]
+                name = name.rsplit(".", 1)[-1].strip().strip("\\'\\\"")
+                candidate = getattr(np.random, name, None)
+                if isinstance(candidate, type) and issubclass(candidate, np.random.BitGenerator):
+                    return candidate()
+
             if original_bit_generator_ctor is None:
                 raise ValueError(f"Unknown NumPy BitGenerator: {value!r}")
             return original_bit_generator_ctor(value)
 
         def compatible_generator_ctor(bit_generator_name="MT19937", bit_generator_ctor=None):
-            if isinstance(bit_generator_name, np.random.BitGenerator):
-                bit_generator = bit_generator_name
-            else:
-                constructor = bit_generator_ctor or compatible_bit_generator_ctor
-                bit_generator = constructor(bit_generator_name)
+            bit_generator = compatible_bit_generator_ctor(bit_generator_name)
             return np.random.Generator(bit_generator)
 
         def compatible_randomstate_ctor(bit_generator_name="MT19937", bit_generator_ctor=None):
-            if isinstance(bit_generator_name, np.random.BitGenerator):
-                bit_generator = bit_generator_name
-            else:
-                constructor = bit_generator_ctor or compatible_bit_generator_ctor
-                bit_generator = constructor(bit_generator_name)
+            bit_generator = compatible_bit_generator_ctor(bit_generator_name)
             return np.random.RandomState(bit_generator)
 
         try:
@@ -91,13 +96,26 @@ except Exception as exc:
 
 
 def resolve_model_dir(configured: Optional[str] = None) -> Path:
-    """Resolve model artifacts relative to the backend package, not the process cwd."""
-    if configured is None or not str(configured).strip():
-        return (Path(__file__).resolve().parent / "models" / "saved").resolve()
-    path = Path(str(configured)).expanduser()
-    if not path.is_absolute():
-        path = Path(__file__).resolve().parents[1] / path
-    return path.resolve()
+    """Resolve model artifacts consistently and prefer an explicit runtime override."""
+    configured_value = configured or os.environ.get("NEVZ_MODEL_DIR")
+    if configured_value and str(configured_value).strip():
+        path = Path(str(configured_value)).expanduser()
+        if not path.is_absolute():
+            path = Path(__file__).resolve().parents[1] / path
+        return path.resolve()
+
+    backend_root = Path(__file__).resolve().parents[1]
+    package_default = (Path(__file__).resolve().parent / "models" / "saved").resolve()
+    candidates = (
+        package_default,
+        (backend_root / "models" / "saved").resolve(),
+        (backend_root / "data" / "models" / "saved").resolve(),
+        (backend_root.parent / "data" / "models" / "saved").resolve(),
+    )
+    for candidate in candidates:
+        if (candidate / "delay_model.joblib").is_file() or (candidate / "anomaly_model.joblib").is_file():
+            return candidate
+    return package_default
 
 
 class Predictor:
