@@ -8,9 +8,9 @@ class LiveProductionSimulatorTests(unittest.TestCase):
         self.sim = LiveProductionSimulator()
         self.plan = {
             "tasks": [
-                {"id": "T1", "op_number": 1, "name": "Подготовка", "duration_days": 0.05, "post": 1, "brigade_id": "B1", "dependencies": []},
-                {"id": "T2", "op_number": 2, "name": "Сборка", "duration_days": 0.05, "post": 1, "brigade_id": "B1", "dependencies": ["T1"]},
-                {"id": "T3", "op_number": 3, "name": "Сварка", "duration_days": 0.05, "post": 2, "brigade_id": "B2", "dependencies": []},
+                {"id": "T1", "op_number": 1, "name": "Подготовка", "duration_hours": 0.05, "post": 1, "brigade_id": "B1", "dependencies": []},
+                {"id": "T2", "op_number": 2, "name": "Сборка", "duration_hours": 0.05, "post": 1, "brigade_id": "B1", "dependencies": ["T1"]},
+                {"id": "T3", "op_number": 3, "name": "Сварка", "duration_hours": 0.05, "post": 2, "brigade_id": "B2", "dependencies": []},
             ],
             "brigades": [{"id": "B1", "name": "Бригада 1"}, {"id": "B2", "name": "Бригада 2"}],
         }
@@ -88,6 +88,34 @@ class LiveProductionSimulatorTests(unittest.TestCase):
         state = self.sim.start(plan)
         self.assertEqual(len(state["shifts"]), 6)
         self.assertTrue(all(item["operations_total"] == 1 for item in state["shifts"]))
+
+    def test_snapshot_exposes_virtual_state_for_all_operations(self):
+        plan = {
+            "tasks": [
+                {"id": f"T{i}", "op_number": i, "name": f"Операция {i}",
+                 "duration_hours": 1, "post": (i - 1) % 6 + 1,
+                 "brigade_id": str((i - 1) % 6 + 1), "dependencies": []}
+                for i in range(1, 151)
+            ],
+            "brigades": [{"id": str(i), "name": f"Бригада {i}"} for i in range(1, 7)],
+        }
+        state = self.sim.start(plan)
+        self.assertEqual(state["tasks_visible"], 120)
+        self.assertEqual(len(state["tasks"]), 120)
+        self.assertEqual(len(state["task_states"]), 150)
+        first = next(item for item in state["task_states"] if item["op_number"] == 1)
+        self.assertEqual(first["status"], "in_progress")
+        self.assertIn("progress", first)
+        self.assertIn("remaining_minutes", first)
+        self.assertTrue(state["database_is_untouched"])
+
+    def test_duration_days_are_converted_to_eight_hour_workdays(self):
+        state = self.sim.start({
+            "tasks": [{"id": "T1", "op_number": 1, "duration_days": 0.5}],
+            "brigades": [],
+        })
+        task = next(item for item in state["task_states"] if item["id"] == "T1")
+        self.assertEqual(task["remaining_minutes"], 240.0)
 
     def test_auto_events_are_scheduled_and_reported(self):
         state = self.sim.start(self.plan, speed=600, auto_events=True)
