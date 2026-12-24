@@ -143,12 +143,63 @@ function updateEventTargets(state) {
   const type = $('simulationEventType')?.value || 'post_failure';
   const select = $('simulationEventTarget');
   if (!select) return;
+  const tasks = Array.isArray(state.task_states) && state.task_states.length
+    ? state.task_states : (state.tasks || []);
   const items = type === 'post_failure'
     ? (state.posts || []).map((item) => [item.id, item.name])
     : type === 'brigade_unavailable'
       ? (state.brigades || []).map((item) => [item.id, item.name])
-      : (state.tasks || []).map((item) => [item.id, '#' + item.op_number + ' · ' + item.name]);
+      : tasks.map((item) => [item.id, '#' + item.op_number + ' · ' + item.name]);
   select.innerHTML = items.map(([value, label]) => '<option value="' + escapeText(value) + '">' + escapeText(label) + '</option>').join('');
+}
+
+function publishSimulationState(state) {
+  const active = Boolean(state && state.state && state.state !== 'stopped');
+  const taskStates = Array.isArray(state?.task_states) ? state.task_states : (state?.tasks || []);
+  const taskByReference = new Map();
+  taskStates.forEach((task) => {
+    if (task.id != null) taskByReference.set(String(task.id), task);
+    if (task.op_number != null) taskByReference.set(String(task.op_number), task);
+  });
+
+  window.nevzSimulationState = state || null;
+  window.nevzGetEffectiveOperations = (baseOperations) => {
+    const base = Array.isArray(baseOperations) ? baseOperations : [];
+    if (!active) return base;
+    return base.map((operation) => {
+      const task = taskByReference.get(String(operation.op_number ?? '')) ||
+        taskByReference.get(String(operation.id ?? ''));
+      if (!task) return operation;
+      return {
+        ...operation,
+        status: task.status,
+        progress: task.progress,
+        actual_start: task.actual_start,
+        actual_end: task.actual_end,
+        simulation_waiting_reason: task.waiting_reason,
+        simulation_remaining_minutes: task.remaining_minutes
+      };
+    });
+  };
+  window.nevzGetEffectiveBrigades = (baseBrigades) => {
+    const base = Array.isArray(baseBrigades) ? baseBrigades : [];
+    if (!active) return base;
+    const simulated = new Map((state.brigades || []).map((brigade) => [String(brigade.id), brigade]));
+    return base.map((brigade) => {
+      const current = simulated.get(String(brigade.id));
+      return current ? {
+        ...brigade,
+        current_load: current.load_percent,
+        load_percent: current.load_percent,
+        simulation_status: current.status,
+        simulation_active_operations: current.active_operations,
+        simulation_blocked_operations: current.blocked_operations
+      } : brigade;
+    });
+  };
+  window.dispatchEvent(new CustomEvent('nevz:simulation-state', {
+    detail: { state, active, taskCount: taskStates.length }
+  }));
 }
 function render(state) {
   if (!state) return;
@@ -198,6 +249,7 @@ function render(state) {
   renderTasks(state);
   renderEvents(state);
   updateEventTargets(state);
+  publishSimulationState(state);
 }
 async function refresh() {
   if (busy || actionBusy) return;
