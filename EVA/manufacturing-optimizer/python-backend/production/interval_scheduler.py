@@ -6,7 +6,7 @@ shift hours. Callers provide explicit plant/post/brigade/equipment calendars.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from heapq import heappop, heappush
+from heapq import heappop, heappush, merge
 from typing import Any, Mapping, Sequence
 
 from production.calendar import WorkingInterval, ProductionCalendarError
@@ -249,15 +249,32 @@ class IntervalScheduler:
         self._base_availability_cache[cache_key] = available
         return available
 
+    @staticmethod
+    def _merge_reservations(
+        resources: Sequence[str],
+        reservations: Mapping[str, Sequence[WorkingInterval]],
+    ) -> Sequence[WorkingInterval]:
+        sorted_lists = [
+            reservations[resource]
+            for resource in resources
+            if reservations.get(resource)
+        ]
+        if not sorted_lists:
+            return ()
+        if len(sorted_lists) == 1:
+            return sorted_lists[0]
+        # Each resource list is already sorted by reserve_intervals. Merge them
+        # in O(total reservations * log(resource count)) without sorting the
+        # growing combined list on every operation.
+        return merge(*sorted_lists, key=lambda item: item.start)
+
     def _availability_after_reservations(
         self,
         resources: Sequence[str],
         reservations: Mapping[str, Sequence[WorkingInterval]],
     ) -> list[WorkingInterval]:
         available = self._base_availability(resources)
-        blocked = []
-        for resource in resources:
-            blocked.extend(reservations.get(resource, []))
+        blocked = self._merge_reservations(resources, reservations)
         return subtract_intervals(available, blocked) if blocked else available
 
     def _select_brigade(
@@ -479,9 +496,7 @@ class IntervalScheduler:
                     if hours <= 0 or hours != hours or hours == float("inf"):
                         raise IntervalSchedulingError(f"Операция {task_id}: некорректная длительность этапа {phase_index}")
                     current_available = self._base_availability(resources)
-                    current_blocked = []
-                    for resource in resources:
-                        current_blocked.extend(reservations.get(resource, []))
+                    current_blocked = self._merge_reservations(resources, reservations)
                     if current_blocked:
                         current_available = subtract_intervals(current_available, current_blocked)
                     segment = _allocate_contiguous(
