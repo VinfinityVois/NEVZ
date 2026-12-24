@@ -397,7 +397,7 @@ class IntervalScheduler:
             earliest = max(start, dependency_finish)
             if task.get("earliest_start"):
                 earliest = max(earliest, _parse_datetime(task["earliest_start"], f"{task_id}.earliest_start"))
-            policy = str(task.get("interruption_policy", "continuous")).strip().lower()
+            policy = str(task.get("interruption_policy", "interruptible")).strip().lower()
             if policy not in ("continuous", "interruptible", "phase_boundary"):
                 raise IntervalSchedulingError(
                     f"Операция {task_id}: неизвестная политика прерывания {policy!r}"
