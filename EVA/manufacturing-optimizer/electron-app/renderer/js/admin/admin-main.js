@@ -1040,7 +1040,8 @@ function setupFileInput() {
 //         populateFilters();
 //         renderAll();
 //         renderCharts();
-//         await loadAIRecommendations();
+//         setOptimizationStage('AI оптимизация: обновление рекомендаций и аналитики…');
+        await loadAIRecommendations();
         
 //     } catch (error) {
 //         console.error('❌ Ошибка загрузки:', error);
@@ -7995,11 +7996,18 @@ function initReportCatalog() {
 initReportCatalog();
 
 async function runOptimization() {
+    if (window.__nevzAiOptimizationUiBusy) return;
+    window.__nevzAiOptimizationUiBusy = true;
     const aiStatus = document.getElementById('aiOptimizationStatus');
     const aiHorizonDays = Number(document.getElementById('aiOptimizationHorizon')?.value || 30);
-    if (aiStatus) aiStatus.textContent = 'Подготовка операций для горизонта ' + aiHorizonDays + ' дн...';
-    showLoading('AI оптимизация: подготовка данных...');
-    
+    const setOptimizationStage = (message) => {
+        if (aiStatus) aiStatus.textContent = message;
+        updateLoading(message);
+        console.info('[AI optimization] ' + message);
+    };
+    setOptimizationStage('AI оптимизация: проверка исходных данных…');
+    showLoading('AI оптимизация: проверка исходных данных…');
+
     try {
         const opsForAI =
           (window.allOperationsCache && window.allOperationsCache.length
@@ -8011,10 +8019,24 @@ async function runOptimization() {
           [];
 
         if (!opsForAI.length) {
-          // одна попытка подтянуть с API
+          setOptimizationStage('AI оптимизация: загрузка операций и ресурсов…');
+          let loadTimer;
           try {
-            await loadAllData();
-          } catch (_) {}
+            await Promise.race([
+              loadAllData(),
+              new Promise((_, reject) => {
+                loadTimer = window.setTimeout(
+                  () => reject(new Error('Загрузка производственных данных не завершилась за 45 секунд. Проверьте API и вкладку Console.')),
+                  45000
+                );
+              })
+            ]);
+          } catch (loadError) {
+            console.error('[AI optimization] initial data load failed:', loadError);
+            throw loadError;
+          } finally {
+            if (loadTimer) window.clearTimeout(loadTimer);
+          }
         }
         const ops2 =
           (window.allOperationsCache && window.allOperationsCache.length
@@ -8031,18 +8053,21 @@ async function runOptimization() {
         }
 
         window.allOperationsCache = ops2;
+        setOptimizationStage('AI оптимизация: подготовлено ' + ops2.length.toLocaleString('ru-RU') + ' операций. Проверка календарей смен…');
 
         const beforeOpt = captureOpsSnapshot('before_optimize');
 
         const calendarOptions = await productionCalendarManager.getOptimizationOptions(
           AdminState.brigades || []
         );
+        setOptimizationStage('AI оптимизация: подготовка графа операций и бригад…');
         const result = await aiPanel.runOptimization(
           ops2,
           AdminState.brigades || [],
           {
             ...calendarOptions,
-            horizonDays: aiHorizonDays
+            horizonDays: aiHorizonDays,
+            onProgress: setOptimizationStage
           }
         );
         if (!result || result.success === false) {
@@ -8066,6 +8091,7 @@ async function runOptimization() {
 
         // If an administrator has saved shift calendars, replace the abstract
         // day-based dates with a resource- and shift-aware interval plan.
+        setOptimizationStage('AI оптимизация: основной план готов. Расчёт по календарям смен…');
         try {
           const calendarPlan = result?.success !== false && result?.plan?.tasks?.length
             ? await productionCalendarManager.schedulePlan(result.plan, ops2, AdminState.brigades || [], { persist: true, source: 'ai-optimization' })
@@ -8095,6 +8121,7 @@ async function runOptimization() {
         }
         
         if (DOM.aiMlRiskPanel) {
+            setOptimizationStage('AI оптимизация: ML-прогноз риска срыва сроков…');
             try {
                 const mlRisk = await aiPanel.predictProjectRisk(result.plan);
                 aiPanel.renderMlRisk('aiMlRiskPanel', mlRisk);
@@ -8105,6 +8132,7 @@ async function runOptimization() {
         }
 
         if (DOM.aiAnomalyPanel) {
+            setOptimizationStage('AI оптимизация: поиск аномальных операций…');
             try {
                 const anomalyData = await aiPanel.detectAnomalies();
                 aiPanel.renderAnomalies('aiAnomalyPanel', anomalyData);
@@ -8118,6 +8146,7 @@ async function runOptimization() {
         // Endpoint возвращает только preview; production operations не изменяются.
         const ruleAnomalyHost = document.getElementById('aiRuleAnomalyPanel');
         if (ruleAnomalyHost) {
+            setOptimizationStage('AI оптимизация: проверка фактических статусов и отклонений…');
             const ruleResult = await aiPanel.detectAndReplan(
                 result.plan || result,
                 ops2,
@@ -8441,9 +8470,12 @@ async function runOptimization() {
         if (aiStatus) aiStatus.textContent = 'Ошибка: ' + (e.message || e);
         console.error('Ошибка оптимизации:', e);
         showNotification('Ошибка', e.message || 'Не удалось выполнить оптимизацию', 'error'); 
-    } finally { 
-        if (aiStatus && aiStatus.textContent.startsWith('Подготовка')) aiStatus.textContent = 'Расчёт остановлен.';
-        hideLoading(); 
+    } finally {
+        if (aiStatus && aiStatus.textContent.startsWith('AI оптимизация:')) {
+            aiStatus.textContent = 'Расчёт завершён или остановлен.';
+        }
+        window.__nevzAiOptimizationUiBusy = false;
+        hideLoading();
     }
 }
 async function loadAIRecommendations() {
@@ -8603,6 +8635,11 @@ document.getElementById('refreshBtn')?.addEventListener('click', () => loadAllDa
 function showLoading(text = 'Загрузка...') {
     const DOM = getDOM();
     if (DOM.loadingOverlay) { DOM.loadingOverlay.style.display = 'flex'; if (DOM.loadingText) DOM.loadingText.textContent = text; }
+}
+
+function updateLoading(text) {
+    const DOM = getDOM();
+    if (DOM.loadingText) DOM.loadingText.textContent = String(text || 'Загрузка…');
 }
 
 function hideLoading() { const DOM = getDOM(); if (DOM.loadingOverlay) DOM.loadingOverlay.style.display = 'none'; }
