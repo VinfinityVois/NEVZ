@@ -7,6 +7,7 @@
     'css/nevz-admin-brigades-light.css',
     'css/nevz-admin-workers-light.css',
     'css/nevz-admin-reports-light.css',
+    'css/nevz-admin-reports-align.css',
     'css/nevz-admin-settings-light.css',
     'css/nevz-admin-schedule-light.css',
     'css/nevz-admin-messages-light.css',
