@@ -65,6 +65,41 @@ def test_interruptible_operation_can_resume_in_the_next_shift():
     assert task["segments"][1]["start"].startswith("2026-12-25T08:00:00")
 
 
+def test_scheduler_handles_a_large_single_resource_plan():
+    start = datetime(2026, 12, 1, 8)
+    calendar = [
+        WorkingInterval(
+            start + timedelta(days=day),
+            start + timedelta(days=day, hours=8),
+        )
+        for day in range(120)
+    ]
+    scheduler = IntervalScheduler(
+        plant_calendar=calendar,
+        post_calendars={"1": calendar},
+        brigade_calendars={"1": calendar},
+        allow_brigade_reassignment=False,
+    )
+    tasks = [
+        {
+            "id": f"T{number}",
+            "op_number": number,
+            "post": 1,
+            "brigade_id": "1",
+            "duration_hours": 1,
+            "dependencies": [],
+        }
+        for number in range(1, 501)
+    ]
+
+    result = scheduler.build(tasks, start)
+
+    assert result["task_count"] == 500
+    assert len(result["tasks"]) == 500
+    assert result["tasks"][0]["start"].startswith("2026-12-01T08:00:00")
+    assert result["tasks"][-1]["end"] > result["tasks"][0]["end"]
+
+
 def test_unspecified_operation_policy_resumes_after_a_shift_break():
     calendar = [
         WorkingInterval(datetime(2026, 12, 24, 8), datetime(2026, 12, 24, 10)),
