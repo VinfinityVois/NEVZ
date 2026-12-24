@@ -720,10 +720,6 @@ def enrich_demo_database(db_path: str | Path) -> dict[str, int | str]:
     if not path.is_file():
         raise FileNotFoundError(f"Демо-БД не найдена: {path}")
 
-    backup_path = Path(str(path) + BACKUP_SUFFIX)
-    if not backup_path.exists():
-        shutil.copy2(path, backup_path)
-
     conn = sqlite3.connect(str(path))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
@@ -738,7 +734,17 @@ def enrich_demo_database(db_path: str | Path) -> dict[str, int | str]:
         if metadata.get("dataset_type") != "synthetic_demo":
             raise ValueError("Отказ: demo_metadata.dataset_type не равен synthetic_demo")
 
+        # Only after the database is positively identified as synthetic do we
+        # create its migration backup or make any persistent changes.
+        backup_path = Path(str(path) + BACKUP_SUFFIX)
+        if not backup_path.exists():
+            shutil.copy2(path, backup_path)
+
         if metadata.get("schedule_seed_version") == SEED_VERSION:
+            current_brigade_ids = [
+                int(row[0]) for row in conn.execute("SELECT id FROM brigades ORDER BY id").fetchall()
+            ]
+            added_calendar_profiles = _ensure_demo_calendar_profiles(path, current_brigade_ids)
             calendar_plan = _ensure_demo_calendar_plan(conn, path)
             return {
                 "status": "already_current",
