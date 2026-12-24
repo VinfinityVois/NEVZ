@@ -309,12 +309,44 @@ const api = {
         }
 
         options.headers = adminSessionHeaders(options.headers || {});
-        const response = await fetch(`${API_BASE}${endpoint}`, options);
-        if (!response.ok) {
-            const error = await response.json().catch(() => ({}));
-            throw new Error(error.detail || `HTTP ${response.status}`);
+
+        // A stalled fetch must not keep the initial admin loading overlay forever.
+        // /operations returns the full production plan, so it gets a longer read timeout.
+        const timeoutMs = endpoint === '/operations'
+            ? 30000
+            : (method === 'GET' ? 15000 : 60000);
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+        const startedAt = performance.now();
+
+        try {
+            const response = await fetch(`${API_BASE}${endpoint}`, {
+                ...options,
+                signal: controller.signal
+            });
+            if (!response.ok) {
+                const error = await response.json().catch(() => ({}));
+                throw new Error(error.detail || `HTTP ${response.status} · ${endpoint}`);
+            }
+            const result = await response.json();
+            console.debug(
+                `[Admin API] ${method} ${endpoint} completed in ${Math.round(performance.now() - startedAt)} ms`
+            );
+            return result;
+        } catch (error) {
+            if (controller.signal.aborted) {
+                const timeoutError = new Error(
+                    `Превышено время ожидания API: ${endpoint} (${Math.round(timeoutMs / 1000)} с)`
+                );
+                timeoutError.name = 'TimeoutError';
+                console.error('[Admin API] Timeout:', timeoutError);
+                throw timeoutError;
+            }
+            console.error(`[Admin API] ${method} ${endpoint} failed:`, error);
+            throw error;
+        } finally {
+            window.clearTimeout(timeoutId);
         }
-        return response.json();
     },
 
     get: (url) => api.request('GET', url),
@@ -972,11 +1004,14 @@ function setupFileInput() {
 //     }
 // }
 async function loadAllData() {
+  const loadStartedAt = performance.now();
+  console.info('[Admin][Load] started');
   showLoading('Загрузка данных...');
 
   try {
     // Все независимые источники читаем одним параллельным пакетом.
     // Раньше операции ожидались отдельно, а остальные данные начинали грузиться только после них.
+    const apiStartedAt = performance.now();
     const sources = await Promise.allSettled([
       api.getOperations(),
       api.getBrigades(),
@@ -984,6 +1019,13 @@ async function loadAllData() {
       api.getStatistics(),
     ]);
     const [opsResult, brigadesResult, workersResult, statsResult] = sources;
+    console.info('[Admin][Load] API batch settled', {
+      elapsedMs: Math.round(performance.now() - apiStartedAt),
+      operations: opsResult.status,
+      brigades: brigadesResult.status,
+      workers: workersResult.status,
+      statistics: statsResult.status,
+    });
     const unwrap = (result, fallback) => result.status === 'fulfilled' ? result.value : fallback;
     const allOpsRaw = unwrap(opsResult, []);
     const brigsRaw = unwrap(brigadesResult, []);
@@ -1041,8 +1083,17 @@ async function loadAllData() {
     if (typeof populateWorkerBrigadeFilter === 'function') populateWorkerBrigadeFilter();
     if (typeof updateWorkersCache === 'function') updateWorkersCache();
     if (typeof populateFilters === 'function') populateFilters();
+    console.info('[Admin][Load] starting initial render', {
+      operations: allOperationsCache.length,
+      brigades: AdminState.brigades.length,
+      workers: AdminState.workers.length,
+    });
+    const renderStartedAt = performance.now();
     if (typeof renderAll === 'function') renderAll();
     if (typeof renderCharts === 'function') renderCharts();
+    console.info('[Admin][Load] initial render completed', {
+      elapsedMs: Math.round(performance.now() - renderStartedAt),
+    });
 
     console.log(
       '[Admin] Загружено:',
@@ -1115,6 +1166,9 @@ async function loadAllData() {
       showNotification('Ошибка', 'Не удалось загрузить данные: ' + (error.message || error), 'error');
     }
   } finally {
+    console.info('[Admin][Load] finished', {
+      elapsedMs: Math.round(performance.now() - loadStartedAt),
+    });
     hideLoading();
   }
 }
