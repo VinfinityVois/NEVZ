@@ -5770,6 +5770,12 @@ function renderGraph() {
         console.warn('Контейнер для графа не найден');
         return;
     }
+
+    const graphTab = document.getElementById('graph-tab');
+    if (graphTab && !graphTab.classList.contains('active')) {
+        console.info('[graph] render skipped: graph tab is hidden');
+        return;
+    }
   
     const loading = DOM.graphLoading;
     if (loading) loading.style.display = 'flex';
@@ -7754,8 +7760,8 @@ async function runOptimization() {
         });
         persistAiPanelSnapshot?.();
 
-        if (typeof renderGraph === 'function') renderGraph();
-        // после renderGraph setTimeout сам подсветит
+        // Не перестраиваем скрытый граф здесь: при тысячах узлов Dagre
+        // способен заблокировать renderer. Граф обновится при открытии вкладки.
 
                 // --- критический путь из AI ---
         // --- выгодный путь ---
@@ -7787,18 +7793,29 @@ async function runOptimization() {
         }
 
         const ops = window.allOperationsCache || AdminState.operations || [];
-        if (typeof updateDashboardCards === 'function') {
-            updateDashboardCards(ops, AdminState.brigades || []);
-        }
-        if (typeof renderCharts === 'function') renderCharts();
-        if (typeof collectDashboardAlerts === 'function' && typeof renderDashboardAlerts === 'function') {
-            renderDashboardAlerts(
-                collectDashboardAlerts(ops, AdminState.brigades || [], cpShow)
-            );
+
+        // Граф Cytoscape и диаграммы дашборда тяжёлые на больших демобазах.
+        // Обновляем только видимую вкладку; остальные вкладки перерисуются
+        // штатно при переходе через switchTab().
+        if (AdminState.currentTab === 'dashboard') {
+            if (typeof updateDashboardCards === 'function') {
+                updateDashboardCards(ops, AdminState.brigades || []);
+            }
+            if (typeof renderCharts === 'function') renderCharts();
+            if (typeof collectDashboardAlerts === 'function' && typeof renderDashboardAlerts === 'function') {
+                renderDashboardAlerts(
+                    collectDashboardAlerts(ops, AdminState.brigades || [], cpShow)
+                );
+            }
         }
 
-        if (typeof renderGraph === 'function') renderGraph();
-        else if (cy && typeof markCriticalPathContinuous === 'function') {
+        if (AdminState.currentTab === 'graph' && typeof renderGraph === 'function') {
+            renderGraph();
+        } else if (
+            AdminState.currentTab === 'graph' &&
+            cy &&
+            typeof markCriticalPathContinuous === 'function'
+        ) {
             markCriticalPathContinuous(cpShow);
         }
         
