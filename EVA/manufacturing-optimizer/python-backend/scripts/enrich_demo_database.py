@@ -330,14 +330,14 @@ def _ensure_demo_calendar_profiles(db_path: Path, brigade_ids: list[int]) -> int
             "operation_policies": {},
         }
     else:
-        config.setdefault("post_calendars", {})
-        config.setdefault("brigade_calendars", {})
-        config.setdefault("equipment_calendars", {})
-        config.setdefault("maintenance", [])
+        for key in ("post_calendars", "brigade_calendars", "equipment_calendars", "operation_policies"):
+            if not isinstance(config.get(key), dict):
+                config[key] = {}
+        if not isinstance(config.get("maintenance"), list):
+            config["maintenance"] = []
         config.setdefault("planning_horizon_days", 90)
         config.setdefault("inherit_plant_calendar_for_brigades", True)
         config.setdefault("allow_brigade_reassignment", True)
-        config.setdefault("operation_policies", {})
 
     plant = config.get("plant_calendar")
     if not isinstance(plant, dict) or not plant.get("shifts_by_weekday"):
