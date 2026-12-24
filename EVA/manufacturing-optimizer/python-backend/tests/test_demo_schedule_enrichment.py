@@ -1,9 +1,14 @@
+import json
 import sqlite3
 from datetime import date, datetime, timedelta
 
 import pytest
 
-from production.plan_store import load_latest_calendar_plan
+from production.plan_store import (
+    default_plan_path,
+    load_latest_calendar_plan,
+    save_calendar_plan,
+)
 from scripts.enrich_demo_database import BACKUP_SUFFIX, SHIFT_SLOTS, enrich_demo_database
 
 
@@ -105,9 +110,26 @@ def _make_demo_db(path):
     return reference_day
 
 
-def test_demo_enrichment_creates_balanced_schedule_groups_and_states(tmp_path):
+def test_demo_enrichment_creates_balanced_schedule_groups_and_states(tmp_path, monkeypatch):
     db_path = tmp_path / "demo" / "manufacturing_demo.db"
     _make_demo_db(db_path)
+    calendar_path = db_path.with_name("production_calendar.json")
+    plant_profile = {
+        "timezone": "Europe/Moscow",
+        "shifts_by_weekday": {"0": [{"id": "S1", "name": "Custom", "start": "08:00", "end": "12:00", "breaks": []}]},
+        "exceptions": {},
+    }
+    original_profile = {**plant_profile, "custom_owner_note": "keep-this-profile"}
+    calendar_path.write_text(json.dumps({
+        "plant_calendar": plant_profile,
+        "post_calendars": {},
+        "brigade_calendars": {str(index): original_profile for index in range(1, 7)},
+        "equipment_calendars": {},
+        "maintenance": [],
+        "planning_horizon_days": 90,
+        "allow_brigade_reassignment": True,
+    }, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setenv("NEVZ_CALENDAR_CONFIG_PATH", str(calendar_path))
 
     result = enrich_demo_database(db_path)
 
@@ -120,6 +142,7 @@ def test_demo_enrichment_creates_balanced_schedule_groups_and_states(tmp_path):
     assert result["brigades"] == 12
     assert result["workers"] == 48
     assert result["brigade_tasks_created"] == 6
+    assert result["calendar_profiles_added"] == 6
     assert result["calendar_plan"] == "created"
     assert result["calendar_plan_tasks"] == 252
     assert (tmp_path / "demo" / ("manufacturing_demo.db" + BACKUP_SUFFIX)).is_file()
@@ -132,6 +155,10 @@ def test_demo_enrichment_creates_balanced_schedule_groups_and_states(tmp_path):
     assert plan["calendar_timezone"] == "Europe/Moscow"
     assert len(plan["tasks"]) == 252
     assert len({task["op_number"] for task in plan["tasks"]}) == 252
+    assert len(plan["brigades"]) == 12
+    assert len(plan["workers"]) == 48
+    assert sum(task["status"] == "in_progress" for task in plan["tasks"]) == 16
+    assert sum(task["status"] == "blocked" for task in plan["tasks"]) == 8
     assert len({task["assigned_worker_id"] for task in plan["tasks"] if task["assigned_worker_id"] is not None}) == 48
     assert sum(task["status"] == "in_progress" for task in plan["tasks"]) == 16
     assert sum(task["status"] == "blocked" for task in plan["tasks"]) == 8
@@ -153,6 +180,11 @@ def test_demo_enrichment_creates_balanced_schedule_groups_and_states(tmp_path):
     ).fetchone() == (37.5, 37.5)
     conn.close()
 
+    saved_calendar = json.loads(calendar_path.read_text(encoding="utf-8"))
+    assert saved_calendar["brigade_calendars"]["1"]["custom_owner_note"] == "keep-this-profile"
+    assert saved_calendar["brigade_calendars"]["12"] == plant_profile
+    assert saved_calendar["plant_calendar"] == plant_profile
+
     first_snapshot_id = snapshot["id"]
     again = enrich_demo_database(db_path)
     assert again["status"] == "already_current"
@@ -169,6 +201,28 @@ def test_demo_enrichment_creates_balanced_schedule_groups_and_states(tmp_path):
     assert repaired["calendar_plan"] == "created"
     assert repaired["calendar_plan_tasks"] == 252
     assert len(load_latest_calendar_plan(plan_path)["plan"]["tasks"]) == 252
+
+
+
+def test_demo_enrichment_preserves_a_manual_calendar_plan_snapshot(tmp_path):
+    db_path = tmp_path / "demo" / "manufacturing_demo.db"
+    _make_demo_db(db_path)
+    plan_path = default_plan_path(str(db_path))
+    manual_plan = {
+        "calendar_aware": True,
+        "start": "2026-12-24T08:00:00+03:00",
+        "end": "2026-12-24T09:00:00+03:00",
+        "tasks": [{"id": "MANUAL-PLAN-ENTRY", "duration_hours": 1.0}],
+    }
+    saved = save_calendar_plan(plan_path, manual_plan, {"source": "administrator-manual"})
+
+    result = enrich_demo_database(db_path)
+
+    latest = load_latest_calendar_plan(plan_path)
+    assert latest["id"] == saved["id"]
+    assert latest["metadata"]["source"] == "administrator-manual"
+    assert latest["plan"]["tasks"][0]["id"] == "MANUAL-PLAN-ENTRY"
+    assert result["calendar_plan"] == "preserved"
 
 
 def test_demo_enrichment_refuses_non_demo_paths(tmp_path):
