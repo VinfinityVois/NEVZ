@@ -102,6 +102,21 @@ if (-not (Test-Path $DemoDb) -or -not (Test-Path $DemoCalendar)) {
     throw 'A complete demo database/calendar pair was not created.'
 }
 
+# Enrich only the isolated synthetic demo database. The helper validates
+# demo_metadata.dataset_type and makes a one-time backup before its first edit.
+Write-Host "Demo Python: $PythonExe" -ForegroundColor DarkGray
+Write-Host 'Preparing demo operation states, brigade groups and 7-day staff schedule...' -ForegroundColor Cyan
+Push-Location $BackendRoot
+try {
+    & $PythonExe '.\\scripts\\enrich_demo_database.py' --db $DemoDb
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Demo data enrichment failed. The previous database is preserved in its backup.'
+    }
+}
+finally {
+    Pop-Location
+}
+
 $PreviousDbPath = $env:NEVZ_DB_PATH
 $PreviousDataMode = $env:NEVZ_DATA_MODE
 $PreviousPython = $env:NEVZ_PYTHON_EXECUTABLE
