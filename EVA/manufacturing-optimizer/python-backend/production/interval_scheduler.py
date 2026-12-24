@@ -442,7 +442,7 @@ class IntervalScheduler:
             elif policy == "interruptible":
                 duration = timedelta(hours=_task_duration(task, self.hours_per_day))
                 segments = _allocate_interruptible(available, earliest, duration, task_id)
-                reserve_intervals(reservations, resources, segments)
+                reserve_task_resources(resources, segments)
             elif policy == "phase_boundary":
                 phases = task.get("phases_hours")
                 if not isinstance(phases, list) or not phases:
