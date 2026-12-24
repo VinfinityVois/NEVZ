@@ -108,7 +108,7 @@ Write-Host "Demo Python: $PythonExe" -ForegroundColor DarkGray
 Write-Host 'Preparing demo operation states, brigade groups and 7-day staff schedule...' -ForegroundColor Cyan
 Push-Location $BackendRoot
 try {
-    & $PythonExe '.\\scripts\\enrich_demo_database.py' --db $DemoDb
+    & $PythonExe '.\scripts\enrich_demo_database.py' --db $DemoDb
     if ($LASTEXITCODE -ne 0) {
         throw 'Demo data enrichment failed. The previous database is preserved in its backup.'
     }
