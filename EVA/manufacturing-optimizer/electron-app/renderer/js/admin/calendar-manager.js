@@ -142,6 +142,7 @@ export class ProductionCalendarManager {
     document.getElementById('calendarHorizonDays')?.addEventListener('change', e => {
       this.config.planning_horizon_days = Math.min(730, Math.max(1, Number(e.target.value) || 90));
     });
+    this.setCalendarBusy(false);
     this.load().catch(error => this.showStatus(error.message, 'error'));
   }
 
@@ -190,11 +191,11 @@ export class ProductionCalendarManager {
     const saveButton = document.getElementById('calendarSaveBtn');
     const previewButton = document.getElementById('calendarPreviewBtn');
     if (saveButton) {
-      saveButton.disabled = this.calendarBusy;
+      saveButton.disabled = !this.loaded || this.calendarBusy;
       saveButton.textContent = this.calendarBusy && action === 'save' ? 'Сохранение…' : 'Сохранить календарь';
     }
     if (previewButton) {
-      previewButton.disabled = this.calendarBusy;
+      previewButton.disabled = !this.loaded || this.calendarBusy;
       previewButton.textContent = this.calendarBusy && action === 'preview'
         ? 'Построение расписания…' : 'Сохранить и построить план';
     }
@@ -215,6 +216,7 @@ export class ProductionCalendarManager {
     this.config.plant_calendar ||= emptyProfile();
     this.selectedKey = this.profileKeys()[0] || 'plant';
     this.loaded = true;
+    this.setCalendarBusy(this.calendarBusy);
     this.render();
     this.showStatus(response.configured ? 'Загружена сохранённая конфигурация календарей.' : 'Календарь ещё не настроен. Добавьте смены предприятия и ресурсы.', 'info');
     try {
