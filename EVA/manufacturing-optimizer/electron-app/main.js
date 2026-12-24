@@ -74,14 +74,21 @@ function log(level, ...args) {
 }
 
 function isPortInUse(port) {
+    // Probe the same IPv4 loopback address used by Uvicorn and the renderer.
+    // Binding an unspecified IPv6/dual-stack address can miss a listener bound
+    // specifically to 127.0.0.1 on Windows.
     return new Promise((resolve) => {
-        const server = net.createServer();
-        server.once('error', () => resolve(true));
-        server.once('listening', () => {
-            server.close();
-            resolve(false);
-        });
-        server.listen(port);
+        const socket = net.createConnection({ host: '127.0.0.1', port });
+        let settled = false;
+        const finish = (inUse) => {
+            if (settled) return;
+            settled = true;
+            socket.destroy();
+            resolve(inUse);
+        };
+        socket.setTimeout(900, () => finish(false));
+        socket.once('connect', () => finish(true));
+        socket.once('error', () => finish(false));
     });
 }
 
@@ -352,16 +359,36 @@ function ensureUserDatabase() {
 
 
 async function startPythonBackend() {
-    if (await isPortInUse(8000)) {
+    // A healthy API is authoritative. Check it before probing the port or
+    // attempting to spawn another backend process.
+    if (await checkPythonApi()) {
         if (UI_QA_MODE) {
-            const message = 'Порт 8000 уже занят. Закройте другой экземпляр NEVZ/API перед запуском изолированной UI-проверки.';
+            const message = 'Порт 8000 уже обслуживается другим API. Для UI QA требуется отдельный свободный порт.';
             log('ERROR', message);
             dialog.showErrorBox('NEVZ · UI QA', message);
             app.quit();
             return false;
         }
-        log('INFO', 'Port 8000 already in use, using existing Python API');
-        return;
+        log('INFO', process.env.NEVZ_EXTERNAL_API === '1'
+            ? 'Using externally managed Python API (NEVZ_EXTERNAL_API=1)'
+            : 'Python API already healthy, reusing existing backend');
+        return true;
+    }
+
+    if (process.env.NEVZ_EXTERNAL_API === '1') {
+        const message = 'NEVZ_EXTERNAL_API=1, но http://127.0.0.1:8000/health не отвечает. Внешний backend не запущен; второй процесс не будет стартовать.';
+        log('ERROR', message);
+        dialog.showErrorBox('NEVZ · Backend', message);
+        app.quit();
+        return false;
+    }
+
+    if (await isPortInUse(8000)) {
+        const message = 'Порт 127.0.0.1:8000 занят, но NEVZ API не отвечает на /health. Закройте неизвестный процесс или проверьте его журналы.';
+        log('ERROR', message);
+        dialog.showErrorBox('NEVZ · Backend', message);
+        app.quit();
+        return false;
     }
 
     let dbPath;
@@ -446,6 +473,7 @@ async function startPythonBackend() {
         log('INFO', 'Python process exited with code ' + code);
         pythonProcess = null;
     });
+    return true;
 }
 
 
