@@ -44,13 +44,18 @@ class LiveProductionSimulator:
             if not task_id or task_id in tasks:
                 continue
             people = max(1, int(source.get("people_count") or 1))
-            duration = source.get("duration_hours")
-            if duration is None:
-                duration = source.get("duration_days")
-            if duration is None or float(duration or 0) <= 0:
-                labor = float(source.get("labor_hours") or 0)
-                duration = labor / people if labor > 0 else 1.0
-            duration_minutes = max(1.0, float(duration) * 60.0)
+            duration_hours = source.get("duration_hours")
+            if duration_hours is not None and float(duration_hours or 0) > 0:
+                normalized_duration_hours = float(duration_hours)
+            else:
+                duration_days = source.get("duration_days")
+                if duration_days is not None and float(duration_days or 0) > 0:
+                    # duration_days is expressed in 8-hour working days, not hours.
+                    normalized_duration_hours = float(duration_days) * 8.0
+                else:
+                    labor = float(source.get("labor_hours") or 0)
+                    normalized_duration_hours = labor / people if labor > 0 else 1.0
+            duration_minutes = max(1.0, normalized_duration_hours * 60.0)
             dependencies = source.get("dependencies") or source.get("prev_ops") or []
             if isinstance(dependencies, (str, int)):
                 dependencies = [dependencies]
@@ -458,6 +463,24 @@ class LiveProductionSimulator:
                     int(task.get("op_number") or 0),
                 )
             )[:120],
+            # Compact status overlay for every operation. The detailed task list above
+            # stays capped for the simulator UI, while other admin modules can merge
+            # virtual statuses without loading or mutating the source database.
+            "task_states": [
+                {
+                    "id": task["id"],
+                    "op_number": task.get("op_number"),
+                    "status": task["status"],
+                    "progress": round(float(task.get("progress") or 0), 2),
+                    "actual_start": task.get("actual_start"),
+                    "actual_end": task.get("actual_end"),
+                    "waiting_reason": task.get("waiting_reason"),
+                    "brigade_id": task.get("brigade_id"),
+                    "post": task.get("post"),
+                    "remaining_minutes": round(float(task.get("remaining_minutes") or 0), 2),
+                }
+                for task in tasks
+            ],
             "tasks_total": len(tasks),
             "tasks_visible": min(120, len(tasks)),
             "events": deepcopy(list(reversed(self._events[-60:]))),
