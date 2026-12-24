@@ -339,9 +339,41 @@ class IntervalScheduler:
             preferred_brigade=preferred,
         )
         if selected is None:
+            candidate_details = []
+            for brigade_id, windows in availability_by_brigade.items():
+                usable = [
+                    max(0.0, (item.end - max(item.start, earliest)).total_seconds() / 3600)
+                    for item in windows if item.end > earliest
+                ]
+                longest_window = max(usable, default=0.0)
+                total_available = sum(usable)
+                candidate_details.append(
+                    f"{brigade_id}: максимум непрерывно {longest_window:.2f} ч, "
+                    f"всего доступно {total_available:.2f} ч"
+                )
+            details = "; ".join(candidate_details) or "нет календарей кандидатов"
+            if policy == "continuous":
+                recommendation = (
+                    "Правило «Непрерывная» требует разместить всю работу в одном рабочем интервале. "
+                    "Если технологически допустимо продолжение после окончания смены, задайте "
+                    "для операции правило «Прерываемая»; иначе проверьте длительность операции, "
+                    "графики смен и календарный горизонт."
+                )
+            elif policy == "phase_boundary":
+                recommendation = (
+                    "Проверьте длительности этапов: каждый этап должен целиком помещаться "
+                    "в отдельный доступный рабочий интервал."
+                )
+            else:
+                recommendation = (
+                    "Проверьте суммарное рабочее время кандидатов, зависимости, обслуживание "
+                    "ресурсов и календарный горизонт."
+                )
             raise IntervalSchedulingError(
-                f"Операция {task.get('id')}: ни одна из доступных бригад не может выполнить работу "
-                "в заданном календарном горизонте"
+                f"Операция {task.get('op_number') or task.get('id')}: ни одна из доступных бригад "
+                f"не может выполнить работу в заданном календарном горизонте. "
+                f"Требуется {duration_hours:.2f} ч; правило: {policy}. "
+                f"Доступность бригад: {details}. {recommendation}"
             )
         resources = [*common_resources, f"brigade:{selected}"]
         return selected, resources, availability_by_brigade[selected]
