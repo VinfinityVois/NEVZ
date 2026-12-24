@@ -6642,38 +6642,101 @@ window.highlightPathForNode = highlightPathForNode;
 
   function findAdvantagePath() {
     if (!cy) return [];
-    const ops = cy.nodes('.operation');
-    if (ops.empty()) return [];
-    const starts = ops.filter(n => n.incomers('edge.dependency').empty());
-    const ends = ops.filter(n => n.outgoers('edge.dependency').empty());
+    const operations = cy.nodes('.operation');
+    if (operations.empty()) return [];
+
+    const starts = operations.filter(node => node.incomers('edge.dependency').empty());
+    const ends = operations.filter(node => node.outgoers('edge.dependency').empty());
     if (starts.empty() || ends.empty()) return [];
-    const dist = {}, prev = {}, used = {};
-    ops.forEach(n => { dist[n.id()] = Infinity; prev[n.id()] = null; });
-    starts.forEach(n => { dist[n.id()] = Number(n.data('duration')) || 1; });
-    const pq = ops.map(n => n.id());
-    while (pq.length) {
-      pq.sort((a, b) => dist[a] - dist[b]);
-      const u = pq.shift();
-      if (used[u]) continue;
-      used[u] = true;
-      if (dist[u] === Infinity) break;
-      cy.$id(u).outgoers('edge.dependency').forEach(edge => {
-        const v = edge.target().id();
-        if (used[v]) return;
-        const nd = dist[u] + (Number(edge.target().data('duration')) || 1);
-        if (nd < dist[v]) { dist[v] = nd; prev[v] = u; }
-      });
-    }
-    let bestEnd = null, bestD = Infinity;
-    ends.forEach(n => {
-      if (dist[n.id()] < bestD) { bestD = dist[n.id()]; bestEnd = n.id(); }
+
+    const distances = new Map();
+    const previous = new Map();
+    const settled = new Set();
+    const heap = [];
+
+    // Binary min-heap: Dijkstra stays O((V + E) log V), without sorting
+    // the complete operation list after every visited node.
+    const push = item => {
+        heap.push(item);
+        let index = heap.length - 1;
+        while (index > 0) {
+            const parent = Math.floor((index - 1) / 2);
+            if (heap[parent].distance <= item.distance) break;
+            heap[index] = heap[parent];
+            index = parent;
+        }
+        heap[index] = item;
+    };
+
+    const pop = () => {
+        if (!heap.length) return null;
+        const first = heap[0];
+        const last = heap.pop();
+        if (heap.length) {
+            let index = 0;
+            while (true) {
+                const left = index * 2 + 1;
+                const right = left + 1;
+                if (left >= heap.length) break;
+                let smallest = left;
+                if (right < heap.length && heap[right].distance < heap[left].distance) {
+                    smallest = right;
+                }
+                if (heap[smallest].distance >= last.distance) break;
+                heap[index] = heap[smallest];
+                index = smallest;
+            }
+            heap[index] = last;
+        }
+        return first;
+    };
+
+    operations.forEach(node => distances.set(node.id(), Infinity));
+    starts.forEach(node => {
+        const id = node.id();
+        const initialDistance = Number(node.data('duration')) || 1;
+        distances.set(id, initialDistance);
+        push({ id, distance: initialDistance });
     });
-    if (!bestEnd || bestD === Infinity) return [];
+
+    while (heap.length) {
+        const current = pop();
+        if (!current || current.distance !== distances.get(current.id) || settled.has(current.id)) continue;
+        settled.add(current.id);
+
+        const currentNode = cy.$id(current.id);
+        currentNode.outgoers('edge.dependency').forEach(edge => {
+            const target = edge.target();
+            const targetId = target.id();
+            if (settled.has(targetId)) return;
+
+            const nextDistance = current.distance + (Number(target.data('duration')) || 1);
+            if (nextDistance < (distances.get(targetId) ?? Infinity)) {
+                distances.set(targetId, nextDistance);
+                previous.set(targetId, current.id);
+                push({ id: targetId, distance: nextDistance });
+            }
+        });
+    }
+
+    let bestEnd = null;
+    let bestDistance = Infinity;
+    ends.forEach(node => {
+        const distance = distances.get(node.id()) ?? Infinity;
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            bestEnd = node.id();
+        }
+    });
+    if (!bestEnd || bestDistance === Infinity) return [];
+
     const path = [];
-    for (let cur = bestEnd; cur; cur = prev[cur]) path.push(Number(String(cur).replace(/^op/, '')));
+    for (let current = bestEnd; current; current = previous.get(current)) {
+        path.push(Number(String(current).replace(/^op/, '')));
+    }
     path.reverse();
     return path;
-  }
+}
   
 //   function highlightAdvantagePath(on) {
 //     if (!cy) return;
