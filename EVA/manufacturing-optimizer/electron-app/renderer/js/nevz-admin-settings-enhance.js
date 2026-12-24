@@ -12,6 +12,39 @@
     return Math.min(4, s);
   }
 
+  function ensureOldPasswordField() {
+    if (document.getElementById('oldAdminPassword')) return;
+    var form = document.querySelector('.settings-password-form');
+    if (!form) return;
+    var first = form.querySelector('.settings-password-field');
+    if (!first) return;
+    var wrap = document.createElement('div');
+    wrap.className = 'settings-password-field';
+    wrap.innerHTML =
+      '<label for="oldAdminPassword">Текущий пароль</label>' +
+      '<input type="password" id="oldAdminPassword" class="input" autocomplete="current-password" placeholder="Введите текущий пароль">' +
+      '<small>Нужен для подтверждения смены.</small>';
+    form.insertBefore(wrap, first);
+
+    var newEl = document.getElementById('newAdminPassword');
+    if (newEl && !document.getElementById('pwdStrength')) {
+      var field = newEl.closest('.settings-password-field') || newEl.parentElement;
+      var bar = document.createElement('div');
+      bar.className = 'pwd-strength';
+      bar.id = 'pwdStrength';
+      bar.setAttribute('aria-hidden', 'true');
+      bar.innerHTML = '<span data-i="0"></span><span data-i="1"></span><span data-i="2"></span><span data-i="3"></span>';
+      field.appendChild(bar);
+    }
+    var conf = document.getElementById('confirmAdminPassword');
+    if (conf && !document.getElementById('confirmAdminPasswordHint')) {
+      conf.insertAdjacentHTML('afterend', '<small id="confirmAdminPasswordHint" class="pwd-match-hint">Повторный ввод для проверки совпадения.</small>');
+    }
+    if (newEl && !document.getElementById('newAdminPasswordHint')) {
+      newEl.insertAdjacentHTML('afterend', '<small id="newAdminPasswordHint">Минимум 6 символов. Ввод скрыт.</small>');
+    }
+  }
+
   function validate() {
     var oldEl = document.getElementById('oldAdminPassword');
     var newEl = document.getElementById('newAdminPassword');
@@ -110,6 +143,7 @@
   }
 
   function boot() {
+    ensureOldPasswordField();
     ['oldAdminPassword', 'newAdminPassword', 'confirmAdminPassword'].forEach(function (id) {
       var el = document.getElementById(id);
       if (!el) return;
