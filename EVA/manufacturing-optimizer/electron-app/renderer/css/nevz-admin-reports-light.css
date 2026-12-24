@@ -1,0 +1,137 @@
+/* NEVZ Admin — Reports light (mockup) */
+html[data-theme="light"] #reports-tab {
+  --rp-border: #e8eef5;
+  --rp-text: #0f172a;
+  --rp-muted: #64748b;
+  --rp-blue: #2563eb;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+}
+
+html[data-theme="light"] #reports-tab .nv-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px;
+  background: #eef2f7;
+  border: 1px solid var(--rp-border);
+  border-radius: 12px;
+  margin: 0 0 4px;
+}
+html[data-theme="light"] #reports-tab .nv-subtab-button {
+  min-height: 34px !important;
+  padding: 7px 14px !important;
+  border: none !important;
+  border-radius: 9px !important;
+  background: transparent !important;
+  color: var(--rp-muted) !important;
+  font-size: 13px !important;
+  font-weight: 650 !important;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+html[data-theme="light"] #reports-tab .nv-subtab-button.is-active,
+html[data-theme="light"] #reports-tab .nv-subtab-button[aria-selected="true"] {
+  background: #fff !important;
+  color: var(--rp-text) !important;
+  box-shadow: 0 1px 2px rgba(15,23,42,.06) !important;
+}
+
+html[data-theme="light"] #reports-tab .reports-compare-wrap {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) !important;
+  gap: 14px !important;
+  width: 100% !important;
+  align-items: start !important;
+}
+@media (max-width: 1100px) {
+  html[data-theme="light"] #reports-tab .reports-compare-wrap {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+html[data-theme="light"] #reports-tab .report-card,
+html[data-theme="light"] #reports-tab .reports-compare-card {
+  background: #fff !important;
+  border: 1px solid var(--rp-border) !important;
+  border-radius: 16px !important;
+  padding: 16px 18px !important;
+  box-shadow: 0 1px 2px rgba(15,23,42,.04) !important;
+  color: var(--rp-text) !important;
+}
+
+html[data-theme="light"] #reports-tab .reports-compare-title,
+html[data-theme="light"] #reports-tab .report-card h3 {
+  margin: 0 0 12px !important;
+  font-size: 15px !important;
+  font-weight: 750 !important;
+  color: var(--rp-text) !important;
+}
+
+html[data-theme="light"] #reports-tab table {
+  width: 100% !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  font-size: 13px !important;
+  color: var(--rp-text) !important;
+}
+html[data-theme="light"] #reports-tab thead th {
+  background: #f8fafc !important;
+  color: var(--rp-muted) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.03em;
+  padding: 10px 12px !important;
+  border-bottom: 1px solid var(--rp-border) !important;
+  text-align: left !important;
+}
+html[data-theme="light"] #reports-tab tbody td {
+  padding: 11px 12px !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+  background: #fff !important;
+  vertical-align: middle !important;
+}
+html[data-theme="light"] #reports-tab tbody tr:last-child td {
+  border-bottom: none !important;
+}
+html[data-theme="light"] #reports-tab tbody tr:hover td {
+  background: #f8fafc !important;
+}
+
+html[data-theme="light"] #reports-tab .delta-pos,
+html[data-theme="light"] #reports-tab .text-success {
+  color: #047857 !important;
+  font-weight: 700 !important;
+}
+html[data-theme="light"] #reports-tab .delta-neg,
+html[data-theme="light"] #reports-tab .text-danger {
+  color: #b91c1c !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #reports-tab .report-compare-empty {
+  color: var(--rp-muted) !important;
+  font-size: 13px !important;
+  padding: 8px 0 !important;
+}
+
+html[data-theme="light"] #reports-tab .reports-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)) !important;
+  gap: 14px !important;
+}
+html[data-theme="light"] #reports-tab .reports-grid .report-card p {
+  color: var(--rp-muted) !important;
+  font-size: 13px !important;
+  line-height: 1.45 !important;
+}
+html[data-theme="light"] #reports-tab .reports-grid .btn {
+  min-height: 34px !important;
+  border-radius: 10px !important;
+  font-weight: 650 !important;
+}

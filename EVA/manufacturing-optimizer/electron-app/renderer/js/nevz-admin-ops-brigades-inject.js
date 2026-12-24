@@ -1,8 +1,10 @@
-/* Ensure ops/brigades design assets are loaded */
+/* Ensure ops/brigades/workers/reports design assets are loaded */
 (function () {
   var css = [
     'css/nevz-admin-operations-light.css',
-    'css/nevz-admin-brigades-light.css'
+    'css/nevz-admin-brigades-light.css',
+    'css/nevz-admin-workers-light.css',
+    'css/nevz-admin-reports-light.css'
   ];
   css.forEach(function (href) {
     if (document.querySelector('link[href="' + href + '"]')) return;

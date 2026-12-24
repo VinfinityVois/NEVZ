@@ -83,7 +83,7 @@ html[data-theme="light"] #brigades-tab #brigadeCount {
 html[data-theme="light"] #brigades-tab .brigades-grid,
 html[data-theme="light"] #brigades-tab #brigadesGrid {
   display: grid !important;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)) !important;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)) !important;
   gap: 14px !important;
   align-items: start !important;
 }
@@ -96,6 +96,10 @@ html[data-theme="light"] #brigades-tab .brigade-card {
   box-shadow: 0 1px 2px rgba(15,23,42,.04) !important;
   color: var(--br-text) !important;
   transition: border-color .15s ease, box-shadow .15s ease;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+  min-height: 100%;
 }
 html[data-theme="light"] #brigades-tab .brigade-card:hover {
   border-color: #d0d7e2 !important;
@@ -142,4 +146,12 @@ html[data-theme="light"] #brigades-tab .brigade-card .btn-primary {
   background: var(--br-blue) !important;
   color: #fff !important;
   border: none !important;
+}
+html[data-theme="light"] #brigades-tab .brigade-card progress,
+html[data-theme="light"] #brigades-tab .brigade-card div[style*="height: 6"],
+html[data-theme="light"] #brigades-tab .brigade-card div[style*="height:6"] {
+  height: 6px !important;
+  border-radius: 999px !important;
+  overflow: hidden !important;
+  background: #e2e8f0 !important;
 }
