@@ -2784,3 +2784,17 @@ html[data-theme="light"] .modal-overlay { background: rgba(29, 48, 70, .28) !imp
 @media (max-width: 640px) {
   #simulation-tab .simulation-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 }
+
+
+/* Live simulation: clearly distinguish cached AI forecasts from virtual runtime state. */
+.nevz-ai-simulation-note {
+    margin: 10px 0 0;
+    padding: 9px 11px;
+    border: 1px solid var(--nv-border, #dbe3ee);
+    border-left: 3px solid var(--nv-accent, #3b82f6);
+    border-radius: 8px;
+    background: var(--nv-surface-muted, #f8fafc);
+    color: var(--nv-text-secondary, #64748b);
+    font-size: 12px;
+    line-height: 1.45;
+}
