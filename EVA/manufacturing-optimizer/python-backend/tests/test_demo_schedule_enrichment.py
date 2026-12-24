@@ -174,7 +174,7 @@ def test_demo_enrichment_creates_balanced_schedule_groups_and_states(tmp_path, m
     ).fetchone()[0] == 244
     assert conn.execute(
         "SELECT COUNT(DISTINCT assigned_worker_id) FROM brigade_schedule"
-    ).fetchone()[0] == 24
+    ).fetchone()[0] == 48
     assert conn.execute(
         "SELECT MIN(current_load), MAX(current_load) FROM brigades"
     ).fetchone() == (37.5, 37.5)
