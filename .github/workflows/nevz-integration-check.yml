@@ -363,9 +363,11 @@ jobs:
           assert.match(aiGapBridger, /by_drawing = defaultdict\(list\)/);
           assert.ok(adminMain.indexOf('let allOperationsCache = []') < adminMain.indexOf('function applyBootstrapCache'), 'operation cache must initialize before bootstrap callbacks');
           assert.ok(adminMain.indexOf('let filteredOperationsCache = []') < adminMain.indexOf('function applyBootstrapCache'), 'filtered cache must initialize before bootstrap callbacks');
-          assert.match(dashboardLayout, /grid-template-columns: minmax\\(0, 340px\\) minmax\\(0, 1fr\\) !important/);
-          assert.match(dashboardLayout, /charts-row > \\.chart-card:nth-child\\(2\\)[\\s\\S]*?width: 100% !important/);
-          assert.match(dashboardLayout, /@media \\(max-width: 980px\\)/);
+          assert.ok(dashboardLayout.includes('grid-template-columns: minmax(0, 340px) minmax(0, 1fr) !important'));
+          const statusCardRuleStart = dashboardLayout.indexOf('#dashboard-tab .charts-row > .chart-card:nth-child(2)');
+          const statusCardRule = dashboardLayout.slice(statusCardRuleStart, dashboardLayout.indexOf('}', statusCardRuleStart));
+          assert.ok(statusCardRule.includes('width: 100% !important') && statusCardRule.includes('max-width: none !important'));
+          assert.ok(dashboardLayout.includes('@media (max-width: 980px)'));
           assert.match(simulator, /function clampPercent\(value\)/);
           assert.match(simulator, /progressBar\.setAttribute\('aria-valuenow'/);
           assert.match(simulator, /if \(actionBusy\) return null/);
