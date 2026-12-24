@@ -7853,7 +7853,11 @@ function renderCatalogReport(type) {
             worker.is_active === false ? 'Неактивен' : 'Активен'
         ]);
         content =
-            '<p class="report-table-note">Назначения рассчитаны по текущим операциям; значения загрузки берутся из API, а не моделируются.</p>' +
+            '<p class="report-table-note">' +
+                (window.nevzSimulationState && window.nevzSimulationState.state !== 'stopped'
+                    ? 'Назначения взяты из плана; текущая загрузка бригад рассчитана виртуальной симуляцией. Исходная БД не изменяется.'
+                    : 'Назначения рассчитаны по текущим операциям; значения загрузки берутся из API, а не моделируются.') +
+            '</p>' +
             table('Загрузка бригад', ['Бригада', 'Сотрудников', 'Операций назначено', 'Текущая загрузка', 'Ёмкость'], brigadeRows, 'Нет бригад') +
             table('Состав и загрузка сотрудников', ['Сотрудник', 'Бригада', 'Загрузка', 'Статус'], workerRows, 'Нет сотрудников');
     } else if (type === 'ai-analysis') {
@@ -7891,9 +7895,16 @@ function renderCatalogReport(type) {
     }
 
     const generatedAt = new Date().toLocaleString('ru-RU');
+    const simulation = window.nevzSimulationState;
+    const simulationActive = Boolean(simulation && simulation.state !== 'stopped');
+    const sourceLabel = simulationActive
+        ? 'Виртуальная симуляция · ' + (simulation.virtual_time
+            ? reportDate(simulation.virtual_time) : 'виртуальное время')
+        : 'Текущие данные БД';
     root.innerHTML =
         '<div class="report-generated-heading"><h3>' + escapeHtml(title) +
-        '</h3><span>Сформировано: ' + escapeHtml(generatedAt) + '</span></div>' + content;
+        '</h3><span>Сформировано: ' + escapeHtml(generatedAt) +
+        ' · Источник: ' + escapeHtml(sourceLabel) + '</span></div>' + content;
 }
 
 async function refreshReportsData() {
