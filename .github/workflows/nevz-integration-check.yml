@@ -318,6 +318,9 @@ jobs:
           assert.match(liveSimulator, /"task_states": \[/);
           assert.match(liveSimulator, /normalized_duration_hours = float\(duration_days\) \* 8\.0/);
           assert.match(simulator, /function publishSimulationState\(state\)/);
+          assert.match(simulator, /const timeoutMs = normalizedMethod === 'GET'/);
+          assert.match(simulator, /controller.abort\(\)/);
+          assert.match(simulator, /Симулятор не ответил за/);
           assert.match(simulator, /nevz:simulation-state/);
           assert.match(simulator, /window\.nevzGetEffectiveOperations/);
           assert.match(adminMain, /window\.addEventListener\('nevz:simulation-state'/);
