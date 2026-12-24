@@ -6,6 +6,7 @@ from .gap_detector import GapDetector
 from .gap_bridger import GapBridger
 from typing import Dict, List, Optional, Any
 from datetime import datetime
+from time import perf_counter
 import logging
 
 logger = logging.getLogger(__name__)
@@ -104,8 +105,25 @@ class AIEngine:
                 "status": t.get("status"),
             })
 
+        stage_started = perf_counter()
+        logger.info("[AI-PLAN] stage=dependency_diagnostics started tasks=%d", len(tasks))
         gap_report = self.gap_detector.detect(ops_for_gaps)
+        logger.info(
+            "[AI-PLAN] stage=dependency_diagnostics completed seconds=%.2f gaps=%d components=%d",
+            perf_counter() - stage_started,
+            gap_report.get("total", 0),
+            gap_report.get("components_count", 0),
+        )
+
+        stage_started = perf_counter()
+        logger.info("[AI-PLAN] stage=gap_bridging started")
         bridge = self.gap_bridger.propose(ops_for_gaps, gap_report.get("gaps", []))
+        logger.info(
+            "[AI-PLAN] stage=gap_bridging completed seconds=%.2f proposals=%d auto=%d",
+            perf_counter() - stage_started,
+            bridge.get("count", 0),
+            len(bridge.get("auto_apply") or []),
+        )
 
         if bridge.get("auto_apply"):
             ops_for_gaps = self.gap_bridger.apply_links(ops_for_gaps, bridge["auto_apply"])
@@ -155,9 +173,19 @@ class AIEngine:
                 "setup_time": t.get("setup_time", 0),
             })
 
+        stage_started = perf_counter()
+        logger.info("[AI-PLAN] stage=path_search started nodes=%d", len(operations))
+        # Dependency gaps have already been analyzed and bridged above.
+        # Re-running the path finder's own bridge pass rebuilt the full graph
+        # once for every auto-applied edge and duplicated the same analysis.
         path_result = self.path_finder.find_best_paths(
             operations=operations,
-            auto_bridge=True,
+            auto_bridge=False,
+        )
+        logger.info(
+            "[AI-PLAN] stage=path_search completed seconds=%.2f paths=%d",
+            perf_counter() - stage_started,
+            len(path_result.get("paths") or []),
         )
 
         if path_result.get("bridges_applied", 0) > 0:
