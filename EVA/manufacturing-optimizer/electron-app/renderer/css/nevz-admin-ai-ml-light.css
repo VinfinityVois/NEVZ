@@ -2037,3 +2037,52 @@ html[data-theme="light"] #ai-tab #ai-qwen #qwenStatus.qwen-status[data-state="in
   max-height: none !important;
   overflow-y: auto !important;
 }
+
+
+/* Specificity guard: supersede earlier theme-scoped 432px diagnostic rules. */
+html[data-theme="light"] #ai-optimization .nevz-ai-diag-rec-row,
+html[data-theme="dark"] #ai-optimization .nevz-ai-diag-rec-row {
+  grid-template-rows: auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  align-items: stretch !important;
+}
+html[data-theme="light"] #ai-optimization .nevz-ai-diag-rec-row > .nevz-ai-diag-grid,
+html[data-theme="dark"] #ai-optimization .nevz-ai-diag-rec-row > .nevz-ai-diag-grid {
+  grid-template-rows: repeat(2, auto) !important;
+  grid-auto-rows: auto !important;
+  align-content: start !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+html[data-theme="light"] #ai-optimization .nevz-ai-diag-rec-row .nevz-ai-diag-card,
+html[data-theme="dark"] #ai-optimization .nevz-ai-diag-rec-row .nevz-ai-diag-card {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  align-self: stretch !important;
+  overflow: visible !important;
+}
+html[data-theme="light"] #ai-optimization .nevz-ai-diag-rec-row .nevz-ai-diag-card > .nevz-ai-section-body,
+html[data-theme="dark"] #ai-optimization .nevz-ai-diag-rec-row .nevz-ai-diag-card > .nevz-ai-section-body {
+  flex: 0 0 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+html[data-theme="light"] #ai-optimization .nevz-ai-diag-rec-row > .nevz-ai-rec-card,
+html[data-theme="dark"] #ai-optimization .nevz-ai-diag-rec-row > .nevz-ai-rec-card {
+  align-self: stretch !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+html[data-theme="light"] #ai-optimization .nevz-ai-diag-rec-row .nevz-ai-rec-card-inner,
+html[data-theme="dark"] #ai-optimization .nevz-ai-diag-rec-row .nevz-ai-rec-card-inner {
+  height: auto !important;
+  min-height: 0 !important;
+  flex: 1 1 auto !important;
+}
