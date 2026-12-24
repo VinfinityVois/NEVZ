@@ -1,4 +1,4 @@
-/* Ensure design assets + ops/schedule/messages + logo */
+/* Ensure design assets + ops/schedule/messages + logo PNG + notif width */
 (function () {
   var css = [
     'css/nevz-admin-dashboard-light.css',
@@ -11,7 +11,8 @@
     'css/nevz-admin-settings-light.css',
     'css/nevz-admin-schedule-light.css',
     'css/nevz-admin-messages-light.css',
-    'css/nevz-admin-sidebar-light-fix.css'
+    'css/nevz-admin-sidebar-light-fix.css',
+    'css/nevz-admin-notifications-fix.css'
   ];
   css.forEach(function (href) {
     if (document.querySelector('link[href="' + href + '"]')) return;
@@ -32,12 +33,15 @@
   loadScript('js/nevz-admin-reports-enhance.js');
 
   function swapLogo() {
-    var img = document.querySelector('.logo-icon, .sidebar-header img, img[alt="MfgOptimizer"]');
-    if (img) {
-      img.src = 'assets/icons/mfgoptimizer-logo.svg';
-      img.onerror = function () { this.onerror = null; this.src = 'assets/icons/mfgoptimizer-logo.png'; };
+    var sel = '.logo-icon, .sidebar-header img, img[alt="MfgOptimizer"], .login-header img, .logo-wrapper img';
+    document.querySelectorAll(sel).forEach(function (img) {
+      img.src = 'assets/icons/mfgoptimizer-logo.png';
+      img.onerror = function () {
+        this.onerror = null;
+        this.src = 'assets/icons/app-icon.png';
+      };
       img.style.objectFit = 'contain';
-    }
+    });
   }
 
   function ensureOpsSummary() {

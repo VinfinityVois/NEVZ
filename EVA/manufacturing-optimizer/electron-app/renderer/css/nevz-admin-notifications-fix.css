@@ -1,0 +1,48 @@
+/* Notifications: compact toast, NOT full-screen width */
+.notifications-container,
+#notificationsContainer {
+  position: fixed !important;
+  top: 16px !important;
+  right: 16px !important;
+  left: auto !important;
+  bottom: auto !important;
+  width: auto !important;
+  max-width: 380px !important;
+  min-width: 0 !important;
+  z-index: 10000 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-end !important;
+  gap: 10px !important;
+  pointer-events: none !important;
+  box-sizing: border-box !important;
+}
+.notifications-container > *,
+#notificationsContainer > * {
+  pointer-events: auto !important;
+}
+.notification,
+.notifications-container .notification,
+#notificationsContainer .notification {
+  width: 360px !important;
+  max-width: min(360px, calc(100vw - 32px)) !important;
+  min-width: 280px !important;
+  box-sizing: border-box !important;
+  flex: 0 0 auto !important;
+  align-self: flex-end !important;
+  margin-left: auto !important;
+  left: auto !important;
+  right: 0 !important;
+}
+.notif-wrap .notif-dropdown,
+.notif-wrap .notifications-panel,
+#btnNotifPanel + .notif-panel,
+.notif-panel {
+  position: absolute !important;
+  top: calc(100% + 8px) !important;
+  right: 0 !important;
+  left: auto !important;
+  width: 360px !important;
+  max-width: min(360px, calc(100vw - 24px)) !important;
+  z-index: 5000 !important;
+}
