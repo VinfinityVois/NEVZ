@@ -117,11 +117,11 @@
     window.addEventListener('nevz:admin-data-updated', render);
     window.addEventListener('nevz:simulation-state', (event) => {
       const state = event.detail?.state;
+      render();
       if (state && state.state !== 'stopped') {
         setText('aiLiveDataMeta', 'Источник: виртуальная симуляция · время ' +
           (state.virtual_time ? new Date(state.virtual_time).toLocaleString('ru-RU') : '—'));
       }
-      render();
     });
     window.addEventListener('nevz:calendar-plan-updated', (event) => {
       const plan = event.detail?.plan || window.productionCalendarManager?.lastPlan;
