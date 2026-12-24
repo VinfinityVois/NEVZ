@@ -22,6 +22,19 @@ const AdminState = {
 
 const selectedOperationIds = new Set(); // Multi-select for bulk operation actions.
 
+// Shared operation/filter caches are initialized before any bootstrap or
+// DOMContentLoaded callback can read or assign them.
+let currentPage = 1;
+let pageSize = 25;
+let totalOperations = 0;
+let allOperationsCache = [];
+let filteredOperationsCache = [];
+let currentFilters = {
+    search: '',
+    status: '',
+    brigade: ''
+};
+
 const PeerPicker = {
   items: [],      // { key, type, id, name, meta }
   filter: 'all',
@@ -2374,18 +2387,8 @@ function selectOperation(id) {
 
 function editSelectedOperation() { if (AdminState.selectedOperation) openOperationModal(AdminState.selectedOperation); }
 
-// 
-// Переменные пагинации
-let currentPage = 1;
-let pageSize = 25;
-let totalOperations = 0;
-let allOperationsCache = [];        // Оригинальный кэш ВСЕХ операций (никогда не меняется)
-let filteredOperationsCache = [];   // Отфильтрованный кэш (меняется при фильтрации)
-let currentFilters = {              // Текущие фильтры
-    search: '',
-    status: '',
-    brigade: ''
-};
+// Operation cache state is declared at the top of this module so bootstrap
+// and DOMContentLoaded callbacks cannot encounter a temporal-dead-zone read.
 
 
 async function loadOperationsPage(page) {
