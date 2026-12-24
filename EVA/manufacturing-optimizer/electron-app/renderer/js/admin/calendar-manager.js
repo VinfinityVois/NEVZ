@@ -814,7 +814,8 @@ export class ProductionCalendarManager {
       start_date: response.plan.start,
       end_date: response.plan.end
     };
-    const scheduleResult = { ...response, plan: updatedPlan, persisted: false };
+    const scheduleResult = { ...response, plan: updatedPlan };
+    scheduleResult.persisted = false;
     this.lastSchedule = scheduleResult;
     this.lastPlan = updatedPlan;
     if (window.aiPanel) window.aiPanel.lastPlan = updatedPlan;
