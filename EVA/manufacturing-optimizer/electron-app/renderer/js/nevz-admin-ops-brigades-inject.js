@@ -1,4 +1,4 @@
-/* Ensure design assets + ops/schedule/messages + logo PNG + notif width */
+/* Ensure design assets + ops/schedule/messages + logo PNG + notif force */
 (function () {
   var css = [
     'css/nevz-admin-dashboard-light.css',
@@ -31,6 +31,7 @@
   loadScript('js/nevz-admin-settings-enhance.js');
   loadScript('js/nevz-admin-schedule-enhance.js');
   loadScript('js/nevz-admin-reports-enhance.js');
+  loadScript('js/nevz-admin-notifications-force.js');
 
   function swapLogo() {
     var sel = '.logo-icon, .sidebar-header img, img[alt="MfgOptimizer"], .login-header img, .logo-wrapper img';
