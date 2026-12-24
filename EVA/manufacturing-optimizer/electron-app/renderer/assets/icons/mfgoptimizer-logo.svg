@@ -1,24 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
   <defs>
-    <linearGradient id="gBlue" x1="20" y1="110" x2="90" y2="20" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#1D4ED8"/>
-      <stop offset="1" stop-color="#2563EB"/>
+    <linearGradient id="gear" x1="40" y1="220" x2="180" y2="40" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1E3A8A"/>
+      <stop offset="0.45" stop-color="#1D4ED8"/>
+      <stop offset="1" stop-color="#3B82F6"/>
     </linearGradient>
-    <linearGradient id="gCyan" x1="50" y1="90" x2="118" y2="10" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#22D3EE"/>
+    <linearGradient id="line" x1="80" y1="200" x2="230" y2="40" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#06B6D4"/>
       <stop offset="1" stop-color="#67E8F9"/>
     </linearGradient>
   </defs>
-  <path fill="url(#gBlue)" d="M64 18c3.2 0 5.6 2.2 6.2 5.2l1.2 5.8c1.5.5 2.9 1.2 4.2 2l5.2-2.8c2.7-1.4 6-.5 7.5 2.1l4.2 7.3c1.5 2.6.7 5.9-1.8 7.5l-4.8 3.1c.2 1.5.3 3 .3 4.5s-.1 3-.3 4.5l4.8 3.1c2.5 1.6 3.3 4.9 1.8 7.5l-4.2 7.3c-1.5 2.6-4.8 3.5-7.5 2.1l-5.2-2.8c-1.3.8-2.7 1.5-4.2 2l-1.2 5.8C69.6 107.8 67.2 110 64 110s-5.6-2.2-6.2-5.2l-1.2-5.8c-1.5-.5-2.9-1.2-4.2-2l-5.2 2.8c-2.7 1.4-6 .5-7.5-2.1l-4.2-7.3c-1.5-2.6-.7-5.9 1.8-7.5l4.8-3.1c-.2-1.5-.3-3-.3-4.5s.1-3 .3-4.5l-4.8-3.1c-2.5-1.6-3.3-4.9-1.8-7.5l4.2-7.3c1.5-2.6 4.8-3.5 7.5-2.1l5.2 2.8c1.3-.8 2.7-1.5 4.2-2l1.2-5.8C58.4 20.2 60.8 18 64 18z"/>
-  <circle cx="64" cy="64" r="22" fill="#0B1220"/>
-  <path fill="#2563EB" d="M38 78V52l14-12h8v38H38zm20 0V48h18v30H58zm20 0V56h8l8 10v12H78z"/>
-  <rect x="42" y="34" width="4" height="14" rx="1" fill="#1D4ED8"/>
-  <rect x="48" y="28" width="5" height="20" rx="1" fill="#1D4ED8"/>
-  <rect x="55" y="32" width="4" height="16" rx="1" fill="#1D4ED8"/>
-  <path d="M52 92c8-10 16-18 24-22 10-5 20-6 28-4" stroke="url(#gCyan)" stroke-width="4" stroke-linecap="round" fill="none"/>
-  <circle cx="52" cy="92" r="4.5" fill="#22D3EE"/>
-  <circle cx="66" cy="78" r="4.5" fill="#22D3EE"/>
-  <circle cx="80" cy="68" r="4.5" fill="#22D3EE"/>
-  <circle cx="96" cy="62" r="5" fill="#67E8F9"/>
-  <circle cx="110" cy="58" r="6" fill="#A5F3FC"/>
+  <path fill="url(#gear)" d="M128 28c6.2 0 11 4.4 12.2 10.3l2.4 11.4c2.9 1 5.7 2.3 8.3 3.9l10.2-5.5c5.3-2.8 11.8-1 14.8 4.1l8.3 14.3c3 5.1 1.4 11.6-3.6 14.7l-9.4 6.1c.4 2.9.6 5.9.6 8.9s-.2 6-.6 8.9l9.4 6.1c5 3.1 6.6 9.6 3.6 14.7l-8.3 14.3c-3 5.1-9.5 6.9-14.8 4.1l-10.2-5.5c-2.6 1.6-5.4 2.9-8.3 3.9l-2.4 11.4c-1.2 5.9-6 10.3-12.2 10.3s-11-4.4-12.2-10.3l-2.4-11.4c-2.9-1-5.7-2.3-8.3-3.9l-10.2 5.5c-5.3 2.8-11.8 1-14.8-4.1l-8.3-14.3c-3-5.1-1.4-11.6 3.6-14.7l9.4-6.1c-.4-2.9-.6-5.9-.6-8.9s.2-6 .6-8.9l-9.4-6.1c-5-3.1-6.6-9.6-3.6-14.7l8.3-14.3c3-5.1 9.5-6.9 14.8-4.1l10.2 5.5c2.6-1.6 5.4-2.9 8.3-3.9l2.4-11.4C117 32.4 121.8 28 128 28z"/>
+  <circle cx="128" cy="128" r="46" fill="#07101f"/>
+  <path fill="#2563EB" d="M78 156V106l28-24h16v74H78zm40 0V98h36v58H118zm40 0V112h16l16 20v24H158z"/>
+  <rect x="86" y="70" width="7" height="28" rx="2" fill="#1D4ED8"/>
+  <rect x="98" y="58" width="9" height="40" rx="2" fill="#1D4ED8"/>
+  <rect x="112" y="66" width="7" height="32" rx="2" fill="#1D4ED8"/>
+  <path d="M96 188c18-22 36-40 54-48 22-10 44-12 62-8" stroke="url(#line)" stroke-width="7" stroke-linecap="round" fill="none"/>
+  <circle cx="96" cy="188" r="9" fill="#22D3EE"/>
+  <circle cx="124" cy="156" r="9" fill="#22D3EE"/>
+  <circle cx="152" cy="136" r="9" fill="#22D3EE"/>
+  <circle cx="184" cy="124" r="10" fill="#67E8F9"/>
+  <circle cx="218" cy="116" r="12" fill="#A5F3FC"/>
 </svg>
