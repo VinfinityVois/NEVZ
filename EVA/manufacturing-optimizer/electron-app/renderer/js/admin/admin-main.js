@@ -8044,6 +8044,7 @@ async function runOptimization() {
             : AdminState.operations) || [];
 
         if (!ops2.length) {
+          if (aiStatus) aiStatus.textContent = 'Нет операций для оптимизации.';
           showNotification(
             'Внимание',
             'Нет операций для оптимизации. Откройте «Операции» или импорт.',
@@ -8056,10 +8057,21 @@ async function runOptimization() {
         setOptimizationStage('AI оптимизация: подготовлено ' + ops2.length.toLocaleString('ru-RU') + ' операций. Проверка календарей смен…');
 
         const beforeOpt = captureOpsSnapshot('before_optimize');
-
-        const calendarOptions = await productionCalendarManager.getOptimizationOptions(
-          AdminState.brigades || []
-        );
+        let calendarOptions = {};
+        try {
+          calendarOptions = await productionCalendarManager.getOptimizationOptions(
+            AdminState.brigades || []
+          );
+        } catch (calendarOptionsError) {
+          console.warn('[AI optimization] calendar options unavailable; continue without shift constraints:', calendarOptionsError);
+          showNotification(
+            'Календарные ограничения',
+            'Не удалось прочитать календари смен. Базовый AI-расчёт продолжится без календарных ограничений: ' +
+              (calendarOptionsError.message || String(calendarOptionsError)),
+            'warning'
+          );
+          setOptimizationStage('AI оптимизация: календарь смен недоступен. Продолжаем базовый расчёт…');
+        }
         setOptimizationStage('AI оптимизация: подготовка графа операций и бригад…');
         const result = await aiPanel.runOptimization(
           ops2,
