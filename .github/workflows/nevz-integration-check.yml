@@ -168,6 +168,7 @@ jobs:
           const tokens = fs.readFileSync(`${renderer}/css/nevz-admin-design-system.css`, 'utf8');
           const responsive = fs.readFileSync(`${renderer}/js/admin/nevz-responsive-ui.js`, 'utf8');
           const adminMain = fs.readFileSync(`${renderer}/js/admin/admin-main.js`, 'utf8');
+          const dashboardLayout = fs.readFileSync(`${renderer}/css/nevz-admin-final-layout-fixes.css`, 'utf8');
           const simulator = fs.readFileSync(`${renderer}/js/admin/production-simulator.js`, 'utf8');
           const liveSimulator = fs.readFileSync('python-backend/production/live_simulator.py', 'utf8');
           const calendarView = fs.readFileSync(`${renderer}/js/admin/brigade-schedule-calendar.js`, 'utf8');
@@ -360,6 +361,11 @@ jobs:
           assert.match(aiEngine, /\[AI-PLAN\] stage=path_search completed/);
           assert.match(aiGapBridger, /bisect_left\(numeric_values, t\)/);
           assert.match(aiGapBridger, /by_drawing = defaultdict\(list\)/);
+          assert.ok(adminMain.indexOf('let allOperationsCache = []') < adminMain.indexOf('function applyBootstrapCache'), 'operation cache must initialize before bootstrap callbacks');
+          assert.ok(adminMain.indexOf('let filteredOperationsCache = []') < adminMain.indexOf('function applyBootstrapCache'), 'filtered cache must initialize before bootstrap callbacks');
+          assert.match(dashboardLayout, /grid-template-columns: minmax\\(0, 340px\\) minmax\\(0, 1fr\\) !important/);
+          assert.match(dashboardLayout, /charts-row > \\.chart-card:nth-child\\(2\\)[\\s\\S]*?width: 100% !important/);
+          assert.match(dashboardLayout, /@media \\(max-width: 980px\\)/);
           assert.match(simulator, /function clampPercent\(value\)/);
           assert.match(simulator, /progressBar\.setAttribute\('aria-valuenow'/);
           assert.match(simulator, /if \(actionBusy\) return null/);
