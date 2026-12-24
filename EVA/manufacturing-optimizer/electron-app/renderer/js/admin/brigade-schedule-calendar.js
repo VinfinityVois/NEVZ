@@ -632,10 +632,31 @@
     host.addEventListener('dragend',function () {
       state.drag = null; host.querySelectorAll('.is-drop-target').forEach(function (el) { el.classList.remove('is-drop-target'); });
     });
-    host.querySelector('[data-build-plan]').addEventListener('click',async function () {
-      var mgr = manager(); if (!mgr || !mgr.preview) return;
+    host.querySelector('[data-build-plan]').addEventListener('click',async function (event) {
+      var button = event.currentTarget;
+      var mgr = manager();
+      if (!mgr || typeof mgr.preview !== 'function') {
+        showMessage('Модуль календарного планирования не загружен. Перезагрузите административную панель.','error');
+        return;
+      }
+      if (button.disabled) return;
+      button.disabled = true;
+      button.textContent = 'Построение…';
       showMessage('Рассчитываем расписание по календарям и правилам операций…','info');
-      await mgr.preview(); await refresh();
+      try {
+        var result = await mgr.preview();
+        if (!result || !Array.isArray(result.tasks) || !result.tasks.length) {
+          showMessage('Расписание не построено. Подробная причина указана в статусе вкладки «Календарь производства».','error');
+          return;
+        }
+        await refresh();
+      } catch (error) {
+        console.error('[BrigadeSchedule] Не удалось построить календарь:',error);
+        showMessage(error.message || 'Не удалось построить календарь.','error');
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Рассчитать календарь';
+      }
     });
   }
   async function refresh() {
