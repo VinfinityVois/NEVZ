@@ -29,6 +29,7 @@ REFERENCE_DAY = date.today()
 HISTORICAL_DAYS = 14
 PLANNING_HORIZON_DAYS = 90
 
+# По две специализированные бригады на каждый из шести постов.
 BRIGADES = [
     ("Бригада тележечного оборудования", "Монтаж и обслуживание тележечных узлов", 8, 0.94, "high"),
     ("Бригада механической сборки", "Механическая сборка и подгонка узлов", 10, 0.91, "high"),
@@ -36,6 +37,12 @@ BRIGADES = [
     ("Бригада пневматики", "Пневматические системы и трубопроводы", 6, 0.89, "medium"),
     ("Бригада ОТК", "Контроль качества и приемочные испытания", 5, 0.98, "critical"),
     ("Бригада отделочных работ", "Подготовка и отделка поверхностей", 7, 0.87, "medium"),
+    ("Бригада сборки тележек", "Вторая сменная команда сборки тележечных узлов", 8, 0.92, "high"),
+    ("Бригада механической обработки", "Токарная, фрезерная обработка и подгонка", 8, 0.90, "high"),
+    ("Бригада кабельных систем", "Кабельные трассы, жгуты и электрические соединения", 8, 0.93, "critical"),
+    ("Бригада гидравлики", "Гидравлические узлы, трубопроводы и испытания", 6, 0.90, "medium"),
+    ("Бригада испытаний", "Функциональные и приемочные испытания", 6, 0.97, "critical"),
+    ("Бригада маркировки и упаковки", "Маркировка, комплектование и финальная подготовка", 6, 0.89, "medium"),
 ]
 
 WORKER_NAMES = [
@@ -47,6 +54,14 @@ WORKER_NAMES = [
     "Романов Владислав Сергеевич", "Соколов Тимофей Андреевич", "Титов Арсений Олегович",
     "Уваров Константин Игоревич", "Фомин Ярослав Денисович", "Харитонов Олег Петрович",
     "Цветков Матвей Сергеевич", "Чернов Владимир Андреевич", "Широков Евгений Павлович",
+    "Баранов Андрей Михайлович", "Борисов Кирилл Сергеевич", "Волков Дмитрий Павлович",
+    "Гончаров Игорь Алексеевич", "Гусев Роман Викторович", "Данилов Артём Сергеевич",
+    "Дорофеев Павел Николаевич", "Зорин Михаил Игоревич", "Карпов Денис Олегович",
+    "Киселёв Евгений Андреевич", "Комаров Никита Валерьевич", "Крылов Олег Сергеевич",
+    "Макаров Матвей Викторович", "Медведев Алексей Юрьевич", "Назаров Тимур Павлович",
+    "Осипов Сергей Ильич", "Панфилов Арсений Максимович", "Рыбаков Владислав Петрович",
+    "Савельев Максим Евгеньевич", "Сидоров Кирилл Дмитриевич", "Смирнов Даниил Андреевич",
+    "Тарасов Иван Валерьевич", "Федоров Антон Сергеевич", "Яковлев Артём Олегович",
 ]
 
 OPERATION_TEMPLATES = [
@@ -86,7 +101,7 @@ def build_demo_calendar_config() -> dict:
     return {
         "plant_calendar": plant,
         "post_calendars": {str(post): clone(plant) for post in range(1, 7)},
-        "brigade_calendars": {str(brigade): clone(plant) for brigade in range(1, 7)},
+        "brigade_calendars": {str(brigade): clone(plant) for brigade in range(1, len(BRIGADES) + 1)},
         "equipment_calendars": {},
         "maintenance": [
             {"resource_key": "post:3", "start": (datetime.combine(REFERENCE_DAY + timedelta(days=8), datetime.min.time()) + timedelta(hours=8)).isoformat(), "end": (datetime.combine(REFERENCE_DAY + timedelta(days=8), datetime.min.time()) + timedelta(hours=10)).isoformat()},
@@ -133,7 +148,7 @@ def main() -> int:
                 ("reference_day", REFERENCE_DAY.isoformat()),
                 ("planning_horizon_days", str(PLANNING_HORIZON_DAYS)),
                 ("shift_count", "6"),
-                ("description", f"Синтетический сценарий NEVZ: 6 постов × 6 смен; {HISTORICAL_DAYS} дней истории и {PLANNING_HORIZON_DAYS} дней плана; не является фактической производственной статистикой НЭВЗ."),
+                ("description", f"Синтетический сценарий NEVZ: 6 постов × 6 смен, 12 бригад, 48 работников; {HISTORICAL_DAYS} дней истории и {PLANNING_HORIZON_DAYS} дней плана; не является фактической производственной статистикой НЭВЗ."),
             ],
         )
 
@@ -151,20 +166,21 @@ def main() -> int:
         for index, name in enumerate(WORKER_NAMES):
             brigade_name = brigade_names[index % len(brigade_names)]
             brigade_id = brigade_ids[brigade_name]
-            position = (
-                "Контролер ОТК" if brigade_name.endswith("ОТК") else
-                "Электромонтажник" if "электрического" in brigade_name else
-                "Слесарь-сборщик" if "сборки" in brigade_name else
-                "Слесарь-монтажник"
-            )
-            skills = {
-                "Бригада тележечного оборудования": ["тележечное оборудование", "монтаж"],
-                "Бригада механической сборки": ["механическая сборка", "подгонка"],
-                "Бригада электрического монтажа": ["электромонтаж", "электрические испытания"],
-                "Бригада пневматики": ["пневматика", "трубопроводы"],
-                "Бригада ОТК": ["контроль качества", "испытания"],
-                "Бригада отделочных работ": ["подготовка поверхности", "отделка"],
-            }[brigade_name]
+            brigade_profiles = {
+                "Бригада тележечного оборудования": ("Слесарь-монтажник", ["тележечное оборудование", "монтаж"]),
+                "Бригада механической сборки": ("Слесарь-сборщик", ["механическая сборка", "подгонка"]),
+                "Бригада электрического монтажа": ("Электромонтажник", ["электромонтаж", "электрические испытания"]),
+                "Бригада пневматики": ("Слесарь-монтажник", ["пневматика", "трубопроводы"]),
+                "Бригада ОТК": ("Контролер ОТК", ["контроль качества", "испытания"]),
+                "Бригада отделочных работ": ("Отделочник", ["подготовка поверхности", "отделка"]),
+                "Бригада сборки тележек": ("Слесарь-сборщик", ["сборка тележек", "ходовые части"]),
+                "Бригада механической обработки": ("Оператор станков", ["токарная обработка", "фрезерование"]),
+                "Бригада кабельных систем": ("Электромонтажник", ["кабельные системы", "электрические жгуты"]),
+                "Бригада гидравлики": ("Слесарь-гидравлик", ["гидравлика", "герметичность"]),
+                "Бригада испытаний": ("Инженер-испытатель", ["функциональные испытания", "приемка"]),
+                "Бригада маркировки и упаковки": ("Комплектовщик", ["маркировка", "упаковка"]),
+            }
+            position, skills = brigade_profiles[brigade_name]
             status = "busy" if index % 5 == 0 else ("online" if index % 5 in (1, 2) else "offline")
             worker_cursor = conn.execute(
                 """INSERT INTO workers(name, position, role, brigade_id, skills, status,
@@ -176,9 +192,9 @@ def main() -> int:
 
         # Группы и связи нужны для проверки UI управления ресурсами.
         group_specs = [
-            ("Группа тележечного оборудования", "Специализированные бригады постов 1–2", brigade_names[0:2]),
-            ("Группа монтажа систем", "Электромонтаж и пневматика · посты 3–4", brigade_names[2:4]),
-            ("Группа контроля и отделки", "ОТК и отделочные работы · посты 5–6", brigade_names[4:6]),
+            ("Группа тележечного оборудования", "Две пары бригад постов 1–2", [brigade_names[0], brigade_names[6], brigade_names[1], brigade_names[7]]),
+            ("Группа монтажа систем", "Электромонтаж, кабельные системы, пневматика и гидравлика", [brigade_names[2], brigade_names[8], brigade_names[3], brigade_names[9]]),
+            ("Группа контроля и отделки", "ОТК, испытания, отделка и маркировка", [brigade_names[4], brigade_names[10], brigade_names[5], brigade_names[11]]),
         ]
         for group_name, group_description, members in group_specs:
             group_cursor = conn.execute(
@@ -192,7 +208,7 @@ def main() -> int:
             )
 
         # Несколько отдельных задач и записей расписания для старого рабочего места бригады.
-        for brigade_id in range(1, 7):
+        for brigade_id in range(1, len(BRIGADES) + 1):
             worker_id = workers_by_brigade[brigade_id][0]
             conn.execute(
                 """INSERT INTO brigade_tasks(
@@ -229,6 +245,14 @@ def main() -> int:
             conn.execute("ALTER TABLE operations ADD COLUMN shift_id TEXT")
         operation_number = 200000
         previous_by_post = {post: None for post in range(1, 7)}
+        brigade_pairs_by_post = {
+            1: (brigade_ids["Бригада тележечного оборудования"], brigade_ids["Бригада сборки тележек"]),
+            2: (brigade_ids["Бригада механической сборки"], brigade_ids["Бригада механической обработки"]),
+            3: (brigade_ids["Бригада электрического монтажа"], brigade_ids["Бригада кабельных систем"]),
+            4: (brigade_ids["Бригада пневматики"], brigade_ids["Бригада гидравлики"]),
+            5: (brigade_ids["Бригада ОТК"], brigade_ids["Бригада испытаний"]),
+            6: (brigade_ids["Бригада отделочных работ"], brigade_ids["Бригада маркировки и упаковки"]),
+        }
         for day_index in range(-HISTORICAL_DAYS, PLANNING_HORIZON_DAYS):
             work_date = REFERENCE_DAY + timedelta(days=day_index)
             for shift_index in range(6):
@@ -241,6 +265,7 @@ def main() -> int:
                     is_in_progress = day_index == 0 and shift_index == 0 and post in (2, 4, 5)
 
                     # Вариативность нужна для проверки загрузки, очередей и аналитических графиков.
+                    assigned_brigade_id = brigade_pairs_by_post[post][shift_index % 2]
                     people_count = rng.choice((2, 3, 4))
                     duration_hours = round(rng.uniform(2.4, 3.8), 2)
                     labor_hours = round(duration_hours * people_count, 2)
@@ -282,7 +307,7 @@ def main() -> int:
                             post, number,
                             json.dumps([previous_number] if previous_number is not None else []),
                             "[]", f"{title} · {work_date.isoformat()} · смена {shift_index + 1}",
-                            f"NEVZ-DEMO-POST-{post}", labor_hours, people_count, duration_hours, post,
+                            f"NEVZ-DEMO-POST-{post}", labor_hours, people_count, duration_hours, assigned_brigade_id,
                             f"Производственный сектор {post}", time_reserve,
                             "completed" if is_completed else ("in_progress" if is_in_progress else "pending"), priority,
                             shift_start.isoformat(timespec="seconds"),
@@ -290,7 +315,7 @@ def main() -> int:
                             actual_start.isoformat(timespec="seconds") if actual_start else None,
                             actual_end.isoformat(timespec="seconds") if actual_end else None,
                             json.dumps(
-                                rng.sample(workers_by_brigade[post], k=min(people_count, len(workers_by_brigade[post])))
+                                rng.sample(workers_by_brigade[assigned_brigade_id], k=min(people_count, len(workers_by_brigade[assigned_brigade_id])))
                                 if is_in_progress else [],
                             ), note, f"S{shift_index + 1}",
                         ),
@@ -355,7 +380,7 @@ def main() -> int:
         for key, value in counts.items():
             print(f"     {key}: {value}")
         print(f"     calendar_config: {DEMO_CALENDAR}")
-        print(f"     Горизонт: {HISTORICAL_DAYS} дней истории + {PLANNING_HORIZON_DAYS} дней плана; 6 постов × 6 смен")
+        print(f"     Горизонт: {HISTORICAL_DAYS} дней истории + {PLANNING_HORIZON_DAYS} дней плана; 6 постов × 6 смен; 12 бригад × 4 сотрудника")
         print("     Тип данных: synthetic_demo (синтетические, не производственные факты)")
         print("     Рабочая manufacturing.db не затрагивалась.")
         return 0
