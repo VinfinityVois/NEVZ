@@ -225,6 +225,31 @@ def test_demo_enrichment_preserves_a_manual_calendar_plan_snapshot(tmp_path):
     assert result["calendar_plan"] == "preserved"
 
 
+def test_demo_enrichment_rebuilds_an_automatically_saved_stale_ai_plan(tmp_path):
+    db_path = tmp_path / "demo" / "manufacturing_demo.db"
+    _make_demo_db(db_path)
+    plan_path = default_plan_path(str(db_path))
+    stale_plan = {
+        "calendar_aware": True,
+        "tasks": [{"id": "T-OLD", "duration_hours": 1.0}],
+        "synthetic_demo": False,
+    }
+    save_calendar_plan(
+        plan_path,
+        stale_plan,
+        {"source": "ai-optimization", "automatically_saved": True},
+    )
+
+    result = enrich_demo_database(db_path)
+
+    latest = load_latest_calendar_plan(plan_path)
+    assert result["calendar_plan"] == "created"
+    assert result["calendar_plan_tasks"] == 252
+    assert latest["metadata"]["schedule_seed_version"] == "2026-12-demo-schedule-v3"
+    assert latest["metadata"]["synthetic_demo"] is True
+    assert len(latest["plan"]["tasks"]) == 252
+
+
 def test_demo_enrichment_refuses_non_demo_paths(tmp_path):
     with pytest.raises(ValueError, match="только data/demo"):
         enrich_demo_database(tmp_path / "production" / "manufacturing.db")
