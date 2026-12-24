@@ -788,7 +788,7 @@ export class ProductionCalendarManager {
     }
   }
 
-  async schedulePlan(plan, operations, brigades = this.lastBrigades || []) {
+  async schedulePlan(plan, operations, brigades = this.lastBrigades || [], options = {}) {
     const loaded = await this.request('GET', '/ai/calendar/config');
     if (!loaded.configured || !loaded.config?.plant_calendar) return null;
     this.config = loaded.config;
@@ -814,7 +814,41 @@ export class ProductionCalendarManager {
       start_date: response.plan.start,
       end_date: response.plan.end
     };
-    const scheduleResult = { ...response, plan: updatedPlan };
+    const scheduleResult = { ...response, plan: updatedPlan, persisted: false };
+    this.lastSchedule = scheduleResult;
+    this.lastPlan = updatedPlan;
+    if (window.aiPanel) window.aiPanel.lastPlan = updatedPlan;
+
+    // An AI optimization is the current working plan, so persist it to the
+    // versioned JSON sidecar. SQLite and production operation rows are untouched.
+    if (options.persist === true) {
+      try {
+        const saved = await this.request('POST', '/ai/calendar/plan/save', {
+          plan: updatedPlan,
+          metadata: {
+            timezone: updatedPlan.calendar_timezone || plantTimezone,
+            planning_horizon_days: this.config.planning_horizon_days || 90,
+            source: options.source || 'ai-optimization',
+            automatically_saved: true
+          }
+        });
+        scheduleResult.persisted = true;
+        scheduleResult.snapshot = saved.snapshot || null;
+        updatedPlan.persisted_snapshot_id = saved.snapshot?.id || null;
+        this.showStatus(
+          `Календарное расписание рассчитано и сохранено: ${updatedPlan.tasks.length} операций. SQLite и исходные операции не изменены.`,
+          'success'
+        );
+      } catch (saveError) {
+        scheduleResult.persisted = false;
+        scheduleResult.persistence_error = saveError.message || String(saveError);
+        this.showStatus(
+          'Расписание рассчитано, но не удалось сохранить последнюю версию: ' + scheduleResult.persistence_error,
+          'warning'
+        );
+      }
+    }
+
     this.lastSchedule = scheduleResult;
     this.lastPlan = updatedPlan;
     if (window.aiPanel) window.aiPanel.lastPlan = updatedPlan;
