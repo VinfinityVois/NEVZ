@@ -26,26 +26,59 @@ from production.plan_store import (  # noqa: E402
     load_latest_calendar_plan,
     save_calendar_plan,
 )
+from production.config_store import (  # noqa: E402
+    default_config_path,
+    load_calendar_config,
+    save_calendar_config,
+)
 
-SEED_VERSION = "2026-12-demo-schedule-v2"
+SEED_VERSION = "2026-12-demo-schedule-v3"
 PLANT_TIMEZONE = timezone(timedelta(hours=3), "Europe/Moscow")
-BACKUP_SUFFIX = ".before-demo-schedule-v2.bak"
+BACKUP_SUFFIX = ".before-demo-schedule-v3.bak"
+ACTIVE_SHIFT_IDS = ("S1", "S2", "S3", "S4")
+
+COMPANION_BRIGADES = (
+    ("Бригада сборки тележек", "Вторая сменная команда сборки тележечных узлов", 8, 0.92, "high",
+     "Слесарь-сборщик", ("сборка тележек", "ходовые части")),
+    ("Бригада механической обработки", "Токарная, фрезерная обработка и подгонка", 8, 0.90, "high",
+     "Оператор станков", ("токарная обработка", "фрезерование")),
+    ("Бригада кабельных систем", "Кабельные трассы, жгуты и электрические соединения", 8, 0.93, "critical",
+     "Электромонтажник", ("кабельные системы", "электрические жгуты")),
+    ("Бригада гидравлики", "Гидравлические узлы, трубопроводы и испытания", 6, 0.90, "medium",
+     "Слесарь-гидравлик", ("гидравлика", "герметичность")),
+    ("Бригада испытаний", "Функциональные и приемочные испытания", 6, 0.97, "critical",
+     "Инженер-испытатель", ("функциональные испытания", "приемка")),
+    ("Бригада маркировки и упаковки", "Маркировка, комплектование и финальная подготовка", 6, 0.89, "medium",
+     "Комплектовщик", ("маркировка", "упаковка")),
+)
+
+COMPANION_WORKERS = (
+    ("Баранов Андрей Михайлович", "Борисов Кирилл Сергеевич", "Волков Дмитрий Павлович", "Гончаров Игорь Алексеевич"),
+    ("Гусев Роман Викторович", "Данилов Артём Сергеевич", "Дорофеев Павел Николаевич", "Зорин Михаил Игоревич"),
+    ("Карпов Денис Олегович", "Киселёв Евгений Андреевич", "Комаров Никита Валерьевич", "Крылов Олег Сергеевич"),
+    ("Макаров Матвей Викторович", "Медведев Алексей Юрьевич", "Назаров Тимур Павлович", "Осипов Сергей Ильич"),
+    ("Панфилов Арсений Максимович", "Рыбаков Владислав Петрович", "Савельев Максим Евгеньевич", "Сидоров Кирилл Дмитриевич"),
+    ("Смирнов Даниил Андреевич", "Тарасов Иван Валерьевич", "Федоров Антон Сергеевич", "Яковлев Артём Олегович"),
+)
 
 GROUP_SPECS = (
     (
         "Группа тележечного оборудования",
-        "Специализированные бригады постов 1–2",
-        ("Бригада тележечного оборудования", "Бригада механической сборки"),
+        "Две сменные пары бригад постов 1–2",
+        ("Бригада тележечного оборудования", "Бригада сборки тележек",
+         "Бригада механической сборки", "Бригада механической обработки"),
     ),
     (
         "Группа монтажа систем",
-        "Электромонтаж и пневматика · посты 3–4",
-        ("Бригада электрического монтажа", "Бригада пневматики"),
+        "Электромонтаж, кабельные системы, пневматика и гидравлика · посты 3–4",
+        ("Бригада электрического монтажа", "Бригада кабельных систем",
+         "Бригада пневматики", "Бригада гидравлики"),
     ),
     (
         "Группа контроля и отделки",
-        "ОТК и отделочные работы · посты 5–6",
-        ("Бригада ОТК", "Бригада отделочных работ"),
+        "ОТК, испытания, отделка и маркировка · посты 5–6",
+        ("Бригада ОТК", "Бригада испытаний",
+         "Бригада отделочных работ", "Бригада маркировки и упаковки"),
     ),
 )
 
@@ -84,6 +117,30 @@ BRIGADE_WORK = {
     "Бригада отделочных работ": (
         "Подготовка поверхности", "Зачистка и обработка", "Грунтование",
         "Финишная отделка", "Контроль покрытия", "Маркировка и передача",
+    ),
+    "Бригада сборки тележек": (
+        "Осмотр тележки", "Сборка рамы", "Монтаж ходовых частей",
+        "Регулировка узлов", "Контроль крепежа", "Передача на испытания",
+    ),
+    "Бригада механической обработки": (
+        "Подготовка заготовок", "Токарная обработка", "Фрезерование",
+        "Сверление и расточка", "Подгонка деталей", "Контроль размеров",
+    ),
+    "Бригада кабельных систем": (
+        "Комплектование кабеля", "Подготовка жгутов", "Прокладка трасс",
+        "Монтаж разъёмов", "Подключение шкафов", "Проверка цепей",
+    ),
+    "Бригада гидравлики": (
+        "Комплектование гидроузлов", "Монтаж трубопроводов", "Установка арматуры",
+        "Подключение приводов", "Проверка герметичности", "Опрессовка",
+    ),
+    "Бригада испытаний": (
+        "Подготовка стенда", "Проверка механики", "Проверка электрики",
+        "Функциональный прогон", "Контроль параметров", "Протокол испытаний",
+    ),
+    "Бригада маркировки и упаковки": (
+        "Проверка комплектности", "Нанесение маркировки", "Подготовка упаковки",
+        "Защита поверхностей", "Комплектование документов", "Передача изделия",
     ),
 }
 
@@ -124,27 +181,131 @@ def _ensure_group(
     return group_id
 
 
+def _ensure_companion_brigades(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]], dict[int, list[dict[str, Any]]]]:
+    """Create missing companion teams and top up each to four workers."""
+    brigade_columns = {row[1] for row in conn.execute("PRAGMA table_info(brigades)")}
+    worker_columns = {row[1] for row in conn.execute("PRAGMA table_info(workers)")}
+    brigades_by_name = {
+        str(row["name"]): dict(row)
+        for row in conn.execute("SELECT * FROM brigades ORDER BY id").fetchall()
+    }
+
+    for name, description, capacity, efficiency, importance, _position, _skills in COMPANION_BRIGADES:
+        if name in brigades_by_name:
+            continue
+        values = {"name": name}
+        optional = {
+            "description": description,
+            "current_load": 0.0,
+            "max_capacity": capacity,
+            "efficiency_rating": efficiency,
+            "importance": importance,
+        }
+        values.update({key: value for key, value in optional.items() if key in brigade_columns})
+        columns = list(values)
+        placeholders = ", ".join("?" for _ in columns)
+        cursor = conn.execute(
+            f"INSERT INTO brigades ({', '.join(columns)}) VALUES ({placeholders})",
+            [values[key] for key in columns],
+        )
+        brigade_id = int(cursor.lastrowid)
+        brigades_by_name[name] = {"id": brigade_id, "name": name}
+
+    for index, (name, description, capacity, efficiency, importance, position, skills) in enumerate(COMPANION_BRIGADES):
+        brigade_id = int(brigades_by_name[name]["id"])
+        current_workers = conn.execute(
+            "SELECT id, name FROM workers WHERE brigade_id = ? ORDER BY id",
+            (brigade_id,),
+        ).fetchall()
+        missing = max(0, 4 - len(current_workers))
+        for worker_index, worker_name in enumerate(COMPANION_WORKERS[index][:missing]):
+            values = {
+                "name": worker_name,
+                "brigade_id": brigade_id,
+                "is_brigadier": 1 if len(current_workers) == 0 and worker_index == 0 else 0,
+                "position": position,
+                "role": "worker",
+                "skills": json.dumps(list(skills), ensure_ascii=False),
+                "status": "online" if worker_index < 3 else "offline",
+                "login": None,
+                "password": None,
+            }
+            values = {key: value for key, value in values.items() if key in worker_columns}
+            columns = list(values)
+            placeholders = ", ".join("?" for _ in columns)
+            conn.execute(
+                f"INSERT INTO workers ({', '.join(columns)}) VALUES ({placeholders})",
+                [values[key] for key in columns],
+            )
+
+    brigade_rows = conn.execute("SELECT id, name FROM brigades ORDER BY id").fetchall()
+    brigades = [dict(row) for row in brigade_rows]
+    workers_by_brigade: dict[int, list[dict[str, Any]]] = {}
+    for brigade in brigades:
+        worker_rows = conn.execute(
+            "SELECT * FROM workers WHERE brigade_id = ? ORDER BY is_brigadier DESC, id",
+            (int(brigade["id"]),),
+        ).fetchall()
+        workers_by_brigade[int(brigade["id"])] = [dict(row) for row in worker_rows]
+    return brigades, workers_by_brigade
+
+
+def _ensure_demo_calendar_profiles(db_path: Path, brigade_ids: list[int]) -> int:
+    """Add missing brigade calendars without discarding existing user profiles."""
+    config_path = default_config_path(str(db_path))
+    config = load_calendar_config(config_path)
+    if not isinstance(config, dict):
+        return 0
+    plant = config.get("plant_calendar")
+    if not isinstance(plant, dict):
+        return 0
+    profiles = config.setdefault("brigade_calendars", {})
+    added = 0
+    for brigade_id in brigade_ids:
+        key = str(brigade_id)
+        if key in profiles:
+            continue
+        profiles[key] = json.loads(json.dumps(plant, ensure_ascii=False))
+        added += 1
+    if added:
+        config.setdefault("allow_brigade_reassignment", True)
+        config.setdefault("inherit_plant_calendar_for_brigades", False)
+        save_calendar_config(config_path, config)
+    return added
+
+
 def _assign_operation_states(
     cursor: sqlite3.Cursor,
     reference_day: date,
-    workers_by_brigade: dict[int, list[int]],
+    workers_by_brigade: dict[int, list[dict[str, Any]]],
 ) -> None:
     day = reference_day.isoformat()
-    in_progress_posts = (1, 2, 4, 5)
-    blocked_posts = (3, 6)
 
-    for post in in_progress_posts:
-        rows = cursor.execute(
-            """SELECT op_number, brigade_id, people_count, start_date
-               FROM operations
-               WHERE date(start_date) = ? AND shift_id = 'S1' AND post = ?""",
-            (day, post),
-        ).fetchall()
-        for row in rows:
-            brigade_id = int(row[1]) if row[1] is not None else post
+    # The demo intentionally exposes a busy in-progress queue and a separate
+    # blocked queue over four current shift slots.
+    cursor.execute(
+        """UPDATE operations
+           SET status = 'pending', actual_start = NULL, actual_end = NULL,
+               assigned_workers = '[]'
+           WHERE date(start_date) = ? AND shift_id IN (?, ?, ?, ?)""",
+        (day, *ACTIVE_SHIFT_IDS),
+    )
+
+    for shift_id in ACTIVE_SHIFT_IDS:
+        for post in (1, 2, 4, 5):
+            row = cursor.execute(
+                """SELECT op_number, brigade_id, people_count, start_date
+                   FROM operations
+                   WHERE date(start_date) = ? AND shift_id = ? AND post = ?
+                   ORDER BY op_number LIMIT 1""",
+                (day, shift_id, post),
+            ).fetchone()
+            if row is None:
+                continue
+            brigade_id = int(row["brigade_id"]) if row["brigade_id"] is not None else post
             crew = workers_by_brigade.get(brigade_id, [])
-            people = max(1, int(row[2] or 1))
-            assigned = crew[:min(people, len(crew))]
+            people = max(1, int(row["people_count"] or 1))
+            assigned = [int(worker["id"]) for worker in crew[:min(people, len(crew))]]
             cursor.execute(
                 """UPDATE operations
                    SET status = 'in_progress',
@@ -152,18 +313,20 @@ def _assign_operation_states(
                        actual_end = NULL,
                        assigned_workers = ?
                    WHERE op_number = ?""",
-                (json.dumps(assigned), int(row[0])),
+                (json.dumps(assigned), int(row["op_number"])),
             )
 
-    for post in blocked_posts:
-        rows = cursor.execute(
-            """SELECT op_number, notes
-               FROM operations
-               WHERE date(start_date) = ? AND shift_id = 'S2' AND post = ?""",
-            (day, post),
-        ).fetchall()
-        for row in rows:
-            note = str(row[1] or "").strip()
+        for post in (3, 6):
+            row = cursor.execute(
+                """SELECT op_number, notes
+                   FROM operations
+                   WHERE date(start_date) = ? AND shift_id = ? AND post = ?
+                   ORDER BY op_number LIMIT 1""",
+                (day, shift_id, post),
+            ).fetchone()
+            if row is None:
+                continue
+            note = str(row["notes"] or "").strip()
             marker = "SYNTHETIC-DEMO-BLOCK"
             if marker not in note:
                 note = (note + " " if note else "") + (
@@ -178,8 +341,10 @@ def _assign_operation_states(
                        assigned_workers = '[]',
                        notes = ?
                    WHERE op_number = ?""",
-                (note, int(row[0])),
+                (note, int(row["op_number"])),
             )
+
+
 
 
 def _populate_schedule(
@@ -188,14 +353,29 @@ def _populate_schedule(
     brigades: list[dict[str, Any]],
     workers_by_brigade: dict[int, list[dict[str, Any]]],
 ) -> int:
-    # Replace only rows created by this migration or the generic v1 demo seed.
+    # Replace only rows created by this demo schedule generator.
     cursor.execute(
         "DELETE FROM brigade_schedule WHERE description LIKE '%SYNTHETIC-DEMO-SCHEDULE-V2%'"
+    )
+    cursor.execute(
+        "DELETE FROM brigade_schedule WHERE description LIKE '%SYNTHETIC-DEMO-SCHEDULE-V3%'"
     )
     cursor.execute(
         "DELETE FROM brigade_schedule WHERE description = ?",
         ("СИНТЕТИЧЕСКАЯ ДЕМО-ЗАПИСЬ расписания.",),
     )
+
+    operation_rows = cursor.execute(
+        """SELECT op_number, brigade_id, shift_id, status, assigned_workers
+           FROM operations
+           WHERE date(start_date) BETWEEN ? AND ?
+             AND status IN ('pending', 'in_progress', 'blocked')""",
+        (reference_day.isoformat(), (reference_day + timedelta(days=6)).isoformat()),
+    ).fetchall()
+    operation_by_slot = {
+        (str(row["shift_id"] or ""), int(row["brigade_id"]), str(row["op_number"])): row
+        for row in operation_rows if row["brigade_id"] is not None
+    }
 
     inserted = 0
     for brigade_index, brigade in enumerate(brigades):
@@ -209,15 +389,11 @@ def _populate_schedule(
 
         for day_offset in range(7):
             work_day = reference_day + timedelta(days=day_offset)
-            # One rotating reserve per brigade and day. Three active workers
-            # each cover two adjacent 4-hour shifts (8 hours per worker/day).
             reserve_index = (day_offset + brigade_index) % len(workers) if workers else None
             active_workers = [
                 worker for index, worker in enumerate(workers)
                 if index != reserve_index
-            ]
-            if not active_workers:
-                active_workers = workers[:]
+            ] or workers[:]
 
             for shift_index, (shift_id, start_time, end_time) in enumerate(SHIFT_SLOTS):
                 worker = active_workers[min(shift_index // 2, len(active_workers) - 1)] if active_workers else None
@@ -225,12 +401,31 @@ def _populate_schedule(
                 title = f"{templates[shift_index]} · {shift_id} ({start_time}–{end_time})"
                 reserve_name = str(workers[reserve_index]["name"]) if reserve_index is not None else "не назначен"
                 worker_name = str(worker["name"]) if worker else "не назначен"
+                status = "pending"
+                assigned_worker_id = worker_id
+                actual_hours = 0.0
+
+                if day_offset == 0:
+                    matching = [
+                        row for row in operation_rows
+                        if str(row["shift_id"] or "") == shift_id
+                        and int(row["brigade_id"] or 0) == brigade_id
+                    ]
+                    if matching:
+                        operation = matching[0]
+                        status = str(operation["status"] or "pending")
+                        worker_ids = _json_int_list(operation["assigned_workers"])
+                        if status == "blocked":
+                            assigned_worker_id = None
+                        elif status == "in_progress" and worker_ids:
+                            assigned_worker_id = worker_ids[0]
+                            actual_hours = 1.0
+
                 description = (
-                    f"SYNTHETIC-DEMO-SCHEDULE-V2 · {shift_id} {start_time}–{end_time}. "
+                    f"SYNTHETIC-DEMO-SCHEDULE-V3 · {shift_id} {start_time}–{end_time}. "
                     f"Исполнитель: {worker_name}. Резерв бригады на день: {reserve_name}. "
                     "Синтетическое учебное расписание, не фактический производственный наряд."
                 )
-                is_current_slot = day_offset == 0 and shift_index == 0
                 cursor.execute(
                     """INSERT INTO brigade_schedule(
                         brigade_id, title, description, scheduled_date, due_date,
@@ -242,12 +437,13 @@ def _populate_schedule(
                         work_day.isoformat(), work_day.isoformat(),
                         "high" if shift_index in (1, 3) else "medium",
                         2 if shift_index in (1, 3) else 3,
-                        "in_progress" if is_current_slot else "pending",
-                        worker_id, 4.0, 1.0 if is_current_slot else 0.0,
+                        status, assigned_worker_id, 4.0, actual_hours,
                     ),
                 )
                 inserted += 1
     return inserted
+
+
 
 
 def _plant_iso(value: str | None) -> str | None:
@@ -287,14 +483,27 @@ def _ensure_demo_calendar_plan(
     if existing is not None:
         existing_plan = existing.get("plan") if isinstance(existing, dict) else {}
         existing_tasks = existing_plan.get("tasks", []) if isinstance(existing_plan, dict) else []
+        metadata = existing.get("metadata") if isinstance(existing, dict) else {}
+        is_demo_snapshot = bool(
+            (isinstance(metadata, dict) and metadata.get("synthetic_demo") is True)
+            or (isinstance(existing_plan, dict) and existing_plan.get("synthetic_demo") is True)
+        )
         if (
             isinstance(existing_plan, dict)
             and existing_plan.get("calendar_aware") is True
             and isinstance(existing_tasks, list)
             and existing_tasks
+            and not is_demo_snapshot
         ):
             return {"status": "preserved", "tasks": len(existing_tasks)}
-        # Keep the older snapshot in history and append a valid calendar-aware demo plan.
+        if (
+            isinstance(metadata, dict)
+            and metadata.get("schedule_seed_version") == SEED_VERSION
+            and isinstance(existing_tasks, list)
+            and len(existing_tasks) == 7 * len(SHIFT_SLOTS) * 12
+        ):
+            return {"status": "preserved", "tasks": len(existing_tasks)}
+        # Old synthetic snapshots stay in archive history; a new v3 snapshot is appended.
 
     schedule_rows = conn.execute(
         """SELECT id, brigade_id, title, description, scheduled_date, due_date,
@@ -302,7 +511,7 @@ def _ensure_demo_calendar_plan(
            FROM brigade_schedule
            WHERE description LIKE ?
            ORDER BY scheduled_date, brigade_id, id""",
-        ("%SYNTHETIC-DEMO-SCHEDULE-V2%",),
+        ("%SYNTHETIC-DEMO-SCHEDULE-V3%",),
     ).fetchall()
     if not schedule_rows:
         raise ValueError("Не найдены строки SYNTHETIC-DEMO-SCHEDULE-V2 для календарного плана")
@@ -419,6 +628,12 @@ def _ensure_demo_calendar_plan(
 
     if not tasks:
         raise ValueError("Календарный план демо-данных не содержит задач с датами")
+    active_task_ids = {str(task["id"]) for task in tasks}
+    for task in tasks:
+        task["dependencies"] = [
+            dependency for dependency in task["dependencies"]
+            if dependency in active_task_ids
+        ]
     tasks.sort(key=lambda item: (item["start"], item["brigade_id"], item["shift_id"]))
     plan = {
         "calendar_aware": True,
@@ -486,6 +701,9 @@ def enrich_demo_database(db_path: str | Path) -> dict[str, int | str]:
                 "blocked": int(conn.execute("SELECT COUNT(*) FROM operations WHERE status='blocked'").fetchone()[0]),
                 "schedule": int(conn.execute("SELECT COUNT(*) FROM brigade_schedule").fetchone()[0]),
                 "groups": int(conn.execute("SELECT COUNT(*) FROM brigade_groups").fetchone()[0]),
+                "brigades": int(conn.execute("SELECT COUNT(*) FROM brigades").fetchone()[0]),
+                "workers": int(conn.execute("SELECT COUNT(*) FROM workers").fetchone()[0]),
+                "calendar_profiles_added": added_calendar_profiles,
                 "calendar_plan": str(calendar_plan["status"]),
                 "calendar_plan_tasks": int(calendar_plan["tasks"]),
             }
@@ -498,20 +716,35 @@ def enrich_demo_database(db_path: str | Path) -> dict[str, int | str]:
         if "shift_id" not in columns:
             conn.execute("ALTER TABLE operations ADD COLUMN shift_id TEXT")
 
-        brigade_rows = conn.execute("SELECT id, name FROM brigades ORDER BY id").fetchall()
-        if len(brigade_rows) < 6:
-            raise ValueError(f"Демо-сценарий ожидает 6 бригад, найдено {len(brigade_rows)}")
-        brigades = [dict(row) for row in brigade_rows[:6]]
-        brigade_ids_by_name = {str(row["name"]): int(row["id"]) for row in brigade_rows}
-        workers_by_brigade: dict[int, list[dict[str, Any]]] = {}
-        for brigade in brigades:
-            worker_rows = conn.execute(
-                """SELECT id, name, is_brigadier
-                   FROM workers WHERE brigade_id = ?
-                   ORDER BY is_brigadier DESC, name, id""",
-                (int(brigade["id"]),),
-            ).fetchall()
-            workers_by_brigade[int(brigade["id"])] = [dict(row) for row in worker_rows]
+        brigades, workers_by_brigade = _ensure_companion_brigades(conn)
+        if len(brigades) < 12:
+            raise ValueError(f"Демо-сценарий ожидает 12 бригад, найдено {len(brigades)}")
+        brigade_ids_by_name = {str(row["name"]): int(row["id"]) for row in brigades}
+
+        # Reassign synthetic operations across the two specialist teams mapped to
+        # each post. Each post still has its own sequential dependency chain.
+        post_pairs = {
+            1: ("Бригада тележечного оборудования", "Бригада сборки тележек"),
+            2: ("Бригада механической сборки", "Бригада механической обработки"),
+            3: ("Бригада электрического монтажа", "Бригада кабельных систем"),
+            4: ("Бригада пневматики", "Бригада гидравлики"),
+            5: ("Бригада ОТК", "Бригада испытаний"),
+            6: ("Бригада отделочных работ", "Бригада маркировки и упаковки"),
+        }
+        brigade_pairs = {
+            post: (brigade_ids_by_name[names[0]], brigade_ids_by_name[names[1]])
+            for post, names in post_pairs.items()
+        }
+        for row in conn.execute(
+            "SELECT op_number, post, shift_id FROM operations WHERE post BETWEEN 1 AND 6"
+        ).fetchall():
+            shift_text = str(row["shift_id"] or "S1")
+            shift_index = int(shift_text[1:]) - 1 if shift_text.startswith("S") and shift_text[1:].isdigit() else 0
+            target_brigade = brigade_pairs[int(row["post"])][shift_index % 2]
+            conn.execute(
+                "UPDATE operations SET brigade_id = ? WHERE op_number = ?",
+                (target_brigade, int(row["op_number"])),
+            )
 
         groups_created_or_reused = 0
         for group_name, group_description, member_names in GROUP_SPECS:
@@ -522,14 +755,17 @@ def enrich_demo_database(db_path: str | Path) -> dict[str, int | str]:
             _ensure_group(conn.cursor(), group_name, group_description, member_ids)
             groups_created_or_reused += 1
 
-        _assign_operation_states(conn.cursor(), reference_day, {
-            brigade_id: [int(worker["id"]) for worker in workers]
-            for brigade_id, workers in workers_by_brigade.items()
-        })
+        _assign_operation_states(conn.cursor(), reference_day, workers_by_brigade)
         schedule_count = _populate_schedule(conn.cursor(), reference_day, brigades, workers_by_brigade)
 
-        # A readable, moderate daily load: six 4-hour shifts = 24 crew-hours
-        # against four employees × 8 hours = 32 capacity-hours (75%).
+        # Add the six new brigade profiles from the plant calendar while
+        # retaining every already configured user profile and policy.
+        added_calendar_profiles = _ensure_demo_calendar_profiles(
+            path, [int(brigade["id"]) for brigade in brigades]
+        )
+
+        # A readable, moderate shift load: every team has four workers and
+        # receives six 4-hour schedule blocks across the seven-day preview.
         for brigade in brigades:
             brigade_id = int(brigade["id"])
             worker_count = len(workers_by_brigade.get(brigade_id, []))
@@ -556,6 +792,9 @@ def enrich_demo_database(db_path: str | Path) -> dict[str, int | str]:
             "blocked": int(conn.execute("SELECT COUNT(*) FROM operations WHERE status='blocked'").fetchone()[0]),
             "schedule": schedule_count,
             "groups": groups_created_or_reused,
+            "brigades": int(conn.execute("SELECT COUNT(*) FROM brigades").fetchone()[0]),
+            "workers": int(conn.execute("SELECT COUNT(*) FROM workers").fetchone()[0]),
+            "calendar_profiles_added": added_calendar_profiles,
             "calendar_plan": str(calendar_plan["status"]),
             "calendar_plan_tasks": int(calendar_plan["tasks"]),
         }
