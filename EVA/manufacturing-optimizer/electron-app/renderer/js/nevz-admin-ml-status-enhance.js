@@ -179,12 +179,20 @@
     root.dataset.nevzEnhanced = '1';
   }
 
-  function  {
-    
-    }
+  function boot() {
+    const run = () => {
+      enhanceModels(document.getElementById('aiModelStatus'));
+      enhanceEngine(document.getElementById('aiEngineStatus'));
+    };
+
+    run();
 
     let n = 0;
-    const t = setInterval(() => { n += 1; run(); if (n > 25) clearInterval(t); }, 1200);
+    const t = setInterval(() => {
+      n += 1;
+      run();
+      if (n > 25) clearInterval(t);
+    }, 1200);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
