@@ -35,7 +35,7 @@
     var img = document.querySelector('.logo-icon, .sidebar-header img, img[alt="MfgOptimizer"]');
     if (img) {
       img.src = 'assets/icons/mfgoptimizer-logo.svg';
-      img.onerror = function () { this.onerror = null; this.src = 'assets/icons/app-icon.png'; };
+      img.onerror = function () { this.onerror = null; this.src = 'assets/icons/mfgoptimizer-logo.png'; };
       img.style.objectFit = 'contain';
     }
   }
