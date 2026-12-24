@@ -23,7 +23,7 @@
         '<button type="button" class="nv-cal-week-tab" data-nv-cal-tab="breaks">Правила прерывания</button>' +
       '</div>' +
       '<div class="nv-cal-axis-wrap">' +
-        '<div class="nv-cal-axis-readable" aria-hidden="false">' +
+        '<div class="nv-cal-axis-readable">' +
           '<span>00:00</span><span>04:00</span><span>08:00</span><span>12:00</span>' +
           '<span>16:00</span><span>20:00</span><span>24:00</span>' +
         '</div>' +
@@ -51,29 +51,16 @@
 
       const start = card.querySelector('[data-field="start"]')?.value
         || card.querySelector('input[type="time"]')?.value;
-      const endInputs = card.querySelectorAll('[data-field="end"], input[type="time"]');
       let end = card.querySelector('[data-field="end"]')?.value;
+      const endInputs = card.querySelectorAll('[data-field="end"], input[type="time"]');
       if (!end && endInputs.length > 1) end = endInputs[1].value;
-
-      // try text content like 06:00 – 23:59
-      if (start == null || end == null) {
-        const txt = card.textContent || '';
-        const m = txt.match(/(\d{1,2}:\d{2})\s*[–\-—]\s*(\d{1,2}:\d{2})/);
-        if (m) {
-          var s2 = toMin(m[1]);
-          var e2 = toMin(m[2]);
-        }
-      }
 
       let s = toMin(start);
       let e = toMin(end);
       if (s == null || e == null) {
         const txt = card.textContent || '';
         const m = txt.match(/(\d{1,2}:\d{2})\s*[–\-—]\s*(\d{1,2}:\d{2})/);
-        if (m) {
-          s = toMin(m[1]);
-          e = toMin(m[2]);
-        }
+        if (m) { s = toMin(m[1]); e = toMin(m[2]); }
       }
       if (s == null || e == null) return;
       if (e <= s) e += 24 * 60;
@@ -105,10 +92,7 @@
 
   function boot() {
     const root = document.getElementById('calendarWeekEditor');
-    if (!root) {
-      setTimeout(boot, 400);
-      return;
-    }
+    if (!root) { setTimeout(boot, 400); return; }
     const obs = new MutationObserver(() => enhance());
     obs.observe(root, { childList: true, subtree: true });
     root.addEventListener('change', enhance, true);
