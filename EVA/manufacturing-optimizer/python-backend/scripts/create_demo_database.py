@@ -237,9 +237,10 @@ def main() -> int:
                 ),
             )
 
-        # Расширенный тестовый план: шесть постов и шесть четырехчасовых смен.
+        # Базовый тестовый план: шесть постов и шесть четырехчасовых смен.
         # 14 дней истории дают 504 синтетических факта; 90 дней вперед —
-        # 3 237 плановых и 3 текущих операций в работе.
+        # 3 240 открытых операций. Скрипт enrich_demo_database.py затем
+        # переводит 16 операций в работу и 8 в блокировку для UI-тестирования.
         columns = {row[1] for row in conn.execute("PRAGMA table_info(operations)")}
         if "shift_id" not in columns:
             conn.execute("ALTER TABLE operations ADD COLUMN shift_id TEXT")
