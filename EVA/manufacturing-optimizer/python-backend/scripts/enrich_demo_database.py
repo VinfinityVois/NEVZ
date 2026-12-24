@@ -291,28 +291,79 @@ def _ensure_brigade_tasks(
     return created
 
 
+def _default_demo_profile() -> dict[str, Any]:
+    shifts = []
+    for index in range(6):
+        start_hour = index * 4
+        end_hour = (start_hour + 4) % 24
+        shifts.append({
+            "id": f"S{index + 1}",
+            "name": f"Смена {index + 1}",
+            "start": f"{start_hour:02d}:00",
+            "end": f"{end_hour:02d}:00",
+            "breaks": [{"start_minute": 110, "end_minute": 130}],
+        })
+    return {
+        "timezone": "Europe/Moscow",
+        "shifts_by_weekday": {str(day): json.loads(json.dumps(shifts, ensure_ascii=False)) for day in range(7)},
+        "exceptions": {},
+    }
+
+
 def _ensure_demo_calendar_profiles(db_path: Path, brigade_ids: list[int]) -> int:
-    """Add missing brigade calendars without discarding existing user profiles."""
+    """Restore missing demo calendar sidecars/profiles without replacing user settings."""
     config_path = default_config_path(str(db_path))
     config = load_calendar_config(config_path)
-    if not isinstance(config, dict):
-        return 0
+    created_config = not isinstance(config, dict)
+    if created_config:
+        plant = _default_demo_profile()
+        config = {
+            "plant_calendar": plant,
+            "post_calendars": {},
+            "brigade_calendars": {},
+            "equipment_calendars": {},
+            "maintenance": [],
+            "hours_per_day": None,
+            "planning_horizon_days": 90,
+            "inherit_plant_calendar_for_brigades": False,
+            "allow_brigade_reassignment": True,
+            "operation_policies": {},
+        }
+    else:
+        config.setdefault("post_calendars", {})
+        config.setdefault("brigade_calendars", {})
+        config.setdefault("equipment_calendars", {})
+        config.setdefault("maintenance", [])
+        config.setdefault("planning_horizon_days", 90)
+        config.setdefault("inherit_plant_calendar_for_brigades", True)
+        config.setdefault("allow_brigade_reassignment", True)
+        config.setdefault("operation_policies", {})
+
     plant = config.get("plant_calendar")
-    if not isinstance(plant, dict):
-        return 0
-    profiles = config.setdefault("brigade_calendars", {})
-    added = 0
+    if not isinstance(plant, dict) or not plant.get("shifts_by_weekday"):
+        plant = _default_demo_profile()
+        config["plant_calendar"] = plant
+        created_config = True
+
+    post_profiles = config.setdefault("post_calendars", {})
+    for post_id in range(1, 7):
+        key = str(post_id)
+        if key not in post_profiles:
+            post_profiles[key] = json.loads(json.dumps(plant, ensure_ascii=False))
+            created_config = True
+
+    brigade_profiles = config.setdefault("brigade_calendars", {})
+    added_brigade_profiles = 0
     for brigade_id in brigade_ids:
         key = str(brigade_id)
-        if key in profiles:
-            continue
-        profiles[key] = json.loads(json.dumps(plant, ensure_ascii=False))
-        added += 1
-    if added:
-        config.setdefault("allow_brigade_reassignment", True)
-        config.setdefault("inherit_plant_calendar_for_brigades", False)
+        if key not in brigade_profiles:
+            brigade_profiles[key] = json.loads(json.dumps(plant, ensure_ascii=False))
+            added_brigade_profiles += 1
+            created_config = True
+
+    if created_config:
         save_calendar_config(config_path, config)
-    return added
+    return added_brigade_profiles
 
 
 def _assign_operation_states(
