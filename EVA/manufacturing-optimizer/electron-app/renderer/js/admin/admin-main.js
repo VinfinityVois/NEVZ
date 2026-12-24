@@ -8030,7 +8030,7 @@ async function runOptimization() {
         // day-based dates with a resource- and shift-aware interval plan.
         try {
           const calendarPlan = result?.success !== false && result?.plan?.tasks?.length
-            ? await productionCalendarManager.schedulePlan(result.plan, ops2, AdminState.brigades || [])
+            ? await productionCalendarManager.schedulePlan(result.plan, ops2, AdminState.brigades || [], { persist: true, source: 'ai-optimization' })
             : null;
           if (calendarPlan) result.plan = calendarPlan;
         } catch (calendarError) {
