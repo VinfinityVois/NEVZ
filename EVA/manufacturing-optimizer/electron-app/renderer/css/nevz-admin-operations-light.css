@@ -12,16 +12,39 @@ html[data-theme="light"] #operations-tab {
   width: 100%;
 }
 
+/* Status summary chips + pagination on opposite sides */
 html[data-theme="light"] #operations-tab .nevz-ops-summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px 16px;
   align-items: center;
+  justify-content: space-between;
   padding: 10px 14px;
   background: #fff;
   border: 1px solid var(--op-border);
   border-radius: 14px;
   box-shadow: 0 1px 2px rgba(15,23,42,.03);
+  width: 100%;
+  box-sizing: border-box;
+}
+html[data-theme="light"] #operations-tab .nevz-ops-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+html[data-theme="light"] #operations-tab .nevz-ops-pagination,
+html[data-theme="light"] #operations-tab .nevz-ops-summary .pagination {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  margin-left: auto !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  flex: 0 0 auto;
 }
 html[data-theme="light"] #operations-tab .nevz-ops-chip {
   display: inline-flex;
@@ -188,11 +211,14 @@ html[data-theme="light"] #operations-tab .pagination,
 html[data-theme="light"] #operations-tab #operationsPagination {
   display: flex !important;
   align-items: center !important;
-  justify-content: center !important;
-  gap: 10px !important;
-  padding: 10px 0 4px !important;
+  gap: 8px !important;
   background: transparent !important;
   border: none !important;
+}
+html[data-theme="light"] #operations-tab .nevz-ops-summary #operationsPagination {
+  justify-content: flex-end !important;
+  padding: 0 !important;
+  margin: 0 0 0 auto !important;
 }
 html[data-theme="light"] #operations-tab .page-btn,
 html[data-theme="light"] #operations-tab #operationsPagination button {
