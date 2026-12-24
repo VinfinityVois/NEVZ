@@ -1688,6 +1688,13 @@ function renderProgressChart(ops) {
 
     const pctDone = ((completed / total) * 100).toFixed(1);
     const elBig = document.getElementById('progressPctBig');
+    if (window._progressChart) {
+        window._progressChart.data.datasets[0].data = [completed, inProgress, pending, blocked];
+        window._progressChart.update('none');
+        if (elBig) elBig.textContent = pctDone + '%';
+        renderStatusMiniBars({ completed, inProgress, pending, blocked, total });
+        return;
+    }
     // if (elBig) elBig.textContent = pctDone + '%';
 
     const legend = document.getElementById('progressLegend');
@@ -1811,7 +1818,9 @@ function renderBrigadeLoadChart(brigades) {
     const canvas = document.getElementById('brigadeLoadCanvas');
     if (!canvas || typeof Chart === 'undefined') return;
 
-    const ops = window.allOperationsCache || [];
+    const baseOps = window.allOperationsCache || [];
+    const ops = window.nevzGetEffectiveOperations
+        ? window.nevzGetEffectiveOperations(baseOps) : baseOps;
     const byBrigade = {};
     ops.forEach(op => {
         if (!op.brigade_id) return;
@@ -1840,6 +1849,16 @@ function renderBrigadeLoadChart(brigades) {
         .filter(t => t.load > 0 || byBrigade[t.id])
         .sort((a, b) => b.load - a.load)
         .slice(0, 12);
+
+    if (window._brigadeChart) {
+        window._brigadeChart.data.labels = top.map(item => item.name);
+        window._brigadeChart.data.datasets[0].data = top.map(item => item.load);
+        window._brigadeChart.data.datasets[0].backgroundColor = top.map(item =>
+            item.load >= 90 ? '#ef4444' : item.load >= 70 ? '#f59e0b' : '#3b82f6'
+        );
+        window._brigadeChart.update('none');
+        return;
+    }
 
     // если всё ещё пусто — покажи топ по числу операций
     if (!top.length) {
@@ -9726,6 +9745,11 @@ window.addEventListener('nevz:simulation-state', (event) => {
     // simulated snapshot into the historical daily-comparison store.
     if (typeof updateDashboardCards === 'function') {
         updateDashboardCards(operations, brigades, { simulation: active });
+    }
+    const dashboardTab = document.getElementById('dashboard-tab');
+    if (dashboardTab?.classList.contains('active')) {
+        renderProgressChart(operations);
+        renderBrigadeLoadChart(brigades);
     }
     if (typeof collectDashboardAlerts === 'function' && typeof renderDashboardAlerts === 'function') {
         renderDashboardAlerts(collectDashboardAlerts(
