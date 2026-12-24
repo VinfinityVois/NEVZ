@@ -582,7 +582,7 @@ export class ProductionCalendarManager {
   }
 
   buildTasks(operations, plan, brigades = this.lastBrigades || []) {
-    const normalizeOperationId = value => String(value ?? '').trim().replace(/^T(?=\\d)/i, '');
+    const normalizeOperationId = value => String(value ?? '').trim().replace(/^T(?=\d)/i, '');
     const source = (operations || []).filter(op =>
       op.status !== 'completed' && op.op_number != null && op.op_number !== ''
     );
