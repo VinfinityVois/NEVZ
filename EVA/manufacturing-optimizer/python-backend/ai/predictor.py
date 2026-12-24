@@ -12,7 +12,70 @@ import json
 from datetime import datetime
 import numpy as np
 
+import threading
+
 logger = logging.getLogger(__name__)
+
+# NumPy 2.x can pickle a BitGenerator class into a pipeline artifact. Older
+# NumPy versions (the NEVZ runtime currently pins 1.26.x) expect a string name
+# and reject that class during joblib.load(). Keep this compatibility shim
+# temporary and scoped to deserialization; never rewrite or retrain artifacts.
+_NUMPY_PICKLE_COMPAT_LOCK = threading.RLock()
+
+
+def _joblib_load_with_numpy_compat(path: Path):
+    try:
+        from numpy.random import _pickle as numpy_pickle
+    except ImportError:
+        return joblib.load(path)
+
+    with _NUMPY_PICKLE_COMPAT_LOCK:
+        original_bit_generator_ctor = getattr(numpy_pickle, "__bit_generator_ctor", None)
+        original_generator_ctor = getattr(numpy_pickle, "__generator_ctor", None)
+        original_randomstate_ctor = getattr(numpy_pickle, "__randomstate_ctor", None)
+
+        def compatible_bit_generator_ctor(value="MT19937"):
+            if isinstance(value, np.random.BitGenerator):
+                return value
+            if isinstance(value, type) and issubclass(value, np.random.BitGenerator):
+                return value()
+            if original_bit_generator_ctor is None:
+                raise ValueError(f"Unknown NumPy BitGenerator: {value!r}")
+            return original_bit_generator_ctor(value)
+
+        def compatible_generator_ctor(bit_generator_name="MT19937", bit_generator_ctor=None):
+            if isinstance(bit_generator_name, np.random.BitGenerator):
+                bit_generator = bit_generator_name
+            else:
+                constructor = bit_generator_ctor or compatible_bit_generator_ctor
+                bit_generator = constructor(bit_generator_name)
+            return np.random.Generator(bit_generator)
+
+        def compatible_randomstate_ctor(bit_generator_name="MT19937", bit_generator_ctor=None):
+            if isinstance(bit_generator_name, np.random.BitGenerator):
+                bit_generator = bit_generator_name
+            else:
+                constructor = bit_generator_ctor or compatible_bit_generator_ctor
+                bit_generator = constructor(bit_generator_name)
+            return np.random.RandomState(bit_generator)
+
+        try:
+            if original_bit_generator_ctor is not None:
+                numpy_pickle.__bit_generator_ctor = compatible_bit_generator_ctor
+            if original_generator_ctor is not None:
+                numpy_pickle.__generator_ctor = compatible_generator_ctor
+            if original_randomstate_ctor is not None:
+                numpy_pickle.__randomstate_ctor = compatible_randomstate_ctor
+            return joblib.load(path)
+        finally:
+            if original_bit_generator_ctor is not None:
+                numpy_pickle.__bit_generator_ctor = original_bit_generator_ctor
+            if original_generator_ctor is not None:
+                numpy_pickle.__generator_ctor = original_generator_ctor
+            if original_randomstate_ctor is not None:
+                numpy_pickle.__randomstate_ctor = original_randomstate_ctor
+
+
 
 # ML-зависимости
 SKLEARN_IMPORT_ERROR = None
@@ -100,7 +163,7 @@ class Predictor:
                 self._model_load_errors[model_name] = f"Файл артефакта не найден: {path}"
                 return None
             try:
-                model = joblib.load(path)
+                model = _joblib_load_with_numpy_compat(path)
                 missing = [method for method in required_methods if not callable(getattr(model, method, None))]
                 if missing:
                     raise TypeError(f"В артефакте отсутствуют методы: {', '.join(missing)}")
