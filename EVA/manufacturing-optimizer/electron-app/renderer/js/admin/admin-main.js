@@ -129,6 +129,8 @@ function applyBootstrapCache(cache) {
   AdminState.operations = ops;
   AdminState.brigades = cache.brigades || [];
   AdminState.workers = cache.workers || [];
+  window.allBrigadesCache = AdminState.brigades;
+  window.allWorkersCache = AdminState.workers;
 
   console.log('[bootstrap] applied', {
     ops: ops.length,
@@ -1130,6 +1132,8 @@ async function loadAllData() {
     AdminState.operations = allOperationsCache;
     AdminState.brigades = brigs;
     AdminState.workers = works;
+    window.allBrigadesCache = AdminState.brigades;
+    window.allWorkersCache = AdminState.workers;
 
     if (typeof loadOperationsPageFromCache === 'function') {
       loadOperationsPageFromCache(1);
@@ -9221,6 +9225,8 @@ function collectGanttPathOpNumbers(opNumber) {
   }
 
 function renderGantt() {
+    // Видимую диаграмму рисует nevz-admin-gantt-render.js; старый код ниже остаётся запасным.
+    if (typeof window.nvRenderGantt === 'function') return window.nvRenderGantt();
     const container = document.getElementById('ganttChart');
     if (!container) return;
     container.innerHTML = '';

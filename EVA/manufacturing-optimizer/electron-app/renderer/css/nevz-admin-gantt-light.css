@@ -295,3 +295,25 @@ html[data-theme="light"] #gantt-tab .gantt-viewport:hover { filter: none !import
 @media (max-width: 900px) {
   html[data-theme="light"] #gantt-tab { --g-left: 210px; }
 }
+
+/* Широкая шкала с горизонтальной прокруткой и закреплённой левой колонкой */
+html[data-theme="light"] #gantt-tab { --g-left: 340px; --g-row: 52px; }
+html[data-theme="light"] #nvGanttBoard { max-height: calc(100vh - 300px); min-height: 420px; }
+html[data-theme="light"] #gantt-tab .nv-gantt-board-head,
+html[data-theme="light"] #gantt-tab .nv-gantt-group-row,
+html[data-theme="light"] #gantt-tab .nv-gantt-row {
+  grid-template-columns: var(--g-left) var(--g-track, 1200px);
+  width: calc(var(--g-left) + var(--g-track, 1200px));
+}
+html[data-theme="light"] #gantt-tab .nv-gantt-board-body { width: calc(var(--g-left) + var(--g-track, 1200px)); }
+html[data-theme="light"] #gantt-tab .nv-gantt-corner,
+html[data-theme="light"] #gantt-tab .nv-gantt-left,
+html[data-theme="light"] #gantt-tab .nv-gantt-group-left { position: sticky; left: 0; z-index: 5; }
+html[data-theme="light"] #gantt-tab .nv-gantt-group-left { background: #f8fafc; white-space: nowrap; }
+html[data-theme="light"] #gantt-tab .nv-gantt-bar,
+html[data-theme="light"] #gantt-tab .nv-gantt-bar-wrap { height: 30px; }
+html[data-theme="light"] #gantt-tab .nv-gantt-pager {
+  display: flex; align-items: center; justify-content: center; gap: 14px; padding: 10px;
+  border-top: 1px solid var(--g-border); color: var(--g-muted); font-size: 12px; font-weight: 600;
+}
+@media (max-width: 900px) { html[data-theme="light"] #gantt-tab { --g-left: 230px; } }

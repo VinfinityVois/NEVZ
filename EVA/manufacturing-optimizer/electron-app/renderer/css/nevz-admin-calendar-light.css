@@ -841,3 +841,18 @@ html[data-theme="light"] #calendar-tab .nv-cal-axis-readable span {
   flex: 0 0 auto;
   white-space: nowrap;
 }
+
+/* Загрузка постов по часам */
+#nvPostLoad { display: flex; flex-direction: column; gap: 4px; margin: 12px 0; color: #475569; font-size: 12px; }
+#nvPostLoad .nv-load-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 6px; }
+#nvPostLoad .nv-load-head strong { color: #0f172a; font-size: 13px; }
+#nvPostLoad .nv-load-head select { width: auto; min-height: 30px; }
+#nvPostLoad .nv-load-row { display: grid; grid-template-columns: 64px repeat(24, minmax(0, 1fr)) 48px; gap: 2px; align-items: center; }
+#nvPostLoad .nv-load-row b { text-align: right; color: #0f172a; }
+#nvPostLoad .nv-load-axis em { grid-column: span 4; font-style: normal; font-weight: 600; }
+#nvPostLoad .nv-load-cell { height: 22px; border-radius: 4px; background: #e8edf3; }
+#nvPostLoad .nv-load-legend { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+#nvPostLoad .nv-load-legend i { width: 14px; height: 10px; border-radius: 3px; margin-left: 10px; }
+#calendar-tab .nv-cal-week-toolbar { display: flex !important; flex-direction: column !important; align-items: stretch !important; }
+#calendar-tab .nv-cal-week-toolbar .nv-cal-week-tabs { align-self: flex-start; }
+#calendar-tab #nvPostLoad { width: 100%; align-self: stretch; grid-column: 1 / -1; }

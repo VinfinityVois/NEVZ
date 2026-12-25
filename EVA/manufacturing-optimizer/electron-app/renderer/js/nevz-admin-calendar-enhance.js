@@ -9,6 +9,107 @@
     return h * 60 + m;
   }
 
+  // Загрузка постов: доля каждого часа, когда пост занят по сохранённому плану.
+  let loadDay = '';
+  let shownPlan = null;
+
+  function hourLoad(plan) {
+    const timeZone = plan.calendar_timezone || 'Europe/Moscow';
+    const clock = new Intl.DateTimeFormat('en-CA', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+    });
+    const busy = new Map(); // пост -> "дата|час" -> интервалы минут внутри часа
+    let first = null;
+    let last = null;
+    (plan.tasks || []).forEach((task) => {
+      if (task.post == null) return;
+      const segments = task.segments?.length ? task.segments : [{ start: task.start, end: task.end }];
+      segments.forEach((segment) => {
+        let from = Date.parse(segment.start);
+        const to = Date.parse(segment.end);
+        if (!Number.isFinite(from) || !Number.isFinite(to)) return;
+        while (from < to) {
+          const p = Object.fromEntries(clock.formatToParts(from).map((x) => [x.type, x.value]));
+          const date = p.year + '-' + p.month + '-' + p.day;
+          const minute = Number(p.minute);
+          const length = Math.min(60 - minute, (to - from) / 60000);
+          if (!busy.has(task.post)) busy.set(task.post, new Map());
+          const key = date + '|' + Number(p.hour);
+          const cells = busy.get(task.post);
+          if (!cells.has(key)) cells.set(key, []);
+          cells.get(key).push([minute, minute + length]);
+          if (!first || date < first) first = date;
+          if (!last || date > last) last = date;
+          from += length * 60000;
+        }
+      });
+    });
+    return { busy, first, last };
+  }
+
+  // Параллельные операции на посту не должны давать больше 100 %.
+  function covered(intervals) {
+    let total = 0;
+    let end = 0;
+    intervals.sort((a, b) => a[0] - b[0]).forEach(([a, b]) => {
+      total += Math.max(0, b - Math.max(a, end));
+      end = Math.max(end, b);
+    });
+    return total;
+  }
+
+  function renderLoad() {
+    const box = document.getElementById('nvPostLoad');
+    if (!box) return;
+    const plan = window.productionCalendarManager?.lastPlan || null;
+    shownPlan = plan;
+    const data = plan ? hourLoad(plan) : null;
+    if (!data || !data.busy.size) {
+      box.innerHTML = '<div class="nv-load-empty">Загрузка постов появится после расчёта календарного плана.</div>';
+      return;
+    }
+    // Все даты плана, подходящие под выбранный день недели.
+    const dates = [];
+    for (let t = Date.parse(data.first); t <= Date.parse(data.last); t += 86400000) {
+      const weekday = String(new Date(t).getUTCDay());
+      if (loadDay === '' || weekday === loadDay) dates.push(new Date(t).toISOString().slice(0, 10));
+    }
+    const ru = (d) => d.split('-').reverse().join('.');
+    const days = [['', 'Все дни'], ['1', 'Понедельник'], ['2', 'Вторник'], ['3', 'Среда'], ['4', 'Четверг'],
+      ['5', 'Пятница'], ['6', 'Суббота'], ['0', 'Воскресенье']];
+    const rows = [...data.busy.keys()].sort((a, b) => Number(a) - Number(b)).map((post) => {
+      const cells = data.busy.get(post);
+      let sum = 0;
+      let html = '';
+      for (let hour = 0; hour < 24; hour++) {
+        const minutes = dates.reduce((n, d) => n + covered(cells.get(d + '|' + hour) || []), 0);
+        const share = dates.length ? minutes / (dates.length * 60) : 0;
+        sum += share;
+        const percent = Math.round(share * 100);
+        const color = share >= 0.85 ? '#ef4444' : share >= 0.6 ? '#f59e0b' : 'rgba(37,99,235,' + (share ? 0.2 + share : 0) + ')';
+        html += '<i class="nv-load-cell"' + (share ? ' style="background:' + color + '"' : '') +
+          ' title="Пост ' + Number(post) + ', ' + hour + ':00–' + (hour + 1) + ':00: занят ' + percent + ' %"></i>';
+      }
+      return '<div class="nv-load-row"><span>Пост ' + Number(post) + '</span>' + html +
+        '<b>' + Math.round((sum / 24) * 100) + ' %</b></div>';
+    }).join('');
+    let axis = '';
+    for (let hour = 0; hour < 24; hour += 4) axis += '<em>' + String(hour).padStart(2, '0') + ':00</em>';
+    box.innerHTML =
+      '<div class="nv-load-head"><strong>Загрузка постов по часам</strong>' +
+      '<select class="input" id="nvLoadDay">' + days.map(([v, label]) =>
+        '<option value="' + v + '"' + (v === loadDay ? ' selected' : '') + '>' + label + '</option>').join('') + '</select>' +
+      '<span>В среднем за ' + ru(data.first) + ' – ' + ru(data.last) + '</span></div>' +
+      '<div class="nv-load-row nv-load-axis"><span></span>' + axis + '<b>сутки</b></div>' + rows +
+      '<div class="nv-load-legend"><i style="background:rgba(37,99,235,.5)"></i>до 60 %' +
+      '<i style="background:#f59e0b"></i>60–84 %<i style="background:#ef4444"></i>85 % и выше</div>';
+    box.querySelector('#nvLoadDay').addEventListener('change', (event) => {
+      loadDay = event.target.value;
+      renderLoad();
+    });
+  }
+
   function ensureWeekChrome(root) {
     const panel = root.closest('.calendar-week-panel') || root.parentElement;
     if (!panel) return;
@@ -22,13 +123,7 @@
         '<button type="button" class="nv-cal-week-tab is-active" data-nv-cal-tab="shifts">Смены</button>' +
         '<button type="button" class="nv-cal-week-tab" data-nv-cal-tab="breaks">Правила прерывания</button>' +
       '</div>' +
-      '<div class="nv-cal-axis-wrap">' +
-        '<div class="nv-cal-axis-readable">' +
-          '<span>00:00</span><span>04:00</span><span>08:00</span><span>12:00</span>' +
-          '<span>16:00</span><span>20:00</span><span>24:00</span>' +
-        '</div>' +
-        '<div class="nv-cal-axis-bar" aria-hidden="true"></div>' +
-      '</div>';
+      '<div class="nv-post-load" id="nvPostLoad"></div>';
 
     body.insertBefore(toolbar, root);
 
@@ -44,6 +139,8 @@
     const root = document.getElementById('calendarWeekEditor');
     if (!root) return;
     ensureWeekChrome(root);
+    if (shownPlan !== (window.productionCalendarManager?.lastPlan || null) ||
+        !document.getElementById('nvPostLoad')?.childElementCount) renderLoad();
 
     root.querySelectorAll('.calendar-shift-card').forEach((card) => {
       const old = card.querySelector('.nv-cal-tl');
@@ -110,6 +207,9 @@
 
     root.addEventListener('change', run, true);
     root.addEventListener('input', run, true);
+    window.addEventListener('nevz:calendar-plan-updated', renderLoad);
+    window.addEventListener('nevz:subtabchange', renderLoad);
+    document.querySelector('.nav-item[data-tab="calendar"]')?.addEventListener('click', () => setTimeout(renderLoad, 300));
     run();
   }
 

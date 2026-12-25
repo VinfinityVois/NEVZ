@@ -148,7 +148,8 @@
       weeks.push({
         left: (i / totalDays) * 100,
         width: (7 / totalDays) * 100,
-        label: pad(a.getDate()) + '–' + pad(b.getDate()) + ' ' + MONTHS_RU[a.getMonth()]
+        label: pad(a.getDate()) + (a.getMonth() === b.getMonth() ? '' : ' ' + MONTHS_RU[a.getMonth()]) +
+          '–' + pad(b.getDate()) + ' ' + MONTHS_RU[b.getMonth()]
       });
     }
 
@@ -176,9 +177,11 @@
     let left = (daysBetween(tl.min, a) / tl.totalDays) * 100;
     let right = (daysBetween(tl.min, b) / tl.totalDays) * 100;
     if (right < left) right = left;
-    let width = Math.max(right - left, 1.2);
-    left = Math.max(0, Math.min(98, left));
-    width = Math.max(1.2, Math.min(100 - left, width));
+    // Дата окончания включительно: однодневная работа занимает целый день.
+    const day = 100 / tl.totalDays;
+    let width = right - left + day;
+    left = Math.max(0, Math.min(100 - day, left));
+    width = Math.max(day, Math.min(100 - left, width));
     return { left, width, right: left + width };
   }
 
@@ -215,6 +218,12 @@
     }).join('');
   }
 
+  // Ширина дня в пикселях для масштабов «День», «Неделя», «Месяц».
+  const DAY_PX = { Day: 140, Week: 48, Month: 16 };
+  const PAGE_SIZE = 100;
+  let page = 1;
+  let pageKey = '';
+
   function renderBoard(rows) {
     const board = document.getElementById('nvGanttBoard');
     const info = document.getElementById('ganttScheduleInfo');
@@ -241,7 +250,7 @@
     // groups
     const groups = [];
     const map = new Map();
-    const mode = groupMode === 'none' ? 'order' : groupMode;
+    const mode = groupMode;
     rows.forEach(r => {
       const key = groupKey(r, mode) || 'Операции';
       if (!map.has(key)) { map.set(key, []); groups.push(key); }
@@ -259,6 +268,20 @@
     // Flat visible list for dep arrows (row index)
     const flat = [];
     const posByOp = new Map();
+
+    // Страницы: тысячи строк сразу вешают окно.
+    const matched = [];
+    groups.forEach(g => map.get(g).filter(filterRow).forEach(r => matched.push([g, r])));
+    const key = groupMode + '|' + q;
+    if (key !== pageKey) { pageKey = key; page = 1; }
+    const pages = Math.max(1, Math.ceil(matched.length / PAGE_SIZE));
+    page = Math.min(Math.max(1, page), pages);
+    const visible = new Set(matched.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(x => x[1]));
+
+    const viewMode = document.getElementById('ganttViewMode')?.value || 'Week';
+    const trackPx = Math.min(60000, Math.max(900, tl.totalDays * (DAY_PX[viewMode] || DAY_PX.Week)));
+    const oldScroll = { left: board.scrollLeft, top: board.scrollTop, key: board.dataset.scrollKey };
+    board.style.setProperty('--g-track', trackPx + 'px');
 
     let html = '';
     // HEAD
@@ -281,7 +304,7 @@
     let shown = 0;
 
     groups.forEach(gname => {
-      const list = map.get(gname).filter(filterRow);
+      const list = map.get(gname).filter(r => visible.has(r));
       if (!list.length) return;
 
       // group header row
@@ -330,7 +353,7 @@
           html += '<div class="nv-gantt-vline" style="left:' + w.left + '%"></div>';
         });
         if (tl.nowPct >= 0 && tl.nowPct <= 100) {
-          html += '<div class="nv-gantt-now" style="left:' + tl.nowPct + '%"><span>Текущее время</span></div>';
+          html += '<div class="nv-gantt-now" style="left:' + tl.nowPct + '%"></div>';
         }
         html += '<div class="nv-gantt-bar-wrap" style="left:' + bp.left + '%;width:' + bp.width + '%">';
         html += '<div class="nv-gantt-bar nv-gantt-bar--' + st.bar + (st.bar === 'work' ? ' is-striped' : '') + '">';
@@ -352,6 +375,19 @@
     html += '</div>'; // body
     board.innerHTML = html;
 
+    // Прокрутка: сохраняем при обновлении, на новой странице показываем первые работы.
+    const scrollKey = key + '|' + page + '|' + viewMode;
+    board.dataset.scrollKey = scrollKey;
+    if (oldScroll.key === scrollKey) {
+      board.scrollLeft = oldScroll.left;
+      board.scrollTop = oldScroll.top;
+    } else {
+      const first = flat.length ? Math.min(...flat.map(f => f.bp.left)) : 0;
+      board.scrollLeft = Math.max(0, (first / 100) * trackPx - 40);
+      board.scrollTop = 0;
+    }
+    renderPager(board, page, pages, matched.length);
+
     if (note) {
       note.textContent = 'Показано ' + shown + ' из ' + rows.length + ' операций · ' + critCount + ' на критическом пути';
     }
@@ -370,6 +406,23 @@
       id: 'op' + f.op,
       _op_number: f.op,
       custom_class: f.st.bar === 'crit' ? 'gantt-critical' : 'gantt-' + f.st.bar
+    }));
+  }
+
+  function renderPager(board, current, pages, total) {
+    let pager = document.getElementById('nvGanttPager');
+    if (!pager) {
+      pager = document.createElement('div');
+      pager.id = 'nvGanttPager';
+      pager.className = 'nv-gantt-pager';
+      board.after(pager);
+    }
+    pager.innerHTML = '<button type="button" class="btn btn-outline btn-sm" data-step="-1">← Назад</button>' +
+      '<span>Страница ' + current + ' из ' + pages + ' · операций: ' + total + '</span>' +
+      '<button type="button" class="btn btn-outline btn-sm" data-step="1">Вперёд →</button>';
+    pager.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      const next = Math.min(pages, Math.max(1, page + Number(b.dataset.step)));
+      if (next !== page) { page = next; nvRenderGantt(); }
     }));
   }
 
@@ -431,6 +484,8 @@
     const { rows } = collectRows();
     renderBoard(rows);
   }
+
+  window.nvRenderGantt = nvRenderGantt;
 
   function install() {
     if (window.renderGantt && window.renderGantt.__nvCustom) return;

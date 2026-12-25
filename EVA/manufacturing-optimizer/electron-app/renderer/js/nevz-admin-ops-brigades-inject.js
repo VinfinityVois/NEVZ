@@ -70,24 +70,6 @@
     }
   }
 
-  function ensureScheduleScaffold() {
-    var ws = document.getElementById('workers-schedule');
-    if (ws && !document.getElementById('workerScheduleBody')) {
-      ws.innerHTML =
-        '<div class="nv-sched-banner" role="note"><span class="nv-sched-banner-ico">ℹ</span><span>График сотрудника наследуется от бригады.</span></div>' +
-        '<div class="nv-sched-card" id="workerScheduleBoard">' +
-          '<div class="nv-sched-table-wrap"><table class="nv-sched-table"><thead><tr>' +
-            '<th>Сотрудник</th><th>Бригада</th><th>Пн</th><th>Вт</th><th>Ср</th><th>Чт</th><th>Пт</th><th>Сб</th><th>Вс</th><th>Итого</th>' +
-          '</tr></thead><tbody id="workerScheduleBody"></tbody></table></div></div>';
-    }
-    var board = document.getElementById('brigadeScheduleBoard');
-    if (board && !document.getElementById('brigadeScheduleBody')) {
-      board.className = 'nevz-brigade-schedule-board nv-sched-card';
-      board.innerHTML =
-        '<div class="nv-sched-table-wrap"><table class="nv-sched-table"><thead id="brigadeScheduleHead"></thead><tbody id="brigadeScheduleBody"></tbody></table></div>';
-    }
-  }
-
   function ensureMessagesTabs() {
     var group = document.querySelector('[data-nv-tab-group="messages-workspace"]');
     if (!group) return;
@@ -113,7 +95,6 @@
   function boot() {
     swapLogo();
     ensureOpsSummary();
-    ensureScheduleScaffold();
     ensureMessagesTabs();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
