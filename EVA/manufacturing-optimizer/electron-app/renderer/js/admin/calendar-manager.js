@@ -1087,7 +1087,9 @@ export class ProductionCalendarManager {
         track.appendChild(gridline);
       }
 
+      let barCount = 0;
       for (const task of laneTasks) {
+        if (barCount >= 200) break;
         const segments = Array.isArray(task.segments) && task.segments.length
           ? task.segments
           : [{ start: task.start, end: task.end }];
@@ -1107,6 +1109,7 @@ export class ProductionCalendarManager {
           bar.textContent = width >= 54 ? `№${operationNumber}` : '';
           bar.title = `Операция №${operationNumber} · ${task.name || ''}\n${formatter.format(new Date(segmentStart))} — ${formatter.format(new Date(segmentEnd))}\nСегмент ${index + 1}/${segments.length}`;
           track.appendChild(bar);
+          barCount += 1;
         });
       }
       row.appendChild(track);
@@ -1138,9 +1141,15 @@ export class ProductionCalendarManager {
       scheduleHead.appendChild(scheduleHeadRow);
       scheduleTable.appendChild(scheduleHead);
       const scheduleBody = node('tbody');
+      // Тысячи строк вешают окно, поэтому на экран выводим только начало списка.
+      let shownRows = 0;
+      let totalRows = 0;
       scheduledTasks.forEach(task => {
         const segments = task.segments?.length ? task.segments : [{ start: task.start, end: task.end }];
         segments.forEach((segment, index) => {
+          totalRows += 1;
+          if (shownRows >= 200) return;
+          shownRows += 1;
           const duration = (new Date(segment.end) - new Date(segment.start)) / 3600000;
           const row = node('tr');
           row.appendChild(node('td', '', `№${task.op_number ?? task.id} · ${task.name || ''}`));
@@ -1157,6 +1166,9 @@ export class ProductionCalendarManager {
       scheduleTable.appendChild(scheduleBody);
       scheduleWrap.appendChild(scheduleTable);
       table.appendChild(scheduleWrap);
+      if (totalRows > shownRows) {
+        table.appendChild(node('div', 'calendar-day-empty', `Показаны первые ${shownRows} из ${totalRows} интервалов.`));
+      }
     }
 
     const rows = response.load_analytics?.resources || [];
@@ -1189,7 +1201,7 @@ export class ProductionCalendarManager {
       head.appendChild(headRow);
       detailTable.appendChild(head);
       const body = node('tbody');
-      buckets.forEach(item => {
+      buckets.slice(0, 200).forEach(item => {
         const utilization = Number(item.utilization_percent);
         const heatClass = item.overloaded ? 'is-overloaded'
           : utilization >= 80 ? 'is-high'
@@ -1206,6 +1218,9 @@ export class ProductionCalendarManager {
       detailTable.appendChild(body);
       detail.appendChild(detailTable);
       table.appendChild(detail);
+      if (buckets.length > 200) {
+        table.appendChild(node('div', 'calendar-day-empty', `Показаны первые 200 из ${buckets.length} строк загрузки.`));
+      }
     }
   }
 
