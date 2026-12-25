@@ -16,6 +16,7 @@ let lastState = null;
 let busy = false;
 let eventTargetSignature = '';
 let actionBusy = false;
+let lastPublishedSignature = 'inactive';
 
 function escapeText(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -232,6 +233,13 @@ function publishSimulationState(state) {
       } : brigade;
     });
   };
+  // Опрос идёт раз в секунду. Без реальных изменений не уведомляем интерфейс,
+  // иначе таблицы и графики перерисовываются постоянно и «дёргаются».
+  const signature = active
+    ? JSON.stringify([state.state, taskStates, state.brigades, state.events?.[0]])
+    : 'inactive';
+  if (signature === lastPublishedSignature) return;
+  lastPublishedSignature = signature;
   window.dispatchEvent(new CustomEvent('nevz:simulation-state', {
     detail: { state, active, taskCount: taskStates.length }
   }));

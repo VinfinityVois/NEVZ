@@ -757,7 +757,7 @@ async function loadChatPeerOptionsAdmin() {
 
   let list = [];
   try {
-    const r = await fetch(API + '/workers');
+    const r = await fetch(API + '/workers', { headers: adminSessionHeaders() });
     if (r.ok) {
       const data = await r.json();
       list = Array.isArray(data) ? data : (data.items || data.workers || []);
@@ -785,7 +785,7 @@ async function loadChatPeerOptionsAdmin() {
   });
 
   try {
-    const rb = await fetch(API + '/brigades');
+    const rb = await fetch(API + '/brigades', { headers: adminSessionHeaders() });
     if (rb.ok) {
       const bd = await rb.json();
       const bl = Array.isArray(bd) ? bd : (bd.items || []);
@@ -4969,8 +4969,7 @@ async function addSelectedToGroup(groupId) {
               
               // Используем правильный формат запроса
               const response = await fetch(`${API_BASE}/brigade-groups/${groupId}/add-brigade?brigade_id=${brigadeId}`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' }
+                  method: 'POST', headers: adminSessionHeaders()
               });
               
               if (response.ok) {
@@ -5034,8 +5033,7 @@ async function removeSelectedFromGroup(groupId) {
               console.log(`  ➖ Удаление бригады ${brigadeId} из группы ${groupId}`);
               
               const response = await fetch(`${API_BASE}/brigade-groups/${groupId}/remove-brigade?brigade_id=${brigadeId}`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' }
+                  method: 'POST', headers: adminSessionHeaders()
               });
               
               if (response.ok) {
@@ -5090,7 +5088,7 @@ async function disbandGroup(groupId) {
       // Удаляем все бригады из группы
       for (const b of brigades) {
           await fetch(`${API_BASE}/brigade-groups/${groupId}/remove-brigade?brigade_id=${b.id}`, {
-              method: 'POST'
+              method: 'POST', headers: adminSessionHeaders()
           });
       }
       

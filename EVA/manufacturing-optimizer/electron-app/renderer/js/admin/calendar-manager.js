@@ -154,7 +154,7 @@ export class ProductionCalendarManager {
     }
 
     const timeoutMs = path === '/ai/calendar/interval-schedule'
-      ? 120000
+      ? 300000
       : String(method).toUpperCase() === 'GET' ? 10000 : 20000;
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), timeoutMs);
@@ -177,7 +177,7 @@ export class ProductionCalendarManager {
     } catch (error) {
       if (error?.name === 'AbortError') {
         throw new Error(path === '/ai/calendar/interval-schedule'
-          ? 'Построение расписания не завершилось за 120 секунд. Проверьте ошибки backend и не запускайте повторный расчёт, пока предыдущий запрос не завершился.'
+          ? 'Построение расписания не завершилось за 300 секунд. Проверьте ошибки backend и не запускайте повторный расчёт, пока предыдущий запрос не завершился.'
           : `Запрос к календарю не ответил за ${Math.round(timeoutMs / 1000)} сек. Повторите после проверки backend.`);
       }
       throw error;

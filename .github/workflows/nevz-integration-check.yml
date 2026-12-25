@@ -330,7 +330,7 @@ jobs:
           assert.match(calendarManager, /setCalendarBusy\(true, 'preview'\)/);
           assert.match(calendarManager, /configAlreadySaved: true/);
           assert.match(calendarManager, /new AbortController\(\)/);
-          assert.match(calendarManager, /Построение расписания не завершилось за 120 секунд/);
+          assert.match(calendarManager, /Построение расписания не завершилось за 300 секунд/);
           assert.match(brigadeCalendarView, /if \(!result \|\| !Array\.isArray\(result\.tasks\)/);
           assert.match(intervalScheduler, /self\._base_availability_cache/);
           assert.match(intervalScheduler, /booked_hours_by_brigade=reservation_hours/);

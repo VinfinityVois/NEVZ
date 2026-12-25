@@ -20,7 +20,8 @@
 
   function countFromState() {
     try {
-      const ops = window.AdminState && window.AdminState.operations;
+      // Весь список операций, а не 25 строк текущей страницы.
+      const ops = window.allOperationsCache;
       if (!Array.isArray(ops) || !ops.length) return null;
       const stats = { total: ops.length, done: 0, active: 0, pending: 0, blocked: 0 };
       ops.forEach((op) => {
