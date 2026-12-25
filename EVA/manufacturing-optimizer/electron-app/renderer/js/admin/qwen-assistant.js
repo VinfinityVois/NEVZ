@@ -1,3 +1,14 @@
+
+// ES-модули здесь могут выполниться уже ПОСЛЕ события DOMContentLoaded,
+// поэтому одной подписки на него недостаточно: обработчик может не вызваться никогда.
+function onDomReady(fn) {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', fn, { once: true });
+    } else {
+        setTimeout(fn, 0); // после того как модуль выполнится целиком
+    }
+}
+
 const API = 'http://127.0.0.1:8000/ai/qwen';
 const $ = (id) => document.getElementById(id);
 const history = [];
@@ -182,4 +193,4 @@ function init() {
   }
   checkStatus();
 }
-document.addEventListener('DOMContentLoaded', init);
+onDomReady(init);

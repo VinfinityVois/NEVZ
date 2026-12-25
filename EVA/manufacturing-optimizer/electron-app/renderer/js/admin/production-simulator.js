@@ -1,3 +1,14 @@
+
+// ES-модули здесь могут выполниться уже ПОСЛЕ события DOMContentLoaded,
+// поэтому одной подписки на него недостаточно: обработчик может не вызваться никогда.
+function onDomReady(fn) {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', fn, { once: true });
+    } else {
+        setTimeout(fn, 0); // после того как модуль выполнится целиком
+    }
+}
+
 const API = 'http://127.0.0.1:8000/ai/live-simulation';
 const $ = (id) => document.getElementById(id);
 let pollTimer = null;
@@ -332,4 +343,4 @@ function init() {
     if (document.visibilityState === 'visible') refresh();
   }, 1000);
 }
-document.addEventListener('DOMContentLoaded', init);
+onDomReady(init);

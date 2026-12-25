@@ -446,6 +446,17 @@ if (typeof cytoscape !== 'undefined') {
 
 import { AIPanel } from './ai-panel.js';
 import { ProductionCalendarManager } from './calendar-manager.js';
+
+// ES-модули здесь могут выполниться уже ПОСЛЕ события DOMContentLoaded,
+// поэтому одной подписки на него недостаточно: обработчик может не вызваться никогда.
+function onDomReady(fn) {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', fn, { once: true });
+    } else {
+        setTimeout(fn, 0); // после того как модуль выполнится целиком
+    }
+}
+
 const aiPanel = new AIPanel();
 window.aiPanel = aiPanel;
 const productionCalendarManager = new ProductionCalendarManager();
@@ -959,7 +970,7 @@ function addFilterInfoToUI() {
 }
 
 
-document.addEventListener('DOMContentLoaded', () => {
+onDomReady(() => {
   // Добавляем кнопку сброса фильтров в тулбар, если её нет
   const toolbarLeft = document.querySelector('.toolbar-left');
   if (toolbarLeft && !document.getElementById('resetFiltersBtn')) {
@@ -10211,7 +10222,7 @@ window.checkAIDataQuality = async function () {
   }
   window.initSidebarBehavior = initSidebarBehavior;
   
-document.addEventListener('DOMContentLoaded', initAdmin);
+onDomReady(initAdmin);
 
 function fillChatTemplatesAdmin() {
   const sel = document.getElementById('chatTemplate');
