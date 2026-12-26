@@ -317,3 +317,20 @@ html[data-theme="light"] #gantt-tab .nv-gantt-pager {
   border-top: 1px solid var(--g-border); color: var(--g-muted); font-size: 12px; font-weight: 600;
 }
 @media (max-width: 900px) { html[data-theme="light"] #gantt-tab { --g-left: 230px; } }
+
+/* Коридор связей между названиями и шкалой */
+html[data-theme="light"] #gantt-tab .nv-gantt-board-head,
+html[data-theme="light"] #gantt-tab .nv-gantt-group-row,
+html[data-theme="light"] #gantt-tab .nv-gantt-row {
+  grid-template-columns: var(--g-left) var(--g-gutter, 0px) var(--g-track, 1200px);
+  width: calc(var(--g-left) + var(--g-gutter, 0px) + var(--g-track, 1200px));
+}
+html[data-theme="light"] #gantt-tab .nv-gantt-board-body { width: calc(var(--g-left) + var(--g-gutter, 0px) + var(--g-track, 1200px)); }
+html[data-theme="light"] #gantt-tab .nv-gantt-gutter { position: sticky; left: var(--g-left); z-index: 5; background: #fbfcfe; border-right: 1px solid var(--g-border); }
+html[data-theme="light"] #gantt-tab .nv-gantt-board-head { z-index: 8; }
+html[data-theme="light"] #gantt-tab .nv-gantt-deps-wrap { position: sticky; left: var(--g-left); width: var(--g-gutter, 0px); height: 0; z-index: 6; }
+html[data-theme="light"] #gantt-tab .nv-gantt-deps { pointer-events: none; }
+html[data-theme="light"] #gantt-tab .nv-gantt-deps .nv-link { stroke-width: 1.6; opacity: .8; }
+html[data-theme="light"] #gantt-tab .nv-gantt-deps.has-focus .nv-link { opacity: .08; }
+html[data-theme="light"] #gantt-tab .nv-gantt-deps.has-focus .nv-link.is-on { opacity: 1; stroke-width: 2.6; }
+html[data-theme="light"] #gantt-tab .nv-gantt-row.is-linked .nv-gantt-left { background: #eff6ff; }

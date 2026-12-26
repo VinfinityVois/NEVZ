@@ -286,7 +286,7 @@
     let html = '';
     // HEAD
     html += '<div class="nv-gantt-board-head">';
-    html += '<div class="nv-gantt-corner"></div>';
+    html += '<div class="nv-gantt-corner"></div><div class="nv-gantt-gutter"></div>';
     html += '<div class="nv-gantt-timehead">';
     html += '<div class="nv-gantt-months">';
     tl.months.forEach(m => {
@@ -300,6 +300,8 @@
 
     // BODY
     html += '<div class="nv-gantt-board-body" id="nvGanttBody">';
+    // Слой связей должен стоять первым: он отсчитывается от верха таблицы.
+    if (showDeps) html += '<div class="nv-gantt-deps-wrap"><svg class="nv-gantt-deps" id="nvGanttDeps"></svg></div>';
     let critCount = 0;
     let shown = 0;
 
@@ -310,6 +312,7 @@
       // group header row
       html += '<div class="nv-gantt-group-row">';
       html += '<div class="nv-gantt-group-left"><span class="nv-gantt-group-toggle">▾</span> <span class="nv-gantt-group-title">' + escapeHtml(gname) + '</span></div>';
+      html += '<div class="nv-gantt-gutter"></div>';
       html += '<div class="nv-gantt-group-track">';
       if (tl.nowPct >= 0 && tl.nowPct <= 100) {
         html += '<div class="nv-gantt-now" style="left:' + tl.nowPct + '%"></div>';
@@ -347,6 +350,7 @@
         html += '<span class="nv-gantt-status ' + st.cls + '">' + escapeHtml(st.label) + '</span>';
         html += '</div>';
 
+        html += '<div class="nv-gantt-gutter"></div>';
         html += '<div class="nv-gantt-track">';
         // week grid lines
         tl.weeks.forEach(w => {
@@ -367,13 +371,11 @@
       });
     });
 
-    // SVG deps layer (absolute over body)
-    if (showDeps && flat.length) {
-      html += '<svg class="nv-gantt-deps" id="nvGanttDeps" preserveAspectRatio="none"></svg>';
-    }
 
     html += '</div>'; // body
     board.innerHTML = html;
+    if (showDeps) drawDeps(flat);
+    else board.style.setProperty('--g-gutter', '0px');
 
     // Прокрутка: сохраняем при обновлении, на новой странице показываем первые работы.
     const scrollKey = key + '|' + page + '|' + viewMode;
@@ -395,11 +397,6 @@
     const chip = document.getElementById('ganttCriticalChip');
     if (chip) chip.textContent = critCount ? (critCount + ' на крит. пути') : 'На крит. пути';
 
-    // Draw dependency curves after layout
-    if (showDeps) {
-      requestAnimationFrame(() => drawDeps(flat, posByOp));
-      setTimeout(() => drawDeps(flat, posByOp), 50);
-    }
 
     window.ganttChart = window.ganttChart || {};
     window.ganttChart.tasks = flat.map(f => ({
@@ -426,58 +423,96 @@
     }));
   }
 
-  function drawDeps(flat, posByOp) {
+  // Связи идут в отдельном коридоре слева от шкалы и не пересекают блоки.
+  // У каждой операции-предшественника своя вертикальная дорожка.
+  const LANE = 14;
+  const COLORS = ['#2563eb', '#059669', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#65a30d', '#dc2626'];
+
+  function drawDeps(flat) {
+    const board = document.getElementById('nvGanttBoard');
     const body = document.getElementById('nvGanttBody');
     const svg = document.getElementById('nvGanttDeps');
-    if (!body || !svg) return;
+    if (!board || !body || !svg) return;
+    const rowByOp = new Map();
+    body.querySelectorAll('.nv-gantt-row').forEach(row => rowByOp.set(row.dataset.op, row));
 
-    const rows = body.querySelectorAll('.nv-gantt-row');
-    if (!rows.length) return;
+    const links = new Map(); // предшественник -> зависящие от него операции на странице
+    const outside = [];
+    flat.forEach(item => (item.deps || []).forEach(dep => {
+      const from = String(dep);
+      if (!rowByOp.has(from)) { outside.push([from, item.op]); return; }
+      if (!links.has(from)) links.set(from, []);
+      links.get(from).push(item.op);
+    }));
 
-    const bodyRect = body.getBoundingClientRect();
-    const leftCol = getComputedStyle(document.querySelector('#gantt-tab') || document.documentElement)
-      .getPropertyValue('--g-left').trim() || '320px';
-    // Use track of first row for width reference
-    const track0 = rows[0].querySelector('.nv-gantt-track');
-    if (!track0) return;
-    const trackRect = track0.getBoundingClientRect();
+    const index = new Map(flat.map(item => [item.op, item.rowIndex]));
+    const groups = [...links].map(([from, to]) => {
+      const rows = [from, ...to].map(op => index.get(op));
+      return { from, to, top: Math.min(...rows), bottom: Math.max(...rows) };
+    }).sort((a, b) => a.top - b.top || a.bottom - b.bottom);
+    const laneEnds = [];
+    groups.forEach(group => {
+      let lane = laneEnds.findIndex(end => end < group.top);
+      if (lane < 0) lane = laneEnds.length;
+      laneEnds[lane] = group.bottom;
+      group.lane = lane;
+    });
 
-    svg.setAttribute('width', bodyRect.width);
-    svg.setAttribute('height', bodyRect.height);
-    svg.style.width = bodyRect.width + 'px';
-    svg.style.height = bodyRect.height + 'px';
+    const width = Math.max(36, laneEnds.length * LANE + 24);
+    board.style.setProperty('--g-gutter', width + 'px');
+    const middle = op => { const row = rowByOp.get(op); return row.offsetTop + row.offsetHeight / 2; };
+    const incoming = new Map();
+    const nextIn = op => {
+      const n = incoming.get(op) || 0;
+      incoming.set(op, n + 1);
+      return middle(op) + 3 + (n % 4) * 5;
+    };
 
-    const paths = [];
-    flat.forEach(item => {
-      (item.deps || []).forEach(depOp => {
-        const from = posByOp.get(String(depOp));
-        const to = item;
-        if (!from) return;
-        const fromRow = body.querySelector('.nv-gantt-row[data-op="' + CSS.escape(String(depOp)) + '"]');
-        const toRow = body.querySelector('.nv-gantt-row[data-op="' + CSS.escape(String(item.op)) + '"]');
-        if (!fromRow || !toRow) return;
-        const fromBar = fromRow.querySelector('.nv-gantt-bar-wrap');
-        const toBar = toRow.querySelector('.nv-gantt-bar-wrap');
-        if (!fromBar || !toBar) return;
-
-        const fr = fromBar.getBoundingClientRect();
-        const tr = toBar.getBoundingClientRect();
-        // coordinates relative to body
-        const x1 = fr.right - bodyRect.left;
-        const y1 = fr.top + fr.height / 2 - bodyRect.top;
-        const x2 = tr.left - bodyRect.left;
-        const y2 = tr.top + tr.height / 2 - bodyRect.top;
-        const dx = Math.max(24, Math.abs(x2 - x1) * 0.35);
-        const c1x = x1 + dx;
-        const c2x = x2 - dx;
-        const color = to.st.bar === 'crit' ? '#f87171' : (to.st.bar === 'work' ? '#60a5fa' : '#94a3b8');
-        paths.push(
-          '<path d="M' + x1 + ' ' + y1 + ' C' + c1x + ' ' + y1 + ', ' + c2x + ' ' + y2 + ', ' + x2 + ' ' + y2 +
-          '" fill="none" stroke="' + color + '" stroke-width="1.6" opacity="0.75"/>'
-        );
+    const parts = [];
+    groups.forEach(group => {
+      const x = 14 + group.lane * LANE;
+      const color = COLORS[group.lane % COLORS.length];
+      const start = middle(group.from) - 8;
+      group.to.forEach(op => {
+        const end = nextIn(op);
+        parts.push('<g class="nv-link" data-from="' + escapeHtml(group.from) + '" data-to="' + escapeHtml(op) + '" stroke="' + color + '">' +
+          '<title>#' + escapeHtml(group.from) + ' → #' + escapeHtml(op) + '</title>' +
+          '<path d="M0 ' + start + ' H' + x + ' V' + end + ' H5" fill="none"/>' +
+          '<circle cx="3" cy="' + start + '" r="3" fill="' + color + '"/>' +
+          '<path d="M0 ' + end + ' l7 -4 v8 z" fill="' + color + '" stroke="none"/></g>');
       });
     });
-    svg.innerHTML = paths.join('');
+    // Предшественник на другой странице: короткая пунктирная стрелка.
+    outside.forEach(([from, to]) => {
+      const end = nextIn(to);
+      parts.push('<g class="nv-link" data-from="' + escapeHtml(from) + '" data-to="' + escapeHtml(to) + '" stroke="#94a3b8">' +
+        '<title>#' + escapeHtml(from) + ' (на другой странице) → #' + escapeHtml(to) + '</title>' +
+        '<path d="M12 ' + end + ' H5" fill="none" stroke-dasharray="3 2"/>' +
+        '<path d="M0 ' + end + ' l7 -4 v8 z" fill="#94a3b8" stroke="none"/></g>');
+    });
+    svg.setAttribute('width', width);
+    svg.setAttribute('height', body.offsetHeight);
+    svg.innerHTML = parts.join('');
+
+    // Наведение на строку оставляет только её связи.
+    const paths = [...svg.querySelectorAll('.nv-link')];
+    rowByOp.forEach((row, op) => {
+      row.addEventListener('mouseenter', () => {
+        const related = new Set();
+        paths.forEach(path => {
+          const on = path.dataset.from === op || path.dataset.to === op;
+          path.classList.toggle('is-on', on);
+          if (on) { related.add(path.dataset.from); related.add(path.dataset.to); }
+        });
+        svg.classList.toggle('has-focus', related.size > 0);
+        related.forEach(id => rowByOp.get(id)?.classList.add('is-linked'));
+      });
+      row.addEventListener('mouseleave', () => {
+        svg.classList.remove('has-focus');
+        paths.forEach(path => path.classList.remove('is-on'));
+        body.querySelectorAll('.is-linked').forEach(el => el.classList.remove('is-linked'));
+      });
+    });
   }
 
   function nvRenderGantt() {

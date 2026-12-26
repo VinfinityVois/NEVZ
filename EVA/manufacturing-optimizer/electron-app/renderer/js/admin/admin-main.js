@@ -6364,7 +6364,9 @@ function getGraphStyle() {
           {
             selector: 'edge',
             style: {
-              'curve-style': 'bezier',
+              'curve-style': 'taxi',
+              'taxi-direction': 'auto',
+              'taxi-turn': '50%',
               'width': 1.5,
               'line-color': '#94a3b8',
               'target-arrow-shape': 'triangle',
@@ -6377,7 +6379,9 @@ function getGraphStyle() {
           {
             selector: 'edge.dependency',
             style: {
-                'curve-style': 'bezier',
+                'curve-style': 'taxi',
+              'taxi-direction': 'auto',
+              'taxi-turn': '50%',
                 'width': 2,
                 'line-color': '#94a3b8',
                 'target-arrow-shape': 'triangle',
@@ -6989,6 +6993,56 @@ async function changeGraphLayout(layoutValue) {
         }
     }
 
+    // Каждая связанная цепочка получает свою горизонтальную полосу,
+    // колонка узла равна длине пути от начала цепочки.
+    function chainPositions(graph) {
+        const nodes = graph.nodes().toArray();
+        const next = new Map(nodes.map(n => [n.id(), []]));
+        const prev = new Map(nodes.map(n => [n.id(), []]));
+        graph.edges().forEach(edge => {
+            const from = edge.source().id(), to = edge.target().id();
+            if (from !== to) { next.get(from)?.push(to); prev.get(to)?.push(from); }
+        });
+        const depth = new Map(nodes.map(n => [n.id(), 0]));
+        const waiting = new Map(nodes.map(n => [n.id(), prev.get(n.id()).length]));
+        const queue = nodes.map(n => n.id()).filter(id => !waiting.get(id));
+        for (let i = 0; i < queue.length; i++) {
+            next.get(queue[i]).forEach(id => {
+                depth.set(id, Math.max(depth.get(id), depth.get(queue[i]) + 1));
+                waiting.set(id, waiting.get(id) - 1);
+                if (!waiting.get(id)) queue.push(id);
+            });
+        }
+        const seen = new Set();
+        const chains = [], single = [];
+        nodes.forEach(node => {
+            if (seen.has(node.id())) return;
+            const chain = [node.id()];
+            seen.add(node.id());
+            for (let i = 0; i < chain.length; i++) {
+                [...next.get(chain[i]), ...prev.get(chain[i])].forEach(id => {
+                    if (!seen.has(id)) { seen.add(id); chain.push(id); }
+                });
+            }
+            (chain.length > 1 ? chains : single).push(chain);
+        });
+        const positions = {};
+        let top = 0;
+        chains.sort((a, b) => b.length - a.length).forEach(chain => {
+            const used = new Map();
+            let height = 1;
+            chain.sort((a, b) => depth.get(a) - depth.get(b)).forEach(id => {
+                const row = used.get(depth.get(id)) || 0;
+                used.set(depth.get(id), row + 1);
+                height = Math.max(height, row + 1);
+                positions[id] = { x: depth.get(id) * 170, y: top + row * 80 };
+            });
+            top += height * 80 + 50;
+        });
+        single.forEach(([id], i) => { positions[id] = { x: (i % 12) * 170, y: top + Math.floor(i / 12) * 80 }; });
+        return positions;
+    }
+
     function hasLayout(layoutName) {
         const known = window.__cyRegisteredLayouts || {};
         if (known[layoutName]) return true;
@@ -7083,7 +7137,8 @@ async function changeGraphLayout(layoutValue) {
             padding: 48
         };
     } else if (name === 'breadthfirst') {
-        options = breadthfirstOptions;
+        // Своя раскладка по цепочкам: связи разных цепочек не пересекаются.
+        options = { name: 'preset', positions: chainPositions(currentCy), animate: false, fit: nodeCount < 200, padding: 42 };
     } else if (name === 'grid') {
         options = { name: 'grid', animate: false, fit: true, padding: 42 };
     } else if (name === 'preset' || name === 'null') {
@@ -7163,6 +7218,16 @@ async function changeGraphLayout(layoutValue) {
             layout: name,
             error: result.error || new Error('Построение графа не завершилось за отведённое время.')
         };
+    }
+
+    // Большой граф целиком нечитаем: показываем начало первых цепочек крупно.
+    if (name === 'breadthfirst' && nodeCount >= 200) {
+        window.setTimeout(() => {
+            if (currentCy.destroyed()) return;
+            const box = currentCy.nodes().boundingBox();
+            currentCy.zoom(0.7);
+            currentCy.pan({ x: 40 - box.x1 * 0.7, y: 130 - box.y1 * 0.7 });
+        }, 300);
     }
 
     try {
