@@ -357,8 +357,14 @@ export class ProductionCalendarManager {
     const root = document.getElementById('calendarWeekEditor');
     if (!root) return;
     root.replaceChildren();
+    const tools = node('div', 'nv-week-tools');
+    tools.appendChild(button('Пятидневка: Сб и Вс выходные', 'btn btn-outline btn-sm', () => this.makeWeekendsOff()));
+    tools.appendChild(button('Развернуть все смены', 'btn btn-ghost btn-sm', () => root.querySelectorAll('details.nv-shift').forEach(d => { d.open = true; })));
+    tools.appendChild(button('Свернуть все', 'btn btn-ghost btn-sm', () => root.querySelectorAll('details.nv-shift').forEach(d => { d.open = false; })));
+    root.appendChild(tools);
     for (let day = 0; day < 7; day++) {
       const card = node('section', 'calendar-day-card');
+      card.dataset.weekday = String(day);
       const header = node('div', 'calendar-day-heading');
       header.appendChild(node('strong', '', DAYS[day]));
       header.appendChild(button('+ Смена', 'btn btn-outline btn-sm', () => {
@@ -383,26 +389,68 @@ export class ProductionCalendarManager {
     }
   }
 
+  // Убирает субботние и воскресные смены во всех графиках (дни 5 и 6).
+  makeWeekendsOff() {
+    this.readCurrentProfile();
+    const strip = (value) => {
+      if (!value || typeof value !== 'object') return;
+      if (value.shifts_by_weekday) {
+        delete value.shifts_by_weekday['5'];
+        delete value.shifts_by_weekday['6'];
+      }
+      Object.values(value).forEach(strip);
+    };
+    strip(this.config);
+    this.renderWeek(this.getProfile());
+    this.showStatus('Суббота и воскресенье стали выходными. Нажмите «Сохранить и построить план».', 'success');
+  }
+
   createShiftCard(day, index, shift) {
     const card = node('div', 'calendar-shift-card');
     card.dataset.day = String(day);
     card.dataset.shiftIndex = String(index);
-    const top = node('div', 'calendar-shift-top');
+    // Карточка сворачивается: в заголовке название и часы, внутри блоки с данными.
+    const key = `${day}-${index}`;
+    this.openShifts = this.openShifts || new Set();
+    const details = node('details', 'nv-shift');
+    details.open = this.openShifts.has(key) || !shift.start;
+    details.addEventListener('toggle', () => this.openShifts[details.open ? 'add' : 'delete'](key));
+    const summary = node('summary', 'nv-shift-summary');
+    const title = node('strong', '', shift.name || 'Смена');
+    const hours = node('span', 'nv-shift-range');
+    const count = node('small', '', `перерывов: ${(shift.breaks || []).length}`);
+    summary.append(title, hours, count);
+    details.appendChild(summary);
+
+    const block = (label) => {
+      const box = node('div', 'nv-shift-block');
+      box.appendChild(node('h5', '', label));
+      details.appendChild(box);
+      return box;
+    };
+    const field = (box, label, control) => {
+      const wrap = node('label', 'nv-shift-field');
+      wrap.append(node('span', '', label), control);
+      box.appendChild(wrap);
+    };
     const id = input('text', shift.id || `d${day}-s${index+1}`, 'id');
     id.readOnly = true;
-    id.className = 'calendar-shift-id';
-    top.appendChild(id);
-    top.appendChild(input('text', shift.name || '', 'name', 'Название смены'));
-    top.appendChild(input('time', shift.start || '', 'start'));
-    top.appendChild(input('time', shift.end || '', 'end'));
-    top.appendChild(button('Удалить', 'btn btn-ghost btn-sm', () => {
-      this.readCurrentProfile();
-      const profile = this.getProfile();
-      profile.shifts_by_weekday[String(day)].splice(index, 1);
-      if (!profile.shifts_by_weekday[String(day)].length) delete profile.shifts_by_weekday[String(day)];
-      this.renderWeek(profile);
-    }));
-    card.appendChild(top);
+    id.type = 'hidden';
+    details.appendChild(id);
+    const name = input('text', shift.name || '', 'name', 'Название смены');
+    const start = input('time', shift.start || '', 'start');
+    const end = input('time', shift.end || '', 'end');
+    const refresh = () => {
+      title.textContent = name.value || 'Смена';
+      hours.textContent = start.value && end.value ? `${start.value} – ${end.value}` : 'время не задано';
+    };
+    [name, start, end].forEach(el => el.addEventListener('input', refresh));
+    refresh();
+    field(block('Название'), 'Смена', name);
+    const time = block('Время');
+    time.classList.add('is-row');
+    field(time, 'Начало', start);
+    field(time, 'Окончание', end);
     const breaksRoot = node('div', 'calendar-breaks');
     (shift.breaks || []).forEach(pause => {
       const row = node('div', 'calendar-break-row');
@@ -412,8 +460,9 @@ export class ProductionCalendarManager {
       row.appendChild(button('×', 'btn btn-ghost btn-xs', () => row.remove()));
       breaksRoot.appendChild(row);
     });
-    card.appendChild(breaksRoot);
-    card.appendChild(button('+ Перерыв', 'btn btn-ghost btn-sm calendar-add-break', () => {
+    const pauses = block('Перерывы');
+    pauses.appendChild(breaksRoot);
+    pauses.appendChild(button('+ Перерыв', 'btn btn-ghost btn-sm calendar-add-break', () => {
       const startClock = card.querySelector('[data-field="start"]')?.value || shift.start || '';
       const endClock = card.querySelector('[data-field="end"]')?.value || shift.end || '';
       if (!startClock || !endClock) {
@@ -435,6 +484,14 @@ export class ProductionCalendarManager {
       row.appendChild(button('×', 'btn btn-ghost btn-xs', () => row.remove()));
       breaksRoot.appendChild(row);
     }));
+    details.appendChild(button('Удалить смену', 'btn btn-ghost btn-sm', () => {
+      this.readCurrentProfile();
+      const profile = this.getProfile();
+      profile.shifts_by_weekday[String(day)].splice(index, 1);
+      if (!profile.shifts_by_weekday[String(day)].length) delete profile.shifts_by_weekday[String(day)];
+      this.renderWeek(profile);
+    }));
+    card.appendChild(details);
     return card;
   }
 

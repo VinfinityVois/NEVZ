@@ -856,3 +856,20 @@ html[data-theme="light"] #calendar-tab .nv-cal-axis-readable span {
 #calendar-tab .nv-cal-week-toolbar { display: flex !important; flex-direction: column !important; align-items: stretch !important; }
 #calendar-tab .nv-cal-week-toolbar .nv-cal-week-tabs { align-self: flex-start; }
 #calendar-tab #nvPostLoad { width: 100%; align-self: stretch; grid-column: 1 / -1; }
+
+/* Переключатель дней */
+#nvPostLoad .nv-day-switch { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 10px; background: #eef2f7; }
+#nvPostLoad .nv-day-switch button { border: 0; border-radius: 8px; padding: 6px 12px; background: transparent; color: #475569; font-weight: 600; cursor: pointer; }
+#nvPostLoad .nv-day-switch button[aria-pressed="true"] { background: #2563eb; color: #fff; }
+/* Сворачиваемые карточки смен */
+#calendarWeekEditor .nv-week-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+#calendarWeekEditor .nv-shift-summary { display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 4px 0; }
+#calendarWeekEditor .nv-shift-summary::before { content: "▸"; color: #64748b; }
+#calendarWeekEditor .nv-shift[open] > .nv-shift-summary::before { content: "▾"; }
+#calendarWeekEditor .nv-shift-range { margin-left: auto; color: #2563eb; font-weight: 700; }
+#calendarWeekEditor .nv-shift-summary small { color: #64748b; }
+#calendarWeekEditor .nv-shift-block { margin-top: 8px; padding: 10px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }
+#calendarWeekEditor .nv-shift-block h5 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; color: #64748b; }
+#calendarWeekEditor .nv-shift-block.is-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#calendarWeekEditor .nv-shift-block.is-row h5 { grid-column: 1 / -1; margin-bottom: 0; }
+#calendarWeekEditor .nv-shift-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #475569; }

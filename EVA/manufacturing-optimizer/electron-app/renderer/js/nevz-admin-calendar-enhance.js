@@ -59,6 +59,15 @@
     return total;
   }
 
+  // Выбранный день показывается и в редакторе смен (0 в редакторе это понедельник).
+  function filterDayCards() {
+    const selected = loadDay === '' ? null : String((Number(loadDay) + 6) % 7);
+    document.querySelectorAll('#calendarWeekEditor .calendar-day-card').forEach((card) => {
+      const hide = selected !== null && card.dataset.weekday !== selected;
+      if (card.style.display !== (hide ? 'none' : '')) card.style.display = hide ? 'none' : '';
+    });
+  }
+
   function renderLoad() {
     const box = document.getElementById('nvPostLoad');
     if (!box) return;
@@ -73,11 +82,13 @@
     const dates = [];
     for (let t = Date.parse(data.first); t <= Date.parse(data.last); t += 86400000) {
       const weekday = String(new Date(t).getUTCDay());
-      if (loadDay === '' || weekday === loadDay) dates.push(new Date(t).toISOString().slice(0, 10));
+      const date = new Date(t).toISOString().slice(0, 10);
+      const idle = (weekday === '0' || weekday === '6') &&
+        ![...data.busy.values()].some((cells) => [...cells.keys()].some((k) => k.startsWith(date)));
+      if (loadDay === '' ? !idle : weekday === loadDay) dates.push(date);
     }
     const ru = (d) => d.split('-').reverse().join('.');
-    const days = [['', 'Все дни'], ['1', 'Понедельник'], ['2', 'Вторник'], ['3', 'Среда'], ['4', 'Четверг'],
-      ['5', 'Пятница'], ['6', 'Суббота'], ['0', 'Воскресенье']];
+    const days = [['', 'Все дни'], ['1', 'Пн'], ['2', 'Вт'], ['3', 'Ср'], ['4', 'Чт'], ['5', 'Пт'], ['6', 'Сб'], ['0', 'Вс']];
     const rows = [...data.busy.keys()].sort((a, b) => Number(a) - Number(b)).map((post) => {
       const cells = data.busy.get(post);
       let sum = 0;
@@ -98,16 +109,17 @@
     for (let hour = 0; hour < 24; hour += 4) axis += '<em>' + String(hour).padStart(2, '0') + ':00</em>';
     box.innerHTML =
       '<div class="nv-load-head"><strong>Загрузка постов по часам</strong>' +
-      '<select class="input" id="nvLoadDay">' + days.map(([v, label]) =>
-        '<option value="' + v + '"' + (v === loadDay ? ' selected' : '') + '>' + label + '</option>').join('') + '</select>' +
+      '<div class="nv-day-switch" role="group" aria-label="День недели">' + days.map(([v, label]) =>
+        '<button type="button" data-day="' + v + '" aria-pressed="' + (v === loadDay) + '">' + label + '</button>').join('') + '</div>' +
       '<span>В среднем за ' + ru(data.first) + ' – ' + ru(data.last) + '</span></div>' +
       '<div class="nv-load-row nv-load-axis"><span></span>' + axis + '<b>сутки</b></div>' + rows +
       '<div class="nv-load-legend"><i style="background:rgba(37,99,235,.5)"></i>до 60 %' +
       '<i style="background:#f59e0b"></i>60–84 %<i style="background:#ef4444"></i>85 % и выше</div>';
-    box.querySelector('#nvLoadDay').addEventListener('change', (event) => {
-      loadDay = event.target.value;
+    box.querySelectorAll('[data-day]').forEach((b) => b.addEventListener('click', () => {
+      loadDay = b.dataset.day;
       renderLoad();
-    });
+    }));
+    filterDayCards();
   }
 
   function ensureWeekChrome(root) {
@@ -131,6 +143,15 @@
       btn.addEventListener('click', () => {
         toolbar.querySelectorAll('.nv-cal-week-tab').forEach((b) => b.classList.remove('is-active'));
         btn.classList.add('is-active');
+        const rules = btn.dataset.nvCalTab === 'breaks';
+        const panel = document.querySelector('#calendar-tab .calendar-policies-panel');
+        const body = toolbar.parentElement;
+        if (panel && panel.parentElement !== body) body.appendChild(panel);
+        if (panel) panel.style.setProperty('display', rules ? 'block' : 'none', 'important');
+        ['nvPostLoad', 'calendarWeekEditor'].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.style.setProperty('display', rules ? 'none' : '', rules ? 'important' : '');
+        });
       });
     });
   }
@@ -139,6 +160,7 @@
     const root = document.getElementById('calendarWeekEditor');
     if (!root) return;
     ensureWeekChrome(root);
+    filterDayCards();
     if (shownPlan !== (window.productionCalendarManager?.lastPlan || null) ||
         !document.getElementById('nvPostLoad')?.childElementCount) renderLoad();
 

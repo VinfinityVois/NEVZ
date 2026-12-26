@@ -943,6 +943,7 @@ function setupEventListeners() {
         cy.edges('.critical').removeClass('critical');
         cy.nodes('.critical').removeClass('critical');
         cy.edges('.path-virtual.critical').remove();
+        applyPathFocus();
       }
   });
   document.getElementById('toggleAdvantagePath')?.addEventListener('change', (e) => {
@@ -6506,7 +6507,7 @@ function getGraphStyle() {
               'z-index': 0
             }
           },
-          { selector: '.dimmed', style: { 'opacity': 0.18, 'z-index': 0 } },
+          { selector: '.dimmed', style: { 'opacity': 0.12, 'z-index': 0 } },
     { selector: 'node.path-hl', style: {
         'opacity': 1, 'border-width': 4, 'border-color': '#2563eb',
         'background-color': '#dbeafe', 'z-index': 40
@@ -6574,6 +6575,7 @@ function getGraphStyle() {
     cy.on('tap', function (evt) {
       if (evt.target === cy) {
         clearPathHighlight();
+        applyPathFocus();
         if (typeof hideNodeInfo === 'function') hideNodeInfo();
       }
     });
@@ -6677,9 +6679,21 @@ function applyGraphFilters() {
     path.removeClass('dimmed').addClass('path-hl');
     node.removeClass('dimmed').addClass('path-hl selected');
   
+    // Приближаемся к выбранному блоку, а не отдаляемся на всю цепочку.
     cy.animate({
-      fit: { eles: path.nodes().length ? path.nodes() : node, padding: 50 },
+      center: { eles: node },
+      zoom: Math.max(cy.zoom(), 1.1),
       duration: 280
+    });
+  }
+
+  // При включённых путях всё, что в них не входит, приглушается.
+  function applyPathFocus() {
+    if (!cy) return;
+    const keep = cy.elements('.critical, .advantage');
+    cy.batch(() => {
+      cy.elements().removeClass('dimmed');
+      if (keep.nonempty()) cy.elements().difference(keep).addClass('dimmed');
     });
   }
 window.clearPathHighlight = clearPathHighlight;
@@ -6898,6 +6912,7 @@ function ensurePathEdges(path, className) {
       );
     }
     console.log('[CP] подсвечено узлов', path.length, 'разрывов', gaps.length);
+    applyPathFocus();
     return gaps;
   }
   
@@ -6906,7 +6921,7 @@ function ensurePathEdges(path, className) {
     cy.edges('.advantage').removeClass('advantage');
     cy.nodes('.advantage').removeClass('advantage');
     cy.edges('.path-virtual.advantage').remove();
-    if (!on) return;
+    if (!on) { applyPathFocus(); return; }
   
     let path = AdminState.aiAdvantagePath || [];
     if (!path.length) path = findAdvantagePath();
@@ -6921,6 +6936,7 @@ function ensurePathEdges(path, className) {
       if (node.nonempty()) node.addClass('advantage');
     });
     const gaps = ensurePathEdges(path, 'advantage');
+    applyPathFocus();
   
     const toast = document.querySelector('.toast, .notification');
     showNotification(
@@ -7763,7 +7779,12 @@ function renderReportsCompare() {
         '<td>' + fmt(row.after && row.after.idle_days, ' дн') + '</td></tr>'
     ).join('');
 
-    const changed = (cmp.changed_operations || []).slice(0, 20).map(item => {
+    const doneIds = new Set((window.allOperationsCache || [])
+        .filter(op => op.status === 'completed').map(op => String(op.op_number ?? op.id)));
+    const changedList = (cmp.changed_operations || [])
+        .filter(item => !(item.change_type === 'removed' && doneIds.has(String(item.task_id))))
+        .sort((a, b) => Number(a.change_type === 'removed') - Number(b.change_type === 'removed'));
+    const changed = changedList.slice(0, 20).map(item => {
         const labels = {
             post: 'пост', brigade_id: 'бригада', start: 'начало', end: 'окончание',
             start_day: 'начало (день)', end_day: 'окончание (день)'
@@ -7775,11 +7796,11 @@ function renderReportsCompare() {
                 ' → ' + escapeHtml(value.after == null ? '—' : value.after);
         });
         const title = item.change_type === 'added' ? 'добавлена' :
-            item.change_type === 'removed' ? 'удалена' : fields.join('; ');
+            item.change_type === 'removed' ? 'не вошла в новый план (в базе не удалена)' : fields.join('; ');
         return '<li>Операция ' + escapeHtml(item.task_id) + ': ' + escapeHtml(title) + '</li>';
     }).join('');
 
-    const changedCount = (cmp.changed_operations || []).length;
+    const changedCount = changedList.length;
     const savedAt = saved.date ? new Date(saved.date) : null;
     const savedAtLabel = savedAt && !Number.isNaN(savedAt.getTime())
         ? savedAt.toLocaleString('ru-RU') : '—';
@@ -8464,8 +8485,9 @@ async function runOptimization() {
             ?? window.aiPanel?.lastGaps?.gaps?.length
             ?? afterOpt.gaps;
 
+        // Завершённые операции в новый план не входят: не сравниваем их, иначе они выглядят «удалёнными».
         const beforePlan = {
-            tasks: ops2.map(op => {
+            tasks: ops2.filter(op => op.status !== 'completed').map(op => {
                 const rawHours = Number(op.duration) > 0
                     ? Number(op.duration)
                     : (Number(op.labor_hours) > 0

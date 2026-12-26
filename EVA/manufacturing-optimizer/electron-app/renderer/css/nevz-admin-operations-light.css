@@ -242,3 +242,7 @@ html[data-theme="light"] #operations-tab .nevz-bulk-toolbar {
   border-radius: 12px !important;
   padding: 10px 14px !important;
 }
+
+/* Высота строки не зависит от количества строк после фильтра */
+html[data-theme="light"] #operations-tab #operationsTableContainer table { height: auto !important; min-height: 0 !important; }
+html[data-theme="light"] #operations-tab #operationsTableContainer tbody tr { height: 56px; }
