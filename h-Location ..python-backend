@@ -1,0 +1,35 @@
+[1mdiff --git a/EVA/manufacturing-optimizer/electron-app/scripts/nevz-visual-qa.ps1 b/EVA/manufacturing-optimizer/electron-app/scripts/nevz-visual-qa.ps1[m
+[1mindex af1e7349..1517c008 100644[m
+[1m--- a/EVA/manufacturing-optimizer/electron-app/scripts/nevz-visual-qa.ps1[m
+[1m+++ b/EVA/manufacturing-optimizer/electron-app/scripts/nevz-visual-qa.ps1[m
+[36m@@ -51,8 +51,8 @@[m [mif (Test-PortListening 8000) {[m
+ }[m
+ [m
+ $PythonCandidates = @([m
+[31m-    (Join-Path $BackendRoot '.venv\Scripts\python.exe'),[m
+     (Join-Path $BackendRoot '.venv-build\Scripts\python.exe'),[m
+[32m+[m[32m    (Join-Path $BackendRoot '.venv\Scripts\python.exe'),[m
+     (Join-Path $ProjectRoot '.venv\Scripts\python.exe')[m
+ )[m
+ $PythonExe = $PythonCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1[m
+[36m@@ -163,9 +163,20 @@[m [mprint("QA worker and brigadier accounts seeded with PBKDF2 password hashes.")[m
+ Write-Section 'Seed temporary QA accounts'[m
+ $SeedScriptPath = Join-Path $QaRoot 'seed-qa-users.py'[m
+ Set-Content -Path $SeedScriptPath -Value $SeedScript -Encoding utf8[m
+[32m+[m[32m$PreviousPythonPath = $env:PYTHONPATH[m
+[32m+[m[32mif ([string]::IsNullOrWhiteSpace($PreviousPythonPath)) {[m
+[32m+[m[32m    $env:PYTHONPATH = $BackendRoot[m
+[32m+[m[32m} else {[m
+[32m+[m[32m    $env:PYTHONPATH = $BackendRoot + [IO.Path]::PathSeparator + $PreviousPythonPath[m
+[32m+[m[32m}[m
+ Push-Location $BackendRoot[m
+ try {[m
+     & $PythonExe $SeedScriptPath $QaDb $WorkerPassword $BrigadierPassword[m
+[32m+[m[32m    if ($null -eq $PreviousPythonPath) {[m
+[32m+[m[32m        Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue[m
+[32m+[m[32m    } else {[m
+[32m+[m[32m        $env:PYTHONPATH = $PreviousPythonPath[m
+[32m+[m[32m    }[m
+     if ($LASTEXITCODE -ne 0) {[m
+         throw 'Could not seed the temporary QA accounts.'[m
+     }[m

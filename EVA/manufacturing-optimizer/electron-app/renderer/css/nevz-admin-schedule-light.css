@@ -1,0 +1,377 @@
+/* NEVZ Admin — Schedule tables (workers + brigades) light mockup 1:1 */
+html[data-theme="light"] #workers-schedule,
+html[data-theme="light"] #brigades-schedule {
+  --sc-border: #e8eef5;
+  --sc-text: #0f172a;
+  --sc-muted: #64748b;
+  --sc-blue: #2563eb;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+html[data-theme="light"] .nv-sched-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  color: #1e40af;
+  font-size: 13px;
+  line-height: 1.45;
+}
+html[data-theme="light"] .nv-sched-banner-ico {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #dbeafe;
+  color: #1d4ed8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+html[data-theme="light"] .nv-sched-card,
+html[data-theme="light"] #brigadeScheduleBoard.nv-sched-card {
+  background: #fff !important;
+  border: 1px solid var(--sc-border) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 1px 2px rgba(15,23,42,.04) !important;
+  overflow: hidden;
+  width: 100%;
+}
+
+html[data-theme="light"] .nv-sched-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--sc-border);
+  background: #fff;
+}
+html[data-theme="light"] .nv-sched-toolbar-left,
+html[data-theme="light"] .nv-sched-toolbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+html[data-theme="light"] .nv-sched-toolbar .input {
+  min-height: 34px !important;
+  border-radius: 10px !important;
+  border: 1px solid #d0d7e2 !important;
+  background: #fff !important;
+  color: var(--sc-text) !important;
+  font-size: 13px !important;
+  padding: 6px 12px !important;
+  box-shadow: none !important;
+  min-width: 140px;
+}
+html[data-theme="light"] .nv-sched-week-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px;
+  border: 1px solid #d0d7e2;
+  border-radius: 10px;
+  background: #fff;
+}
+html[data-theme="light"] .nv-sched-week-label {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--sc-text);
+  padding: 0 8px;
+  white-space: nowrap;
+}
+html[data-theme="light"] .nv-sched-view-toggle {
+  display: inline-flex;
+  padding: 3px;
+  background: #eef2f7;
+  border-radius: 10px;
+  border: 1px solid var(--sc-border);
+}
+html[data-theme="light"] .nv-sched-view-btn {
+  min-height: 30px;
+  padding: 4px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sc-muted);
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+html[data-theme="light"] .nv-sched-view-btn.is-active {
+  background: #fff;
+  color: var(--sc-text);
+  box-shadow: 0 1px 2px rgba(15,23,42,.06);
+}
+html[data-theme="light"] .nv-sched-readonly-hint {
+  font-size: 12px;
+  color: var(--sc-muted);
+}
+html[data-theme="light"] .nv-sched-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+html[data-theme="light"] .nv-leg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--sc-muted);
+  font-weight: 550;
+}
+html[data-theme="light"] .nv-leg-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+html[data-theme="light"] .nv-leg-dot.is-shift { background: #3b82f6; }
+html[data-theme="light"] .nv-leg-dot.is-inherit { background: #93c5fd; }
+html[data-theme="light"] .nv-leg-dot.is-break { background: #fbbf24; }
+html[data-theme="light"] .nv-leg-dot.is-off { background: #e2e8f0; }
+html[data-theme="light"] .nv-leg-chip {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  border-radius: 4px;
+}
+html[data-theme="light"] .nv-leg-chip.is-s1 { background: #bbf7d0; }
+html[data-theme="light"] .nv-leg-chip.is-s2 { background: #93c5fd; }
+html[data-theme="light"] .nv-leg-chip.is-to { background: #fde68a; }
+html[data-theme="light"] .nv-leg-chip.is-off { background: #f1f5f9; border: 1px solid #e2e8f0; }
+
+html[data-theme="light"] .nv-sched-table-wrap { overflow: auto; width: 100%; }
+html[data-theme="light"] .nv-sched-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12.5px;
+  color: var(--sc-text);
+  min-width: 980px;
+}
+html[data-theme="light"] .nv-sched-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f8fafc;
+  color: var(--sc-muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  padding: 10px 10px;
+  border-bottom: 1px solid var(--sc-border);
+  white-space: nowrap;
+  text-align: left;
+}
+html[data-theme="light"] .nv-sched-table tbody td {
+  padding: 10px;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+  background: #fff;
+}
+html[data-theme="light"] .nv-sched-table tbody tr:hover td { background: #f8fafc; }
+html[data-theme="light"] .nv-sched-empty td {
+  text-align: center;
+  color: var(--sc-muted);
+  padding: 28px !important;
+}
+
+html[data-theme="light"] .nv-sched-emp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 180px;
+}
+html[data-theme="light"] .nv-sched-emp-av {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #e0e7ff;
+  color: #3730a3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 750;
+  flex: 0 0 auto;
+}
+html[data-theme="light"] .nv-sched-emp-name {
+  font-weight: 700;
+  color: var(--sc-text);
+  line-height: 1.25;
+}
+html[data-theme="light"] .nv-sched-emp-role {
+  font-size: 11.5px;
+  color: var(--sc-muted);
+}
+html[data-theme="light"] .nv-sched-brigade-pill {
+  display: inline-flex;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  font-size: 11.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+html[data-theme="light"] .nv-day-cell { min-width: 88px; }
+html[data-theme="light"] .nv-shift-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 84px;
+}
+html[data-theme="light"] .nv-shift-time {
+  font-size: 11px;
+  font-weight: 650;
+  color: #334155;
+  white-space: nowrap;
+}
+html[data-theme="light"] .nv-shift-track {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+html[data-theme="light"] .nv-shift-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3b82f6, #60a5fa);
+}
+html[data-theme="light"] .nv-shift-hours {
+  font-size: 10.5px;
+  color: var(--sc-muted);
+  font-weight: 600;
+}
+html[data-theme="light"] .nv-day-off {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  border-radius: 8px;
+  background: repeating-linear-gradient(-45deg, #f8fafc, #f8fafc 4px, #f1f5f9 4px, #f1f5f9 8px);
+  color: #94a3b8;
+  font-size: 11.5px;
+  font-weight: 650;
+  border: 1px dashed #e2e8f0;
+}
+html[data-theme="light"] .nv-sched-total {
+  font-weight: 800;
+  color: var(--sc-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+html[data-theme="light"] .nv-bday {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 64px;
+  min-height: 28px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+html[data-theme="light"] .nv-bday.is-s1 {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+html[data-theme="light"] .nv-bday.is-s2 {
+  background: #dbeafe;
+  color: #1e40af;
+  border: 1px solid #93c5fd;
+}
+html[data-theme="light"] .nv-bday.is-to {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+html[data-theme="light"] .nv-bday.is-off {
+  background: #f8fafc;
+  color: #94a3b8;
+  border: 1px solid #e2e8f0;
+}
+html[data-theme="light"] .nv-brigade-name {
+  font-weight: 700;
+  color: var(--sc-text);
+}
+html[data-theme="light"] .nv-brigade-sub {
+  font-size: 11.5px;
+  color: var(--sc-muted);
+}
+html[data-theme="light"] .nv-brigade-size {
+  color: var(--sc-muted);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+html[data-theme="light"] .nv-sched-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--sc-border);
+  background: #fff;
+}
+html[data-theme="light"] .nv-sched-footer-meta {
+  font-size: 12.5px;
+  color: var(--sc-muted);
+}
+html[data-theme="light"] .nv-sched-pager {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+html[data-theme="light"] .nv-sched-pager button {
+  min-height: 32px;
+  min-width: 32px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid #d0d7e2;
+  background: #fff;
+  color: var(--sc-text);
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+html[data-theme="light"] .nv-sched-pager button.is-active {
+  background: var(--sc-blue);
+  color: #fff;
+  border-color: var(--sc-blue);
+}
+html[data-theme="light"] .nv-sched-pager button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+html[data-theme="light"] #brigades-schedule .btn-primary,
+html[data-theme="light"] #workers-schedule .btn-primary {
+  background: var(--sc-blue) !important;
+  color: #fff !important;
+  border: none !important;
+  border-radius: 10px !important;
+  font-weight: 650 !important;
+}

@@ -90,6 +90,7 @@ def choose_brigade(
     duration_hours: float,
     phases_hours: Sequence[float] | None = None,
     preferred_brigade: str | None = None,
+    booked_hours_by_brigade: Mapping[str, float] | None = None,
 ) -> str | None:
     """Choose the feasible brigade with the best calendar/load score.
 
@@ -110,9 +111,13 @@ def choose_brigade(
         if window is None:
             continue
         start, finish = window
-        booked_hours = sum(
-            max(0.0, (item.end - item.start).total_seconds() / 3600)
-            for item in reservations_by_brigade.get(brigade_id, ())
+        booked_hours = (
+            float(booked_hours_by_brigade.get(brigade_id, 0.0))
+            if booked_hours_by_brigade is not None
+            else sum(
+                max(0.0, (item.end - item.start).total_seconds() / 3600)
+                for item in reservations_by_brigade.get(brigade_id, ())
+            )
         )
         preferred_rank = 0 if brigade_id == str(preferred_brigade) else 1
         ranked.append((finish, start, booked_hours, preferred_rank, brigade_id))

@@ -1,0 +1,480 @@
+name: NEVZ full integration checks
+
+on:
+  push:
+    branches:
+      - "feature/admin-panel-development"
+  pull_request:
+    branches:
+      - "feature/nevz-ai-analytics-workspace"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nevz-integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: EVA/manufacturing-optimizer/python-backend/requirements.txt
+      - name: Install backend dependencies
+        working-directory: EVA/manufacturing-optimizer/python-backend
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install -r requirements.txt pytest
+      - name: Compile backend modules
+        working-directory: EVA/manufacturing-optimizer/python-backend
+        run: |
+          python -m compileall -q ai api analytics production *.py
+      - name: Create isolated demo database for smoke test
+        working-directory: EVA/manufacturing-optimizer/python-backend
+        env:
+          NEVZ_DB_PATH: ${{ github.workspace }}/EVA/manufacturing-optimizer/python-backend/data/demo/manufacturing_demo.db
+        run: python scripts/create_demo_database.py --reset
+      - name: Smoke-test FastAPI startup and health endpoint
+        working-directory: EVA/manufacturing-optimizer/python-backend
+        env:
+          PYTHONPATH: .
+          NEVZ_DB_PATH: ${{ github.workspace }}/EVA/manufacturing-optimizer/python-backend/data/demo/manufacturing_demo.db
+        run: |
+          python -c "from fastapi.testclient import TestClient; import api; client = TestClient(api.app); response = client.get('/health'); assert response.status_code == 200, response.text; assert response.json().get('status') == 'healthy', response.text; print(response.json())"
+      - name: Run complete backend and live API integration suite
+        working-directory: EVA/manufacturing-optimizer/python-backend
+        env:
+          PYTHONPATH: .
+          NEVZ_DB_PATH: ${{ github.workspace }}/EVA/manufacturing-optimizer/python-backend/data/demo/manufacturing_demo.db
+          # Ephemeral CI-only credentials; never used by a production deployment.
+          NEVZ_ADMIN_PASSWORD: nevz-ci-${{ github.run_id }}-${{ github.run_attempt }}
+          NEVZ_TEST_ADMIN_PASSWORD: nevz-ci-${{ github.run_id }}-${{ github.run_attempt }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/create_demo_database.py --reset
+          python - <<'PY'
+          import os
+          import sqlite3
+          from pathlib import Path
+
+          db_path = Path(os.environ["NEVZ_DB_PATH"])
+          with sqlite3.connect(db_path) as conn:
+              checks = {
+                  "operations": conn.execute("SELECT COUNT(*) FROM operations").fetchone()[0],
+                  "completed_with_actuals": conn.execute(
+                      "SELECT COUNT(*) FROM operations WHERE status='completed' AND actual_start IS NOT NULL AND actual_end IS NOT NULL"
+                  ).fetchone()[0],
+                  "planned": conn.execute("SELECT COUNT(*) FROM operations WHERE status='pending'").fetchone()[0],
+                  "in_progress": conn.execute("SELECT COUNT(*) FROM operations WHERE status='in_progress'").fetchone()[0],
+                  "in_progress_without_actual_end": conn.execute("SELECT COUNT(*) FROM operations WHERE status='in_progress' AND actual_start IS NOT NULL AND actual_end IS NULL").fetchone()[0],
+                  "brigade_groups": conn.execute("SELECT COUNT(*) FROM brigade_groups").fetchone()[0],
+                  "brigade_group_members": conn.execute("SELECT COUNT(*) FROM brigade_group_members").fetchone()[0],
+                  "brigade_tasks": conn.execute("SELECT COUNT(*) FROM brigade_tasks").fetchone()[0],
+                  "brigade_schedule": conn.execute("SELECT COUNT(*) FROM brigade_schedule").fetchone()[0],
+                  "posts": conn.execute("SELECT COUNT(DISTINCT post) FROM operations").fetchone()[0],
+                  "shifts": conn.execute("SELECT COUNT(DISTINCT shift_id) FROM operations").fetchone()[0],
+                  "brigades": conn.execute("SELECT COUNT(*) FROM brigades").fetchone()[0],
+                  "workers": conn.execute("SELECT COUNT(*) FROM workers").fetchone()[0],
+                  "training_labels": conn.execute("SELECT COUNT(*) FROM demo_training_labels").fetchone()[0],
+                  "integrity": conn.execute("PRAGMA integrity_check").fetchone()[0],
+              }
+          expected = {
+              "operations": 3744,
+              "completed_with_actuals": 504,
+              "planned": 3237,
+              "in_progress": 3,
+              "in_progress_without_actual_end": 3,
+              "brigade_groups": 3,
+              "brigade_group_members": 6,
+              "brigade_tasks": 6,
+              "brigade_schedule": 6,
+              "posts": 6,
+              "shifts": 6,
+              "brigades": 6,
+              "workers": 24,
+              "training_labels": 504,
+              "integrity": "ok",
+          }
+          assert checks == expected, f"Demo DB mismatch: {checks!r}"
+          print(f"Demo DB validated: {checks}")
+          PY
+          python api.py > "${{ runner.temp }}/nevz-api.log" 2>&1 &
+          API_PID=$!
+          cleanup() {
+            kill "$API_PID" 2>/dev/null || true
+            wait "$API_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:8000/health > /dev/null; then
+              break
+            fi
+            if ! kill -0 "$API_PID" 2>/dev/null; then
+              cat "${{ runner.temp }}/nevz-api.log"
+              exit 1
+            fi
+            sleep 2
+          done
+          curl --silent --show-error --fail http://127.0.0.1:8000/health
+          python -m pytest -q tests --tb=short -r a
+
+  electron-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: EVA/manufacturing-optimizer/electron-app/package-lock.json
+      - name: Install Electron dependencies
+        working-directory: EVA/manufacturing-optimizer/electron-app
+        run: npm ci
+      - name: Validate JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          find EVA/manufacturing-optimizer/electron-app -path '*/node_modules' -prune -o -type f -name '*.js' -print0 \
+            | xargs -0 -r -n1 node --check
+      - name: Validate package metadata
+        working-directory: EVA/manufacturing-optimizer/electron-app
+        run: npm ls --depth=0
+      - name: Validate admin design system wiring
+        working-directory: EVA/manufacturing-optimizer
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+
+          const renderer = 'electron-app/renderer';
+          const html = fs.readFileSync(`${renderer}/admin.html`, 'utf8');
+          const polish = fs.readFileSync(`${renderer}/css/nevz-admin-polish.css`, 'utf8');
+          const uxPass = fs.readFileSync(`${renderer}/css/nevz-admin-ux-pass.css`, 'utf8');
+          const tokens = fs.readFileSync(`${renderer}/css/nevz-admin-design-system.css`, 'utf8');
+          const responsive = fs.readFileSync(`${renderer}/js/admin/nevz-responsive-ui.js`, 'utf8');
+          const adminMain = fs.readFileSync(`${renderer}/js/admin/admin-main.js`, 'utf8');
+          const simulator = fs.readFileSync(`${renderer}/js/admin/production-simulator.js`, 'utf8');
+          const aiPanel = fs.readFileSync(`${renderer}/js/admin/ai-panel.js`, 'utf8');
+          const aiApi = fs.readFileSync('python-backend/api/ai_endpoints.py', 'utf8');
+          const scenarioSimulator = fs.readFileSync('python-backend/ai/scenario_simulator.py', 'utf8');
+          const adapter = fs.readFileSync('python-backend/db_adapter.py', 'utf8');
+          const pipeline = fs.readFileSync('python-backend/ai/training_data_pipeline.py', 'utf8');
+          const scheduler = fs.readFileSync('python-backend/ai/scheduler.py', 'utf8');
+          const motion = fs.readFileSync(`${renderer}/js/admin/nevz-admin-design.js`, 'utf8');
+          const rolePolish = fs.readFileSync(`${renderer}/css/nevz-role-polish.css`, 'utf8');
+          const workerHtml = fs.readFileSync(`${renderer}/worker.html`, 'utf8');
+          const brigadierHtml = fs.readFileSync(`${renderer}/brigadier.html`, 'utf8');
+          const workerMain = fs.readFileSync(`${renderer}/js/worker/worker-main.js`, 'utf8');
+          const brigadierMain = fs.readFileSync(`${renderer}/js/brigadier/brigadier-main.js`, 'utf8');
+          const workerCss = fs.readFileSync(`${renderer}/css/worker.css`, 'utf8');
+          const brigadierCss = fs.readFileSync(`${renderer}/css/brigadier.css`, 'utf8');
+          const backendApi = fs.readFileSync('python-backend/api.py', 'utf8');
+          const electronMain = fs.readFileSync('electron-app/main.js', 'utf8');
+          const uiQaScript = fs.readFileSync('electron-app/scripts/nevz-visual-qa.ps1', 'utf8');
+
+          assert.match(html, /css\/nevz-admin-design-system\.css/);
+          assert.match(html, /css\/nevz-admin-polish\.css/);
+          assert.match(html, /js\/admin\/nevz-responsive-ui\.js/);
+          assert.match(html, /\.\.\/node_modules\/animejs\/lib\/anime\.min\.js/);
+          assert.match(html, /<caption class="sr-only">/);
+          assert.match(html, /<option value="light">Светлая<\/option>/);
+          assert.match(html, /id="adminRequestsPanel"/);
+          assert.match(html, /id="adminRequestsList"/);
+          assert.match(html, /id="adminRequestsStatus"/);
+          assert.match(adminMain, /async function loadAdminRequestsAdmin\(\)/);
+          assert.match(adminMain, /API_BASE \+ '\/admin-requests\?status='/);
+          assert.match(adminMain, /headers: adminSessionHeaders\(\)/);
+          assert.match(adminMain, /escapeHtml\(item\.body \|\| ''\)/);
+          assert.match(adminMain, /escapeHtml\(item\.admin_reply\)/);
+          assert.match(adminMain, /refreshAdminRequestsBtn/);
+          assert.match(adminMain, /loadAdminRequestsAdmin\?\.\(\)/);
+          assert.match(polish, /\.admin-requests-panel/);
+          assert.match(polish, /\.admin-request-item/);
+          assert.match(polish, /\.admin-request-status\.is-open/);
+          assert.match(polish, /html\[data-theme="light"\] \.admin-request-item/);
+          assert.match(backendApi, /class AdminRequestBody\(BaseModel\)/);
+          assert.match(backendApi, /@app\.post\("\/admin-requests"\)/);
+          assert.match(backendApi, /@app\.get\("\/admin-requests", dependencies=\[Depends\(require_admin\)\]\)/);
+          assert.match(workerMain, /API \+ '\/admin-requests'/);
+          assert.match(workerMain, /worker_id: workerId/);
+          assert.match(workerMain, /template_key: template === 'other' \? null : template/);
+          assert.match(workerMain, /Authorization: 'Bearer ' \+ auth\.token/);
+          assert.match(brigadierMain, /API \+ '\/admin-requests'/);
+          assert.match(brigadierMain, /template_key: templateKey/);
+          assert.match(brigadierMain, /Authorization: 'Bearer ' \+ auth\.token/);
+          assert.match(tokens, /html\[data-theme="light"\]/);
+          assert.match(tokens, /Inter/);
+          assert.match(tokens, /Manrope/);
+          assert.match(tokens, /JetBrains Mono/);
+          assert.match(polish, /#dashboard-tab \.stats-grid/);
+          assert.match(polish, /#operations-tab table\.table/);
+          assert.match(polish, /priority-badge\.high/);
+          assert.match(polish, /alert-danger/);
+          assert.match(polish, /font-size: 12px !important/);
+          assert.match(polish, /@media \(max-width: 1200px\)/);
+          assert.match(polish, /@media \(max-width: 760px\)/);
+          assert.match(polish, /@media \(max-width: 480px\)/);
+          assert.match(aiPanel, /class="nevz-ai-plan-result"/);
+          assert.match(html, /nevz-ai-posts-config/);
+          assert.match(html, /nevz-ai-system-status-grid/);
+          assert.match(html, /nevz-ai-status-card/);
+          assert.match(html, /nevz-ai-section-card/);
+          assert.match(html, /nevz-ai-empty-placeholder/);
+          assert.match(polish, /#ai-tab \.nevz-ai-system-status-grid/);
+          assert.match(polish, /#ai-tab \.nevz-ai-empty-placeholder/);
+          assert.match(html, /nevz-ai-calendar-config/);
+          assert.match(html, /nevz-ai-json-editor/);
+          assert.match(aiPanel, /setAiConfigStatus\(element, message, state = 'idle'\)/);
+          assert.match(polish, /#ai-tab \.nevz-ai-config-status\[data-state="success"\]/);
+          assert.match(polish, /#ai-tab \.nevz-ai-calendar-fields/);
+          assert.match(aiPanel, /escapeHtml\(comparison\.baseline_label/);
+          assert.match(aiPanel, /class="nevz-ai-resource-alert/);
+          assert.match(aiPanel, /data-bottleneck=/);
+          assert.match(aiPanel, /class="nevz-ai-recommendations"/);
+          assert.match(aiPanel, /class="nevz-ai-risk-overview"/);
+          assert.match(aiPanel, /class="nevz-ai-anomaly-item"/);
+          assert.equal((aiPanel.match(/renderAnomalies\(containerId, data\)/g) || []).length, 1);
+          assert.match(aiPanel, /nevz-ai-quality-panel/);
+          assert.match(aiPanel, /class="nevz-ai-system-status"/);
+          assert.match(aiPanel, /class="nevz-ai-feature-importance"/);
+          assert.match(html, /id="ai-scenarios-tab"/);
+          assert.match(html, /id="aiScenarioTemplate"/);
+          assert.match(html, /id="aiScenarioRunBtn"/);
+          assert.match(html, /id="aiScenarioResults"/);
+          assert.match(aiPanel, /async initScenarioWorkspace\(\)/);
+          assert.match(aiPanel, /run-multiple-from-db/);
+          assert.match(aiApi, /@router\.post\("\/scenarios\/run-multiple-from-db"\)/);
+          assert.match(scenarioSimulator, /affected_task_ids = set\(task_delays\) \| set\(duration_multipliers\)/);
+          assert.match(scenarioSimulator, /simulation_duration_multiplier/);
+          assert.match(uxPass, /\.nevz-ai-scenario-results-grid/);
+          assert.match(uxPass, /\.nevz-ai-engine-modules/);
+          assert.match(polish, /#ai-tab \.nevz-ai-risk-overview/);
+          assert.match(polish, /#ai-tab \.nevz-ai-feature-track/);
+          assert.match(aiPanel, /escapeHtml\(message\)/);
+          assert.match(aiPanel, /aria-expanded="true"/);
+          assert.match(polish, /#ai-tab \.nevz-ai-rec-group/);
+          assert.match(polish, /#ai-tab \.nevz-ai-rec-item/);
+          assert.match(aiPanel, /data-proposal-payload=/);
+          assert.match(aiPanel, /decodeURIComponent\(row\.dataset\.bottleneck/);
+          assert.match(aiPanel, /window\.applyBridgeLink\(proposal\)/);
+          assert.match(polish, /#ai-tab \.nevz-ai-bottleneck-table/);
+          assert.match(polish, /#ai-tab \.nevz-ai-gaps-grid/);
+          assert.match(polish, /#ai-tab \.nevz-ai-critical-row/);
+          assert.match(polish, /#ai-tab \.nevz-ai-plan-metrics/);
+          assert.match(polish, /#ai-tab \.optimization-result-overview/);
+          assert.match(polish, /flex-direction: column; justify-self: center; width: 6px; min-height: 22px;/);
+          assert.match(html, /id="aiPlanSummary" class="nevz-ai-plan-summary-host[^"]*"/);
+          assert.match(polish, /position: sticky/);
+          assert.match(polish, /prefers-reduced-motion/);
+          assert.match(responsive, /normalizeEmojiIcons/);
+          assert.match(responsive, /applyLegacyThemeCompatibility/);
+          assert.match(responsive, /function isLegacyDarkSurface\(element\)/);
+          assert.match(responsive, /function isThemeProtectedElement\(element\)/);
+          assert.match(responsive, /nevz-legacy-dark-surface/);
+          assert.match(responsive, /nevz-legacy-light-text/);
+          assert.match(responsive, /\.modal, \.modal-overlay, \.chat-new-overlay, \.notifications-container/);
+          assert.match(responsive, /\.notifications-container, \.notifications-container \*/);
+          assert.match(polish, /html\[data-theme="dark"\] \.nevz-legacy-bright-surface/);
+          assert.match(polish, /\.notifications-container \.notification/);
+          assert.match(polish, /\.chat-new-overlay \.card/);
+          assert.match(polish, /#graph-tab \.graph-rpg-container/);
+          assert.match(polish, /#reports-tab \.reports-compare-wrap/);
+          assert.match(adminMain, /class="report-utilization-fill"/);
+          assert.match(adminMain, /escapeHtml\(value\.before/);
+          assert.match(adminMain, /escapeHtml\(value\.after/);
+          assert.match(polish, /#reports-tab \.report-utilization-track/);
+          assert.match(html, /settings-password-card/);
+          assert.doesNotMatch(html, /id="admChangePassBtn"|id="admOldPass"|id="admNewPass"/);
+          assert.match(html, /NEVZ_ADMIN_PASSWORD_HASH/);
+          assert.match(polish, /#settings-tab \.settings-password-note/);
+          assert.match(html, /nevz-peer-picker-modal/);
+          assert.match(polish, /\.nevz-peer-picker-modal/);
+          assert.match(polish, /#settings-tab \.settings-ui-grid/);
+          assert.match(polish, /#simulation-tab \.simulation-control-actions/);
+          assert.match(html, /id="cyGraph" role="region" aria-label="Граф зависимостей производственных операций"/);
+          assert.match(html, /aria-label="Приблизить граф"/);
+          assert.match(html, /aria-label="Отдалить граф"/);
+          assert.match(html, /id="simulationProgressBar" role="progressbar"/);
+          assert.match(html, /aria-valuetext="0 процентов"/);
+          assert.match(simulator, /function clampPercent\(value\)/);
+          assert.match(simulator, /progressBar\.setAttribute\('aria-valuenow'/);
+          assert.match(simulator, /if \(actionBusy\) return null/);
+          assert.match(simulator, /formatCount\(item\.active_operations\)/);
+          assert.match(adminMain, /async function persistGanttDates\(opNumber, startStr, endStr, durationHours = null\)/);
+          assert.match(adminMain, /persistGanttDates\(op\.op_number, startInput\.value, endInput\.value, durationHours\)/);
+          assert.equal((adminMain.match(/const isDate = \(value\) => \{/g) || []).length, 2);
+          assert.match(adminMain, /className = 'nevz-gantt-modal-backdrop'/);
+          assert.match(adminMain, /aria-modal="true"/);
+          assert.match(adminMain, /class="nevz-gantt-popup"/);
+          assert.match(polish, /\.nevz-gantt-modal-backdrop/);
+          assert.match(polish, /\.nevz-gantt-popup/);
+          assert.match(polish, /#ganttChart \.grid-background/);
+          assert.match(polish, /--nv-surface/);
+          assert.match(aiPanel, /class="nevz-ml-observability"/);
+          assert.match(aiPanel, /class="nevz-ml-training"/);
+          assert.match(aiPanel, /escapeHtml\(run\.message \|\| runStatus\)/);
+          assert.match(aiPanel, /duration_hours/);
+          assert.match(aiPanel, /рабочих часов/);
+          assert.match(aiPanel, /календарных дн\./);
+          assert.match(aiApi, /hours_to_workdays\(operation_duration_hours/);
+          assert.match(adapter, /duration_days = hours_to_workdays\(duration_hours\)/);
+          assert.match(pipeline, /return hours_to_workdays\(hours\)/);
+          assert.match(scheduler, /baseline_duration_hours.*workdays_to_hours/);
+          assert.match(aiPanel, /data-ml-rollback=/);
+          assert.match(polish, /#ai-tab \.nevz-ml-training-kpis/);
+          assert.match(polish, /#ai-tab \.nevz-ml-trend-row/);
+          assert.match(polish, /@media \(max-width: 480px\)/);
+          assert.doesNotMatch(adminMain, /background:#fff;border-radius:14px;padding:22px;width:min\(420px,94vw\)/);
+
+          assert.match(workerHtml, /css\/nevz-role-polish\.css/);
+          assert.match(brigadierHtml, /css\/nevz-role-polish\.css/);
+          assert.ok(html.includes('../node_modules/@fontsource/inter/400.css'));
+          assert.ok(workerHtml.includes('../node_modules/@fontsource/manrope/400.css'));
+          assert.ok(brigadierHtml.includes('../node_modules/@fontsource/jetbrains-mono/400.css'));
+          assert.doesNotMatch(html, /fonts\\.googleapis\\.com|fonts\\.gstatic\\.com/);
+          assert.doesNotMatch(workerHtml, /fonts\\.googleapis\\.com|fonts\\.gstatic\\.com/);
+          assert.doesNotMatch(brigadierHtml, /fonts\\.googleapis\\.com|fonts\\.gstatic\\.com/);
+          assert.match(html, /font-src 'self' data:/);
+          assert.match(workerHtml, /font-src 'self' data:/);
+          assert.match(brigadierHtml, /font-src 'self' data:/);
+          assert.match(workerHtml, /id="roleThemeSelect"/);
+          assert.match(workerHtml, /data-theme="dark"/);
+          assert.match(brigadierHtml, /data-theme="dark"/);
+          assert.match(responsive, /function setupRoleThemeControl\(\)/);
+          assert.match(responsive, /localStorage\.setItem\(storageKey, theme\)/);
+          assert.match(responsive, /workerTheme/);
+          assert.match(responsive, /brigTheme/);
+          assert.match(workerMain, /getElementById\('bgQrRefreshBtn'\)/);
+          assert.match(workerMain, /getElementById\('saveUiPrefsBtn'\)/);
+          assert.match(workerMain, /getElementById\('wChangePassBtn'\)/);
+          assert.match(workerMain, /getElementById\('wSendReportBtn'\)/);
+          assert.match(workerMain, /getElementById\('wOldPass'\)/);
+          assert.match(workerMain, /getElementById\('wNewPass'\)/);
+          assert.match(workerMain, /Authorization: 'Bearer ' \+ auth\.token/);
+          assert.match(workerMain, /localStorage\.setItem\('workerDensity'/);
+          assert.match(workerMain, /getElementById\('rptBody'\)/);
+          assert.match(rolePolish, /\.hub-layout\[data-density="compact"\] #page-tasks \.card-body/);
+          assert.doesNotMatch(workerMain, /Тёмная \(флаг сохранён\)/);
+
+          assert.doesNotMatch(workerMain, /Тёмная \(флаг сохранён\)/);
+          assert.match(brigadierHtml, /id="roleThemeSelect"/);
+          assert.match(rolePolish, /\.hub-sidebar\.nevz-mobile-open/);
+          assert.match(rolePolish, /@media \(max-width: 800px\)/);
+          assert.match(rolePolish, /\.loading-overlay \.loading-spinner/);
+          assert.match(responsive, /\.loading-overlay, \.loading-overlay \*/);
+          assert.match(rolePolish, /\.nevz-hub-backdrop\.is-visible/);
+          assert.match(rolePolish, /html\[data-theme="dark"\] \.nevz-legacy-bright-surface/);
+          assert.match(rolePolish, /font-size: 12px !important/);
+          assert.match(rolePolish, /html\[data-theme="light"\]/);
+          assert.match(polish, /html\[data-theme="light"\] \.nevz-legacy-dark-surface/);
+          assert.match(rolePolish, /html\[data-theme="light"\] \.nevz-legacy-dark-surface/);
+          assert.match(rolePolish, /html\[data-theme="light"\] \.hub-page \.card/);
+          assert.match(rolePolish, /html\[data-theme="light"\] \.hub-page table tbody td/);
+          assert.match(rolePolish, /html\[data-theme="light"\] \.chat-new-overlay \.card/);
+          assert.match(rolePolish, /html\[data-theme="light"\] \.notifications-container \.notification/);
+          assert.match(rolePolish, /\.hub-page \.role-settings-grid/);
+          assert.match(responsive, /function setupRoleThemeControl\(\)/);
+          assert.match(responsive, /localStorage\.setItem\(storageKey, theme\)/);
+          assert.match(responsive, /workerTheme/);
+          assert.match(responsive, /brigTheme/);
+          assert.match(workerHtml, /js\/admin\/nevz-responsive-ui\.js/);
+          assert.match(brigadierHtml, /js\/admin\/nevz-responsive-ui\.js/);
+          assert.match(rolePolish, /\.hub-page \.chat-compose/);
+          assert.match(rolePolish, /prefers-reduced-motion/);
+          assert.match(rolePolish, /\.hub-page \.role-settings-grid/);
+          assert.match(rolePolish, /@media \(max-width: 800px\)/);
+          assert.match(workerCss, /@media \(max-width: 800px\)/);
+          assert.match(brigadierCss, /@media \(max-width: 800px\)/);
+          assert.match(electronMain, /const UI_QA_MODE = process\.env\.NEVZ_UI_QA === '1'/);
+          assert.match(electronMain, /NEVZ_UI_QA_DB_PATH/);
+          assert.match(electronMain, /if \(backendStartAllowed === false\) \{/);
+          assert.match(electronMain, /createSplashWindow\(\)/);
+          assert.match(electronMain, /Не загружаем защищённые API-данные до входа администратора/);
+          assert.match(electronMain, /devTools: UI_QA_MODE/);
+          assert.match(electronMain, /UI_QA_WINDOW_OPTIONS/);
+          assert.match(uiQaScript, /create_demo_database\.py/);
+          assert.match(uiQaScript, /will be copied without modification/);
+          assert.doesNotMatch(uiQaScript, /create_demo_database\.py'\) --reset/);
+          assert.match(uiQaScript, /NEVZ_UI_QA_DB_PATH/);
+          assert.match(uiQaScript, /NEVZ_ADMIN_PASSWORD_HASH/);
+          assert.match(uiQaScript, /qa-worker/);
+          assert.match(uiQaScript, /qa-brigadier/);
+          assert.match(uiQaScript, /--user-data-dir=/);
+          assert.match(uiQaScript, /Get-NetTCPConnection/);
+          const roleCssBraces = (rolePolish.match(/{/g) || []).length;
+          const roleCssClosing = (rolePolish.match(/}/g) || []).length;
+          assert.equal(roleCssBraces, roleCssClosing, 'Role polish CSS has unbalanced blocks');
+          assert.match(responsive, /applyChartPalette/);
+          assert.match(responsive, /\.hub-layout, \.hub-layout \*/);
+          assert.match(responsive, /event.key === 'Escape'/);
+          assert.match(responsive, /event.key !== 'Tab'/);
+          assert.match(responsive, /function isHubMobile\(\)/);
+          assert.match(responsive, /sidebar.inert = isHubMobile\(\) && !open/);
+          assert.match(responsive, /aria-expanded/);
+          assert.match(responsive, /controlledIds\.join\(' '\)/);
+          assert.match(responsive, /focusable/);
+          assert.match(polish, /sidebar\.mobile-open\.collapsed \.nav-item span/);
+          assert.match(motion, /prefers-reduced-motion/);
+          assert.match(motion, /motionPreference\.addEventListener/);
+
+          const iconKeys = new Set(
+            [...responsive.matchAll(/^\s*['"](.+?)['"]:\s*\{\s*name:/gm)].map((match) => match[1])
+          );
+          const emojiPattern = /(?:\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?\p{Emoji_Modifier}?)*|\p{Regional_Indicator}{2})/gu;
+          const uiEmoji = new Set((html + adminMain + aiPanel + workerHtml + brigadierHtml + workerMain + brigadierMain).match(emojiPattern) || []);
+          const missingIcons = [...uiEmoji]
+            .map((symbol) => symbol.replace(/[\uFE0E\uFE0F\p{Emoji_Modifier}]/gu, ''))
+            .filter((symbol) => !iconKeys.has(symbol));
+          assert.deepEqual(missingIcons, [], 'Every admin emoji must map to a semantic SVG icon');
+
+          const tableHeaders = (html.match(/<th scope="col"/g) || []).length;
+          assert.equal(tableHeaders, 17, 'All operations table headers must be semantically scoped');
+
+          const braces = (polish.match(/{/g) || []).length;
+          const closing = (polish.match(/}/g) || []).length;
+          assert.equal(braces, closing, 'Admin polish CSS has unbalanced blocks');
+          console.log('Admin design system wiring, themes, responsive layer, accessibility hooks and isolated Electron UI QA launcher validated.');
+          NODE
+
+  windows-qa-script-check:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Windows helper scripts syntax
+        shell: pwsh
+        run: |
+          $scriptPaths = @(
+            "EVA/manufacturing-optimizer/electron-app/scripts/nevz-visual-qa.ps1",
+            "EVA/manufacturing-optimizer/electron-app/scripts/start-demo.ps1"
+          )
+
+          foreach ($scriptPath in $scriptPaths) {
+            if (-not (Test-Path $scriptPath)) {
+              throw "PowerShell helper script not found: $scriptPath"
+            }
+
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $scriptPath,
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+
+            if ($errors.Count -gt 0) {
+              $errors | Format-List *
+              throw "PowerShell parser reported $($errors.Count) syntax error(s) in $scriptPath."
+            }
+            Write-Host "PowerShell syntax valid: $scriptPath"
+          }

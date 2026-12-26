@@ -67,6 +67,7 @@ export class ProductionCalendarManager {
     this.lastSchedule = null;
     this.lastPlan = null;
     this.initialized = false;
+    this.calendarBusy = false;
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', () => this.init(), { once: true });
     } else {
@@ -87,6 +88,25 @@ export class ProductionCalendarManager {
       allow_brigade_reassignment: false,
       operation_policies: {}
     };
+  }
+
+  normalizeLegacyPolicies() {
+    const policies = this.config.operation_policies || {};
+    let migrated = 0;
+    for (const rule of Object.values(policies)) {
+      if (!rule || typeof rule !== 'object') continue;
+      // Previous UI versions persisted their implicit default as "continuous".
+      // A deliberately chosen continuous policy is now stored with explicit=true.
+      if (rule.interruption_policy === 'continuous' && rule.explicit !== true) {
+        rule.interruption_policy = 'interruptible';
+        rule.legacy_default_migrated = true;
+        migrated += 1;
+      }
+    }
+    if (migrated) {
+      console.info('[Calendar] Migrated legacy implicit continuous policies:', migrated);
+    }
+    return migrated;
   }
 
   init() {
@@ -122,23 +142,63 @@ export class ProductionCalendarManager {
     document.getElementById('calendarHorizonDays')?.addEventListener('change', e => {
       this.config.planning_horizon_days = Math.min(730, Math.max(1, Number(e.target.value) || 90));
     });
+    this.setCalendarBusy(false);
     this.load().catch(error => this.showStatus(error.message, 'error'));
   }
 
   async request(method, path, body) {
     let auth = null;
     try { auth = window.electronAPI?.storage?.get('auth') || null; } catch (_) {}
-    const response = await fetch(API + path, {
-      method,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(auth?.token ? { Authorization: `Bearer ${auth.token}` } : {})
-      },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {})
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
-    return payload;
+    if (!auth?.token) {
+      throw new Error('Нет действующей сессии администратора. Перезайдите в приложение.');
+    }
+
+    const timeoutMs = path === '/ai/calendar/interval-schedule'
+      ? 300000
+      : String(method).toUpperCase() === 'GET' ? 10000 : 20000;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(API + path, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${auth.token}`
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        signal: controller.signal
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = payload.detail || payload.message || `HTTP ${response.status}`;
+        throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+      }
+      return payload;
+    } catch (error) {
+      if (error?.name === 'AbortError') {
+        throw new Error(path === '/ai/calendar/interval-schedule'
+          ? 'Построение расписания не завершилось за 300 секунд. Проверьте ошибки backend и не запускайте повторный расчёт, пока предыдущий запрос не завершился.'
+          : `Запрос к календарю не ответил за ${Math.round(timeoutMs / 1000)} сек. Повторите после проверки backend.`);
+      }
+      throw error;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  setCalendarBusy(busy, action = '') {
+    this.calendarBusy = Boolean(busy);
+    const saveButton = document.getElementById('calendarSaveBtn');
+    const previewButton = document.getElementById('calendarPreviewBtn');
+    if (saveButton) {
+      saveButton.disabled = !this.loaded || this.calendarBusy;
+      saveButton.textContent = this.calendarBusy && action === 'save' ? 'Сохранение…' : 'Сохранить календарь';
+    }
+    if (previewButton) {
+      previewButton.disabled = !this.loaded || this.calendarBusy;
+      previewButton.textContent = this.calendarBusy && action === 'preview'
+        ? 'Построение расписания…' : 'Сохранить и построить план';
+    }
   }
 
   async load() {
@@ -149,12 +209,14 @@ export class ProductionCalendarManager {
     this.config.equipment_calendars ||= {};
     this.config.operation_policies ||= {};
     this.config.maintenance ||= [];
+    this.normalizeLegacyPolicies();
     this.config.planning_horizon_days ||= 90;
     this.config.inherit_plant_calendar_for_brigades ??= true;
     this.config.allow_brigade_reassignment ??= false;
     this.config.plant_calendar ||= emptyProfile();
     this.selectedKey = this.profileKeys()[0] || 'plant';
     this.loaded = true;
+    this.setCalendarBusy(this.calendarBusy);
     this.render();
     this.showStatus(response.configured ? 'Загружена сохранённая конфигурация календарей.' : 'Календарь ещё не настроен. Добавьте смены предприятия и ресурсы.', 'info');
     try {
@@ -295,8 +357,14 @@ export class ProductionCalendarManager {
     const root = document.getElementById('calendarWeekEditor');
     if (!root) return;
     root.replaceChildren();
+    const tools = node('div', 'nv-week-tools');
+    tools.appendChild(button('Пятидневка: Сб и Вс выходные', 'btn btn-outline btn-sm', () => this.makeWeekendsOff()));
+    tools.appendChild(button('Развернуть все смены', 'btn btn-ghost btn-sm', () => root.querySelectorAll('details.nv-shift').forEach(d => { d.open = true; })));
+    tools.appendChild(button('Свернуть все', 'btn btn-ghost btn-sm', () => root.querySelectorAll('details.nv-shift').forEach(d => { d.open = false; })));
+    root.appendChild(tools);
     for (let day = 0; day < 7; day++) {
       const card = node('section', 'calendar-day-card');
+      card.dataset.weekday = String(day);
       const header = node('div', 'calendar-day-heading');
       header.appendChild(node('strong', '', DAYS[day]));
       header.appendChild(button('+ Смена', 'btn btn-outline btn-sm', () => {
@@ -321,26 +389,68 @@ export class ProductionCalendarManager {
     }
   }
 
+  // Убирает субботние и воскресные смены во всех графиках (дни 5 и 6).
+  makeWeekendsOff() {
+    this.readCurrentProfile();
+    const strip = (value) => {
+      if (!value || typeof value !== 'object') return;
+      if (value.shifts_by_weekday) {
+        delete value.shifts_by_weekday['5'];
+        delete value.shifts_by_weekday['6'];
+      }
+      Object.values(value).forEach(strip);
+    };
+    strip(this.config);
+    this.renderWeek(this.getProfile());
+    this.showStatus('Суббота и воскресенье стали выходными. Нажмите «Сохранить и построить план».', 'success');
+  }
+
   createShiftCard(day, index, shift) {
     const card = node('div', 'calendar-shift-card');
     card.dataset.day = String(day);
     card.dataset.shiftIndex = String(index);
-    const top = node('div', 'calendar-shift-top');
+    // Карточка сворачивается: в заголовке название и часы, внутри блоки с данными.
+    const key = `${day}-${index}`;
+    this.openShifts = this.openShifts || new Set();
+    const details = node('details', 'nv-shift');
+    details.open = this.openShifts.has(key) || !shift.start;
+    details.addEventListener('toggle', () => this.openShifts[details.open ? 'add' : 'delete'](key));
+    const summary = node('summary', 'nv-shift-summary');
+    const title = node('strong', '', shift.name || 'Смена');
+    const hours = node('span', 'nv-shift-range');
+    const count = node('small', '', `перерывов: ${(shift.breaks || []).length}`);
+    summary.append(title, hours, count);
+    details.appendChild(summary);
+
+    const block = (label) => {
+      const box = node('div', 'nv-shift-block');
+      box.appendChild(node('h5', '', label));
+      details.appendChild(box);
+      return box;
+    };
+    const field = (box, label, control) => {
+      const wrap = node('label', 'nv-shift-field');
+      wrap.append(node('span', '', label), control);
+      box.appendChild(wrap);
+    };
     const id = input('text', shift.id || `d${day}-s${index+1}`, 'id');
     id.readOnly = true;
-    id.className = 'calendar-shift-id';
-    top.appendChild(id);
-    top.appendChild(input('text', shift.name || '', 'name', 'Название смены'));
-    top.appendChild(input('time', shift.start || '', 'start'));
-    top.appendChild(input('time', shift.end || '', 'end'));
-    top.appendChild(button('Удалить', 'btn btn-ghost btn-sm', () => {
-      this.readCurrentProfile();
-      const profile = this.getProfile();
-      profile.shifts_by_weekday[String(day)].splice(index, 1);
-      if (!profile.shifts_by_weekday[String(day)].length) delete profile.shifts_by_weekday[String(day)];
-      this.renderWeek(profile);
-    }));
-    card.appendChild(top);
+    id.type = 'hidden';
+    details.appendChild(id);
+    const name = input('text', shift.name || '', 'name', 'Название смены');
+    const start = input('time', shift.start || '', 'start');
+    const end = input('time', shift.end || '', 'end');
+    const refresh = () => {
+      title.textContent = name.value || 'Смена';
+      hours.textContent = start.value && end.value ? `${start.value} – ${end.value}` : 'время не задано';
+    };
+    [name, start, end].forEach(el => el.addEventListener('input', refresh));
+    refresh();
+    field(block('Название'), 'Смена', name);
+    const time = block('Время');
+    time.classList.add('is-row');
+    field(time, 'Начало', start);
+    field(time, 'Окончание', end);
     const breaksRoot = node('div', 'calendar-breaks');
     (shift.breaks || []).forEach(pause => {
       const row = node('div', 'calendar-break-row');
@@ -350,8 +460,9 @@ export class ProductionCalendarManager {
       row.appendChild(button('×', 'btn btn-ghost btn-xs', () => row.remove()));
       breaksRoot.appendChild(row);
     });
-    card.appendChild(breaksRoot);
-    card.appendChild(button('+ Перерыв', 'btn btn-ghost btn-sm calendar-add-break', () => {
+    const pauses = block('Перерывы');
+    pauses.appendChild(breaksRoot);
+    pauses.appendChild(button('+ Перерыв', 'btn btn-ghost btn-sm calendar-add-break', () => {
       const startClock = card.querySelector('[data-field="start"]')?.value || shift.start || '';
       const endClock = card.querySelector('[data-field="end"]')?.value || shift.end || '';
       if (!startClock || !endClock) {
@@ -373,6 +484,14 @@ export class ProductionCalendarManager {
       row.appendChild(button('×', 'btn btn-ghost btn-xs', () => row.remove()));
       breaksRoot.appendChild(row);
     }));
+    details.appendChild(button('Удалить смену', 'btn btn-ghost btn-sm', () => {
+      this.readCurrentProfile();
+      const profile = this.getProfile();
+      profile.shifts_by_weekday[String(day)].splice(index, 1);
+      if (!profile.shifts_by_weekday[String(day)].length) delete profile.shifts_by_weekday[String(day)];
+      this.renderWeek(profile);
+    }));
+    card.appendChild(details);
     return card;
   }
 
@@ -529,13 +648,19 @@ export class ProductionCalendarManager {
       [['continuous','Непрерывная'],['interruptible','Прерываемая'],['phase_boundary','По этапам']].forEach(([value,label]) => {
         const option = node('option', '', label); option.value = value; select.appendChild(option);
       });
-      select.value = rule.interruption_policy || 'continuous';
+      select.value = rule.explicit === true
+        ? (rule.interruption_policy || 'interruptible')
+        : (rule.interruption_policy === 'continuous' ? 'interruptible' : (rule.interruption_policy || 'interruptible'));
+      select.dataset.explicit = rule.explicit === true ? 'true' : 'false';
       row.appendChild(select);
       const phases = input('text', (rule.phases_hours || []).join(', '), 'phases');
       phases.dataset.phasesId = id;
       phases.placeholder = 'Этапы, ч; для начатой операции — оставшиеся: 2, 3, 1.5';
       phases.hidden = select.value !== 'phase_boundary';
-      select.addEventListener('change', () => { phases.hidden = select.value !== 'phase_boundary'; });
+      select.addEventListener('change', () => {
+        phases.hidden = select.value !== 'phase_boundary';
+        select.dataset.explicit = 'true';
+      });
       row.appendChild(phases);
       root.appendChild(row);
     });
@@ -548,7 +673,10 @@ export class ProductionCalendarManager {
     selectors.forEach(select => {
       const id = select.dataset.policyId;
       const policy = select.value;
-      const rule = { interruption_policy: policy };
+      const rule = {
+        interruption_policy: policy,
+        explicit: select.dataset.explicit === 'true'
+      };
       if (policy === 'phase_boundary') {
         const raw = document.querySelector(`[data-phases-id="${CSS.escape(id)}"]`)?.value || '';
         const tokens = raw.split(',').map(value => value.trim());
@@ -565,33 +693,50 @@ export class ProductionCalendarManager {
   }
 
   async save() {
+    if (this.calendarBusy) return;
+    this.setCalendarBusy(true, 'save');
+    this.showStatus('Сохраняем конфигурацию смен и ресурсов…', 'info');
     try {
       this.readCurrentProfile();
       this.readPolicies();
-      this.config.planning_horizon_days = Number(document.getElementById('calendarHorizonDays')?.value || 90);
+      this.config.planning_horizon_days = Math.min(730, Math.max(1,
+        Number(document.getElementById('calendarHorizonDays')?.value || 90)));
       this.config.inherit_plant_calendar_for_brigades = document.getElementById('calendarInheritBrigade')?.checked !== false;
       this.config.allow_brigade_reassignment = document.getElementById('calendarAutoBalanceBrigades')?.checked === true;
       const timezone = document.getElementById('calendarTimezone')?.value || 'Europe/Moscow';
-      for (const key of this.profileKeys()) this.getProfile(key).timezone = timezone;
+      for (const key of this.profileKeys()) {
+        const profile = this.getProfile(key);
+        if (profile) profile.timezone = timezone;
+      }
       const result = await this.request('PUT', '/ai/calendar/config', this.config);
+      this.showStatus('Конфигурация сохранена. Обновляем подтверждённое состояние…', 'info');
       await this.load();
       this.showStatus(`Календарь сохранён. Часовой пояс: ${result.timezone}. Постов: ${result.post_calendars}, бригад: ${result.brigade_calendars}.`, 'success');
+      return result;
     } catch (error) {
       this.showStatus(error.message, 'error');
+      return null;
+    } finally {
+      this.setCalendarBusy(false);
     }
   }
 
   buildTasks(operations, plan, brigades = this.lastBrigades || []) {
+    const normalizeOperationId = value => String(value ?? '').trim().replace(/^T(?=\d)/i, '');
     const source = (operations || []).filter(op =>
       op.status !== 'completed' && op.op_number != null && op.op_number !== ''
     );
-    const activeIds = new Set(source.map(op => String(op.op_number)));
-    const planned = new Map((plan?.tasks || []).map(task => [
-      String(task.id ?? task.op_number), task
-    ]));
+    const activeIds = new Set(source.map(op => normalizeOperationId(op.op_number)));
+    const planned = new Map();
+    for (const task of plan?.tasks || []) {
+      for (const candidate of [task.op_number, task.operation_id, task.id]) {
+        const key = normalizeOperationId(candidate);
+        if (key) planned.set(key, task);
+      }
+    }
     const missingDurations = [];
     const tasks = source.map(op => {
-      const id = String(op.op_number);
+      const id = normalizeOperationId(op.op_number);
       const plannedTask = planned.get(id) || {};
       const laborHours = Number(op.labor_hours);
       const peopleCount = Number(op.people_count);
@@ -622,7 +767,7 @@ export class ProductionCalendarManager {
 
       const rawHours = Number(durationSource[1]);
       const rule = this.config.operation_policies?.[id] || {};
-      const policy = rule.interruption_policy || 'continuous';
+      const policy = rule.interruption_policy || op.interruption_policy || 'interruptible';
       const rawProgress = Number(op.progress ?? 0);
       if (!Number.isFinite(rawProgress) || rawProgress < 0 || rawProgress > 100) {
         throw new Error(`Операция №${id}: прогресс должен быть в диапазоне от 0 до 100%.`);
@@ -654,15 +799,15 @@ export class ProductionCalendarManager {
       const rawDependencies = op.prev_ops || [];
       let dependencies;
       if (Array.isArray(rawDependencies)) {
-        dependencies = rawDependencies.map(String);
+        dependencies = rawDependencies.map(normalizeOperationId);
       } else if (typeof rawDependencies === 'string') {
         try {
           const parsed = JSON.parse(rawDependencies);
           dependencies = Array.isArray(parsed)
-            ? parsed.map(String)
-            : rawDependencies.split(',').map(value => value.trim()).filter(Boolean);
+            ? parsed.map(normalizeOperationId)
+            : rawDependencies.split(',').map(value => normalizeOperationId(value)).filter(Boolean);
         } catch (_) {
-          dependencies = rawDependencies.split(',').map(value => value.trim()).filter(Boolean);
+          dependencies = rawDependencies.split(',').map(value => normalizeOperationId(value)).filter(Boolean);
         }
       } else {
         throw new Error(`Операция №${id}: некорректный список предшествующих операций.`);
@@ -753,6 +898,8 @@ export class ProductionCalendarManager {
       const loaded = await this.request('GET', '/ai/calendar/config');
       if (!loaded.configured || !loaded.config) return {};
       this.config = loaded.config;
+      this.config.operation_policies ||= {};
+      this.normalizeLegacyPolicies();
       this.lastBrigades = brigades || [];
       const plantHours = this.averageHoursPerDay(this.config.plant_calendar);
       if (!(plantHours > 0)) {
@@ -783,10 +930,14 @@ export class ProductionCalendarManager {
     }
   }
 
-  async schedulePlan(plan, operations, brigades = this.lastBrigades || []) {
-    const loaded = await this.request('GET', '/ai/calendar/config');
+  async schedulePlan(plan, operations, brigades = this.lastBrigades || [], options = {}) {
+    const loaded = options.configAlreadySaved
+      ? { configured: true, config: this.config }
+      : await this.request('GET', '/ai/calendar/config');
     if (!loaded.configured || !loaded.config?.plant_calendar) return null;
     this.config = loaded.config;
+    this.config.operation_policies ||= {};
+    this.normalizeLegacyPolicies();
     this.lastBrigades = brigades || [];
     const tasks = this.buildTasks(operations, plan, this.lastBrigades);
     if (!tasks.length) return null;
@@ -810,6 +961,41 @@ export class ProductionCalendarManager {
       end_date: response.plan.end
     };
     const scheduleResult = { ...response, plan: updatedPlan };
+    scheduleResult.persisted = false;
+    this.lastSchedule = scheduleResult;
+    this.lastPlan = updatedPlan;
+    if (window.aiPanel) window.aiPanel.lastPlan = updatedPlan;
+
+    // An AI optimization is the current working plan, so persist it to the
+    // versioned JSON sidecar. SQLite and production operation rows are untouched.
+    if (options.persist === true) {
+      try {
+        const saved = await this.request('POST', '/ai/calendar/plan/save', {
+          plan: updatedPlan,
+          metadata: {
+            timezone: updatedPlan.calendar_timezone || plantTimezone,
+            planning_horizon_days: this.config.planning_horizon_days || 90,
+            source: options.source || 'ai-optimization',
+            automatically_saved: true
+          }
+        });
+        scheduleResult.persisted = true;
+        scheduleResult.snapshot = saved.snapshot || null;
+        updatedPlan.persisted_snapshot_id = saved.snapshot?.id || null;
+        this.showStatus(
+          `Календарное расписание рассчитано и сохранено: ${updatedPlan.tasks.length} операций. SQLite и исходные операции не изменены.`,
+          'success'
+        );
+      } catch (saveError) {
+        scheduleResult.persisted = false;
+        scheduleResult.persistence_error = saveError.message || String(saveError);
+        this.showStatus(
+          'Расписание рассчитано, но не удалось сохранить последнюю версию: ' + scheduleResult.persistence_error,
+          'warning'
+        );
+      }
+    }
+
     this.lastSchedule = scheduleResult;
     this.lastPlan = updatedPlan;
     if (window.aiPanel) window.aiPanel.lastPlan = updatedPlan;
@@ -819,27 +1005,57 @@ export class ProductionCalendarManager {
   }
 
   async preview() {
+    if (this.calendarBusy) return null;
+    this.setCalendarBusy(true, 'preview');
     try {
+      this.showStatus('Проверяем графики смен и правила операций…', 'info');
       this.readCurrentProfile();
       this.readPolicies();
-      const operations = window.allOperationsCache || [];
-      if (!operations.length) throw new Error('Сначала загрузите операции.');
-      this.config.planning_horizon_days = Number(document.getElementById('calendarHorizonDays')?.value || 90);
+      const operations = Array.isArray(window.allOperationsCache) && window.allOperationsCache.length
+        ? window.allOperationsCache
+        : Array.isArray(window.__BOOTSTRAP__?.operations)
+          ? window.__BOOTSTRAP__.operations
+          : [];
+      if (!operations.length) throw new Error('Нет загруженных операций. Сначала дождитесь загрузки производственных данных.');
+      this.config.planning_horizon_days = Math.min(730, Math.max(1,
+        Number(document.getElementById('calendarHorizonDays')?.value || 90)));
       this.config.inherit_plant_calendar_for_brigades = document.getElementById('calendarInheritBrigade')?.checked !== false;
       this.config.allow_brigade_reassignment = document.getElementById('calendarAutoBalanceBrigades')?.checked === true;
       const timezone = document.getElementById('calendarTimezone')?.value || 'Europe/Moscow';
-      for (const key of this.profileKeys()) this.getProfile(key).timezone = timezone;
+      for (const key of this.profileKeys()) {
+        const profile = this.getProfile(key);
+        if (profile) profile.timezone = timezone;
+      }
+      this.showStatus('Сохраняем настройки календаря…', 'info');
       await this.request('PUT', '/ai/calendar/config', this.config);
-      const plan = window.aiPanel?.lastPlan || null;
-      const brigades = window.__BOOTSTRAP__?.brigades || window.allBrigadesCache || this.lastBrigades || [];
-      const scheduled = await this.schedulePlan(plan, operations, brigades);
-      if (!scheduled) throw new Error('Календарь не сохранён или нет операций для планирования.');
+
+      const activeOperations = operations.filter(operation =>
+        operation.status !== 'completed' && operation.op_number != null && operation.op_number !== ''
+      );
+      this.showStatus(`Подготовка ${activeOperations.length.toLocaleString('ru-RU')} операций к календарному планированию…`, 'info');
+      const plan = window.aiPanel?.lastPlan || this.lastPlan || null;
+      const bootstrapBrigades = window.__BOOTSTRAP__?.brigades;
+      const cachedBrigades = window.allBrigadesCache;
+      const brigades = Array.isArray(bootstrapBrigades) && bootstrapBrigades.length
+        ? bootstrapBrigades
+        : Array.isArray(cachedBrigades) && cachedBrigades.length
+          ? cachedBrigades
+          : (this.lastBrigades || []);
+      const scheduled = await this.schedulePlan(plan, activeOperations, brigades, {
+        configAlreadySaved: true
+      });
+      if (!scheduled) throw new Error('Планировщик не вернул расписание. Проверьте календарь предприятия, длительности операций и состав бригад.');
       this.showStatus(
-        `Расписание рассчитано: ${scheduled.tasks.length} операций, ${scheduled.start} — ${scheduled.end}. График не изменял данные операций.`,
+        `Расписание рассчитано: ${scheduled.tasks.length.toLocaleString('ru-RU')} операций, ${scheduled.start} — ${scheduled.end}.`,
         'success'
       );
+      return scheduled;
     } catch (error) {
-      this.showStatus(error.message, 'error');
+      console.error('[Calendar] Не удалось сохранить календарь и построить план:', error);
+      this.showStatus(error.message || String(error), 'error');
+      return null;
+    } finally {
+      this.setCalendarBusy(false);
     }
   }
 
@@ -928,7 +1144,9 @@ export class ProductionCalendarManager {
         track.appendChild(gridline);
       }
 
+      let barCount = 0;
       for (const task of laneTasks) {
+        if (barCount >= 200) break;
         const segments = Array.isArray(task.segments) && task.segments.length
           ? task.segments
           : [{ start: task.start, end: task.end }];
@@ -948,6 +1166,7 @@ export class ProductionCalendarManager {
           bar.textContent = width >= 54 ? `№${operationNumber}` : '';
           bar.title = `Операция №${operationNumber} · ${task.name || ''}\n${formatter.format(new Date(segmentStart))} — ${formatter.format(new Date(segmentEnd))}\nСегмент ${index + 1}/${segments.length}`;
           track.appendChild(bar);
+          barCount += 1;
         });
       }
       row.appendChild(track);
@@ -979,9 +1198,15 @@ export class ProductionCalendarManager {
       scheduleHead.appendChild(scheduleHeadRow);
       scheduleTable.appendChild(scheduleHead);
       const scheduleBody = node('tbody');
+      // Тысячи строк вешают окно, поэтому на экран выводим только начало списка.
+      let shownRows = 0;
+      let totalRows = 0;
       scheduledTasks.forEach(task => {
         const segments = task.segments?.length ? task.segments : [{ start: task.start, end: task.end }];
         segments.forEach((segment, index) => {
+          totalRows += 1;
+          if (shownRows >= 200) return;
+          shownRows += 1;
           const duration = (new Date(segment.end) - new Date(segment.start)) / 3600000;
           const row = node('tr');
           row.appendChild(node('td', '', `№${task.op_number ?? task.id} · ${task.name || ''}`));
@@ -998,6 +1223,9 @@ export class ProductionCalendarManager {
       scheduleTable.appendChild(scheduleBody);
       scheduleWrap.appendChild(scheduleTable);
       table.appendChild(scheduleWrap);
+      if (totalRows > shownRows) {
+        table.appendChild(node('div', 'calendar-day-empty', `Показаны первые ${shownRows} из ${totalRows} интервалов.`));
+      }
     }
 
     const rows = response.load_analytics?.resources || [];
@@ -1030,7 +1258,7 @@ export class ProductionCalendarManager {
       head.appendChild(headRow);
       detailTable.appendChild(head);
       const body = node('tbody');
-      buckets.forEach(item => {
+      buckets.slice(0, 200).forEach(item => {
         const utilization = Number(item.utilization_percent);
         const heatClass = item.overloaded ? 'is-overloaded'
           : utilization >= 80 ? 'is-high'
@@ -1047,6 +1275,9 @@ export class ProductionCalendarManager {
       detailTable.appendChild(body);
       detail.appendChild(detailTable);
       table.appendChild(detail);
+      if (buckets.length > 200) {
+        table.appendChild(node('div', 'calendar-day-empty', `Показаны первые 200 из ${buckets.length} строк загрузки.`));
+      }
     }
   }
 

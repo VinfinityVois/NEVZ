@@ -16,6 +16,10 @@ from collections import Counter
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
+from production.time_units import hours_to_workdays
+
+MIN_TRAINING_SAMPLES = 40  # kept in sync with versioned MLTrainingManager
+
 
 PRIORITY_MAP = {
     "low": 1,
@@ -83,14 +87,22 @@ def _parse_date(s) -> Optional[datetime]:
 
 
 def planned_duration_days(row: Dict) -> float:
-    """План длительности в днях из реальных полей."""
-    d = _to_float(row.get("duration"), 0)
-    if d > 0:
-        return d
+    """План в 8-часовых рабочих днях; legacy operations.duration хранится в часах."""
+    explicit_days = _to_float(row.get("duration_days"), 0)
+    if explicit_days > 0:
+        return explicit_days
+
+    explicit_hours = row.get("duration_hours")
+    if explicit_hours is None or explicit_hours == "":
+        explicit_hours = row.get("duration")
+    hours = _to_float(explicit_hours, 0)
+    if hours > 0:
+        return hours_to_workdays(hours)
+
     labor = _to_float(row.get("labor_hours"), 0)
     people = max(_to_float(row.get("people_count"), 1), 1)
     if labor > 0:
-        return labor / (people * 8.0)
+        return hours_to_workdays(labor / people)
     return 0.0
 
 
@@ -241,13 +253,13 @@ def analyze_operations(rows: List[Dict]) -> Dict[str, Any]:
         "trainable_samples": len(samples),
         "skipped": dict(skipped),
         "delay_stats": delay_stats,
-        "min_samples_recommended": 20,
-        "ready_to_train": len(samples) >= 20,
+        "min_samples_recommended": MIN_TRAINING_SAMPLES,
+        "ready_to_train": len(samples) >= MIN_TRAINING_SAMPLES,
         "message": (
             f"Готово к обучению: {len(samples)} образцов."
-            if len(samples) >= 20
+            if len(samples) >= MIN_TRAINING_SAMPLES
             else (
-                f"Мало данных для ML: {len(samples)} образцов (нужно ≥ 20). "
+                f"Мало данных для ML: {len(samples)} образцов (нужно ≥ {MIN_TRAINING_SAMPLES}). "
                 f"completed={len(completed)}, с actual_end={len(with_actual_end)}. "
                 "Закройте операции с фактическими датами — без этого модель не из чего учить."
             )
@@ -266,7 +278,7 @@ def build_samples_from_rows(
         if s is not None:
             samples.append(s)
     analysis["trainable_samples"] = len(samples)
-    analysis["ready_to_train"] = len(samples) >= 20
+    analysis["ready_to_train"] = len(samples) >= MIN_TRAINING_SAMPLES
     return samples, analysis
 
 

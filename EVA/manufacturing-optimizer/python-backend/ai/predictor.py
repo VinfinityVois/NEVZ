@@ -12,17 +12,110 @@ import json
 from datetime import datetime
 import numpy as np
 
+import threading
+import os
+
 logger = logging.getLogger(__name__)
 
+# NumPy 2.x can pickle a BitGenerator class into a pipeline artifact. Older
+# NumPy versions (the NEVZ runtime currently pins 1.26.x) expect a string name
+# and reject that class during joblib.load(). Keep this compatibility shim
+# temporary and scoped to deserialization; never rewrite or retrain artifacts.
+_NUMPY_PICKLE_COMPAT_LOCK = threading.RLock()
+
+
+def _joblib_load_with_numpy_compat(path: Path):
+    try:
+        from numpy.random import _pickle as numpy_pickle
+    except ImportError:
+        return joblib.load(path)
+
+    with _NUMPY_PICKLE_COMPAT_LOCK:
+        original_bit_generator_ctor = getattr(numpy_pickle, "__bit_generator_ctor", None)
+        original_generator_ctor = getattr(numpy_pickle, "__generator_ctor", None)
+        original_randomstate_ctor = getattr(numpy_pickle, "__randomstate_ctor", None)
+
+        def compatible_bit_generator_ctor(value="MT19937"):
+            if isinstance(value, np.random.BitGenerator):
+                return value
+            if isinstance(value, type) and issubclass(value, np.random.BitGenerator):
+                return value()
+
+            # NumPy 2.x artifacts may serialize either the class object or its
+            # fully-qualified repr. Resolve both to the matching NumPy 1.26 class.
+            if isinstance(value, str):
+                name = value.strip()
+                if name.startswith("<class '") and name.endswith("'>"):
+                    name = name[8:-2]
+                name = name.rsplit(".", 1)[-1].strip().strip("\\'\\\"")
+                candidate = getattr(np.random, name, None)
+                if isinstance(candidate, type) and issubclass(candidate, np.random.BitGenerator):
+                    return candidate()
+
+            if original_bit_generator_ctor is None:
+                raise ValueError(f"Unknown NumPy BitGenerator: {value!r}")
+            return original_bit_generator_ctor(value)
+
+        def compatible_generator_ctor(bit_generator_name="MT19937", bit_generator_ctor=None):
+            bit_generator = compatible_bit_generator_ctor(bit_generator_name)
+            return np.random.Generator(bit_generator)
+
+        def compatible_randomstate_ctor(bit_generator_name="MT19937", bit_generator_ctor=None):
+            bit_generator = compatible_bit_generator_ctor(bit_generator_name)
+            return np.random.RandomState(bit_generator)
+
+        try:
+            if original_bit_generator_ctor is not None:
+                numpy_pickle.__bit_generator_ctor = compatible_bit_generator_ctor
+            if original_generator_ctor is not None:
+                numpy_pickle.__generator_ctor = compatible_generator_ctor
+            if original_randomstate_ctor is not None:
+                numpy_pickle.__randomstate_ctor = compatible_randomstate_ctor
+            return joblib.load(path)
+        finally:
+            if original_bit_generator_ctor is not None:
+                numpy_pickle.__bit_generator_ctor = original_bit_generator_ctor
+            if original_generator_ctor is not None:
+                numpy_pickle.__generator_ctor = original_generator_ctor
+            if original_randomstate_ctor is not None:
+                numpy_pickle.__randomstate_ctor = original_randomstate_ctor
+
+
+
 # ML-зависимости
+SKLEARN_IMPORT_ERROR = None
 try:
     from sklearn.ensemble import GradientBoostingRegressor, IsolationForest
     from sklearn.preprocessing import StandardScaler
     from sklearn.pipeline import Pipeline
     HAS_SKLEARN = True
-except ImportError:
+except Exception as exc:
     HAS_SKLEARN = False
-    logger.warning("scikit-learn не установлен — предиктор работает в эвристическом режиме")
+    SKLEARN_IMPORT_ERROR = f"{type(exc).__name__}: {exc}"
+    logger.warning("scikit-learn недоступен — предиктор работает в эвристическом режиме: %s", SKLEARN_IMPORT_ERROR)
+
+
+def resolve_model_dir(configured: Optional[str] = None) -> Path:
+    """Resolve model artifacts consistently and prefer an explicit runtime override."""
+    configured_value = configured or os.environ.get("NEVZ_MODEL_DIR")
+    if configured_value and str(configured_value).strip():
+        path = Path(str(configured_value)).expanduser()
+        if not path.is_absolute():
+            path = Path(__file__).resolve().parents[1] / path
+        return path.resolve()
+
+    backend_root = Path(__file__).resolve().parents[1]
+    package_default = (Path(__file__).resolve().parent / "models" / "saved").resolve()
+    candidates = (
+        package_default,
+        (backend_root / "models" / "saved").resolve(),
+        (backend_root / "data" / "models" / "saved").resolve(),
+        (backend_root.parent / "data" / "models" / "saved").resolve(),
+    )
+    for candidate in candidates:
+        if (candidate / "delay_model.joblib").is_file() or (candidate / "anomaly_model.joblib").is_file():
+            return candidate
+    return package_default
 
 
 class Predictor:
@@ -36,7 +129,7 @@ class Predictor:
 
     def __init__(self, config: Optional[Dict] = None):
         self.config = config or {}
-        self.model_dir = Path(self.config.get("model_dir", "ai/models/saved"))
+        self.model_dir = resolve_model_dir(self.config.get("model_dir"))
         self.model_dir.mkdir(parents=True, exist_ok=True)
 
         self.delay_model = None          # GradientBoostingRegressor
@@ -44,6 +137,11 @@ class Predictor:
         self.scaler = None
 
         self._delay_train_meta = {}
+        self._model_load_errors = {
+            "delay_model": SKLEARN_IMPORT_ERROR,
+            "anomaly_model": SKLEARN_IMPORT_ERROR,
+        }
+        self._delay_meta_load_error = None
 
         self.default_delay_factor = self.config.get("default_delay_factor", 1.15)
         self._load_models()
@@ -67,26 +165,47 @@ class Predictor:
         )
 
     def _load_models(self):
-        """Пытаемся загрузить ранее обученные модели"""
-        if not HAS_SKLEARN:
-            return
-
+        """Load both artifacts independently and keep actionable diagnostics."""
         delay_path = self.model_dir / "delay_model.joblib"
         anomaly_path = self.model_dir / "anomaly_model.joblib"
+        self._model_load_errors = {"delay_model": None, "anomaly_model": None}
+        self._delay_meta_load_error = None
 
-        try:
-            if delay_path.exists():
-                self.delay_model = joblib.load(delay_path)
-                logger.info("Загружена модель прогноза задержек")
-                meta_path = self.model_dir / "delay_train_meta.json"
-                if meta_path.exists():
-                    with open(meta_path, encoding="utf-8") as f:
-                        self._delay_train_meta = json.load(f)
-            if anomaly_path.exists():
-                self.anomaly_model = joblib.load(anomaly_path)
-                logger.info("Загружена модель anomaly detection")
-        except Exception as e:
-            logger.warning(f"Не удалось загрузить модели: {e}")
+        if not HAS_SKLEARN:
+            reason = SKLEARN_IMPORT_ERROR or "scikit-learn не установлен"
+            self._model_load_errors = {"delay_model": reason, "anomaly_model": reason}
+            return
+
+        def load_artifact(path: Path, model_name: str, required_methods: Tuple[str, ...]):
+            if not path.is_file():
+                self._model_load_errors[model_name] = f"Файл артефакта не найден: {path}"
+                return None
+            try:
+                model = _joblib_load_with_numpy_compat(path)
+                missing = [method for method in required_methods if not callable(getattr(model, method, None))]
+                if missing:
+                    raise TypeError(f"В артефакте отсутствуют методы: {', '.join(missing)}")
+                logger.info("Загружена ML-модель %s из %s", model_name, path)
+                return model
+            except Exception as exc:
+                self._model_load_errors[model_name] = f"{type(exc).__name__}: {exc}"
+                logger.exception("Не удалось загрузить ML-модель %s из %s", model_name, path)
+                return None
+
+        # A broken delay artifact must not block IsolationForest from loading.
+        self.delay_model = load_artifact(delay_path, "delay_model", ("predict",))
+        self.anomaly_model = load_artifact(
+            anomaly_path, "anomaly_model", ("predict", "decision_function")
+        )
+
+        meta_path = self.model_dir / "delay_train_meta.json"
+        if self.delay_model is not None and meta_path.is_file():
+            try:
+                with open(meta_path, encoding="utf-8") as f:
+                    self._delay_train_meta = json.load(f)
+            except Exception as exc:
+                self._delay_meta_load_error = f"{type(exc).__name__}: {exc}"
+                logger.warning("Не удалось загрузить метаданные модели задержек: %s", self._delay_meta_load_error)
 
     def save_models(self):
         """Сохранить текущие модели на диск"""

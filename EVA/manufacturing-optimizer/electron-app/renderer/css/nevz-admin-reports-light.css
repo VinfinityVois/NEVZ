@@ -1,0 +1,60 @@
+/* NEVZ Admin — Reports light + delta bubbles */
+html[data-theme="light"] #reports-tab {
+  --rp-border: #e8eef5; --rp-text: #0f172a; --rp-muted: #64748b; --rp-blue: #2563eb;
+  display: flex; flex-direction: column; gap: 14px; width: 100%;
+}
+html[data-theme="light"] #reports-tab .reports-compare-wrap {
+  display: flex !important; flex-direction: column !important; gap: 14px !important; width: 100% !important;
+}
+html[data-theme="light"] #reports-tab .report-card,
+html[data-theme="light"] #reports-tab .reports-compare-card {
+  background: #fff !important; border: 1px solid var(--rp-border) !important;
+  border-radius: 16px !important; padding: 16px 18px !important;
+  box-shadow: 0 1px 2px rgba(15,23,42,.04) !important; color: var(--rp-text) !important; width: 100% !important;
+}
+html[data-theme="light"] #reports-tab table { width: 100% !important; border-collapse: separate !important; border-spacing: 0 !important; font-size: 13px !important; }
+html[data-theme="light"] #reports-tab thead th {
+  background: #f8fafc !important; color: var(--rp-muted) !important; font-size: 11px !important;
+  font-weight: 700 !important; text-transform: uppercase !important; padding: 10px 12px !important;
+  border-bottom: 1px solid var(--rp-border) !important;
+}
+html[data-theme="light"] #reports-tab tbody td {
+  padding: 11px 12px !important; border-bottom: 1px solid #f1f5f9 !important; background: #fff !important;
+}
+/* Delta as status bubbles like operations */
+html[data-theme="light"] #reports-tab .delta-pos,
+html[data-theme="light"] #reports-tab .is-up,
+html[data-theme="light"] #reports-tab .text-success,
+html[data-theme="light"] #reports-tab td.positive {
+  display: inline-flex !important; align-items: center !important; gap: 4px !important;
+  min-height: 24px !important; padding: 2px 10px !important; border-radius: 999px !important;
+  background: #ecfdf5 !important; color: #047857 !important; border: 1px solid #a7f3d0 !important;
+  font-weight: 750 !important; font-size: 12.5px !important; white-space: nowrap !important;
+}
+html[data-theme="light"] #reports-tab .delta-neg,
+html[data-theme="light"] #reports-tab .is-down,
+html[data-theme="light"] #reports-tab .text-danger,
+html[data-theme="light"] #reports-tab td.negative {
+  display: inline-flex !important; align-items: center !important; gap: 4px !important;
+  min-height: 24px !important; padding: 2px 10px !important; border-radius: 999px !important;
+  background: #fef2f2 !important; color: #b91c1c !important; border: 1px solid #fecaca !important;
+  font-weight: 750 !important; font-size: 12.5px !important; white-space: nowrap !important;
+}
+html[data-theme="light"] #reports-tab .delta-zero,
+html[data-theme="light"] #reports-tab .is-flat,
+html[data-theme="light"] #reports-tab td.neutral {
+  display: inline-flex !important; align-items: center !important;
+  min-height: 24px !important; padding: 2px 10px !important; border-radius: 999px !important;
+  background: #f8fafc !important; color: #64748b !important; border: 1px solid #e2e8f0 !important;
+  font-weight: 650 !important; font-size: 12.5px !important;
+}
+html[data-theme="light"] #reports-tab .reports-compare-card ul {
+  list-style: none !important; margin: 0 !important; padding: 0 !important;
+  display: flex !important; flex-direction: column !important; gap: 8px !important;
+  max-height: 320px !important; overflow-y: auto !important;
+}
+html[data-theme="light"] #reports-tab .reports-compare-card ul li {
+  display: block !important; padding: 10px 12px !important; background: #f8fafc !important;
+  border: 1px solid #e8eef5 !important; border-radius: 10px !important;
+  color: #334155 !important; font-size: 12.5px !important;
+}

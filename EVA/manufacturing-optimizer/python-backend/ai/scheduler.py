@@ -12,6 +12,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 from production.model import (analyze_post_conflicts, analyze_brigade_conflicts, apply_resource_constraints, calculate_resource_critical_path)
+from production.time_units import workdays_to_hours
 
 # Импорты из cpm (настоящий CPM)
 try:
@@ -54,10 +55,15 @@ def build_optimization_comparison(
         "optimized_label": "После выравнивания ресурсов",
         "baseline_duration_days": baseline_days if available else None,
         "optimized_duration_days": optimized_days if available else None,
-        "baseline_duration_hours": baseline_days * 24 if available else None,
-        "optimized_duration_hours": optimized_days * 24 if available else None,
+        "baseline_duration_hours": workdays_to_hours(baseline_days) if available else None,
+        "optimized_duration_hours": workdays_to_hours(optimized_days) if available else None,
         "saved_duration_days": saved_days,
-        "saved_duration_hours": saved_days * 24 if saved_days is not None else None,
+        "saved_duration_hours": (
+            workdays_to_hours(abs(saved_days)) * (1 if saved_days >= 0 else -1)
+            if saved_days is not None else None
+        ),
+        "duration_unit": "working_hours",
+        "hours_per_workday": 8.0,
         "saved_percent": (
             (saved_days / baseline_days) * 100
             if saved_days is not None and baseline_days > 0 else None

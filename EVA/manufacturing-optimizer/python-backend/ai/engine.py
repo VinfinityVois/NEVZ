@@ -6,6 +6,7 @@ from .gap_detector import GapDetector
 from .gap_bridger import GapBridger
 from typing import Dict, List, Optional, Any
 from datetime import datetime
+from time import perf_counter
 import logging
 
 logger = logging.getLogger(__name__)
@@ -16,8 +17,9 @@ from .optimizer import Optimizer
 from .anomaly_detector import AnomalyDetector
 from .bottleneck_analyzer import BottleneckAnalyzer
 
-from .learning.data_collector import DataCollector
-from .learning.repository import LearningRepository
+# Prediction/actual feedback is handled by MLMonitoringStore (one ledger for
+# version analytics and chronological training diagnostics); the older
+# ai.learning repository is intentionally not instantiated by the live engine.
 
 from .path_intelligence.path_finder import PathFinder
 from .path_intelligence.gantt_gap_analyzer import GanttGapAnalyzer
@@ -57,14 +59,6 @@ class AIEngine:
         self.gantt_analyzer = GanttGapAnalyzer()
         
         self.predictor = Predictor(self.config) if HAS_PREDICTOR else None
-        self.learning_collector = DataCollector(
-            LearningRepository(
-                db_path=self.config.get(
-                    "db_path",
-                    "manufacturing.db"
-                )
-            )
-        )
         self.last_plan: Optional[Dict] = None
         self.last_analysis: Optional[Dict] = None
         self.last_anomalies: Optional[Dict] = None
@@ -111,8 +105,25 @@ class AIEngine:
                 "status": t.get("status"),
             })
 
+        stage_started = perf_counter()
+        logger.info("[AI-PLAN] stage=dependency_diagnostics started tasks=%d", len(tasks))
         gap_report = self.gap_detector.detect(ops_for_gaps)
+        logger.info(
+            "[AI-PLAN] stage=dependency_diagnostics completed seconds=%.2f gaps=%d components=%d",
+            perf_counter() - stage_started,
+            gap_report.get("total", 0),
+            gap_report.get("components_count", 0),
+        )
+
+        stage_started = perf_counter()
+        logger.info("[AI-PLAN] stage=gap_bridging started")
         bridge = self.gap_bridger.propose(ops_for_gaps, gap_report.get("gaps", []))
+        logger.info(
+            "[AI-PLAN] stage=gap_bridging completed seconds=%.2f proposals=%d auto=%d",
+            perf_counter() - stage_started,
+            bridge.get("count", 0),
+            len(bridge.get("auto_apply") or []),
+        )
 
         if bridge.get("auto_apply"):
             ops_for_gaps = self.gap_bridger.apply_links(ops_for_gaps, bridge["auto_apply"])
@@ -162,9 +173,19 @@ class AIEngine:
                 "setup_time": t.get("setup_time", 0),
             })
 
+        stage_started = perf_counter()
+        logger.info("[AI-PLAN] stage=path_search started nodes=%d", len(operations))
+        # Dependency gaps have already been analyzed and bridged above.
+        # Re-running the path finder's own bridge pass rebuilt the full graph
+        # once for every auto-applied edge and duplicated the same analysis.
         path_result = self.path_finder.find_best_paths(
             operations=operations,
-            auto_bridge=True,
+            auto_bridge=False,
+        )
+        logger.info(
+            "[AI-PLAN] stage=path_search completed seconds=%.2f paths=%d",
+            perf_counter() - stage_started,
+            len(path_result.get("paths") or []),
         )
 
         if path_result.get("bridges_applied", 0) > 0:
@@ -244,6 +265,15 @@ class AIEngine:
         }
 
         plan["graph_analysis"] = path_result
+        plan["components_used"] = [
+            "dependency_gap_detector",
+            "dependency_gap_bridger",
+            "critical_path_finder",
+            "resource_optimizer",
+            "scheduler",
+            "gantt_consistency_analyzer",
+            "bottleneck_analyzer",
+        ]
 
         plan["gaps"] = gap_report
         plan["bridge_proposals"] = bridge
@@ -427,21 +457,42 @@ class AIEngine:
         }
 
     def get_status(self) -> Dict[str, Any]:
-        """Текущий статус движка (для дашборда и AI-панели)."""
-        predictor_ok = bool(self.predictor is not None)
-        delay_ok = False
-        anomaly_ok = False
-        if self.predictor is not None:
-            delay_ok = bool(
-                getattr(self.predictor, "delay_model", None)
-                or getattr(self.predictor, "model", None)
-                or getattr(self.predictor, "is_ready", False)
-            )
-        if getattr(self, "anomaly_detector", None) is not None:
-            anomaly_ok = bool(
-                getattr(self.anomaly_detector, "model", None)
-                or getattr(self.anomaly_detector, "is_ready", False)
-            )
+        """Статус всех подключённых модулей AI и фактически загруженных ML-артефактов."""
+        predictor_ok = self.predictor is not None
+        delay_ok = bool(
+            getattr(self.predictor, "delay_model", None)
+            or getattr(self.predictor, "model", None)
+            or getattr(self.predictor, "is_ready", False)
+        ) if predictor_ok else False
+        # IsolationForest хранится в Predictor.anomaly_model.
+        # AnomalyDetector — отдельный rule-based модуль и не является обученной ML-моделью.
+        anomaly_ml_ok = bool(getattr(self.predictor, "anomaly_model", None)) if predictor_ok else False
+
+        module_availability = {
+            "scheduler": self.scheduler is not None,
+            "resource_optimizer": self.optimizer is not None,
+            "rule_anomaly_detector": self.anomaly_detector is not None,
+            "bottleneck_analyzer": self.bottleneck_analyzer is not None,
+            "dependency_gap_detector": self.gap_detector is not None,
+            "dependency_gap_bridger": self.gap_bridger is not None,
+            "critical_path_finder": self.path_finder is not None,
+            "gantt_consistency_analyzer": self.gantt_analyzer is not None,
+            "ml_predictor": predictor_ok,
+            "ml_delay_model": delay_ok,
+            "ml_anomaly_model": anomaly_ml_ok,
+        }
+        modules = {
+            key: {
+                "available": bool(available),
+                "kind": (
+                    "trained_model" if key.startswith("ml_") and key.endswith("_model")
+                    else "ml_runtime" if key == "ml_predictor"
+                    else "rule_based" if key == "rule_anomaly_detector"
+                    else "planning_engine"
+                ),
+            }
+            for key, available in module_availability.items()
+        }
 
         return {
             "has_plan": self.last_plan is not None,
@@ -472,9 +523,11 @@ class AIEngine:
                 self.last_plan.get("generated_at")
                 if self.last_plan else None
             ),
+            "modules": modules,
             "models": {
                 "predictor_available": predictor_ok,
                 "delay_model_loaded": delay_ok,
-                "anomaly_model_loaded": anomaly_ok,
+                "anomaly_model_loaded": anomaly_ml_ok,
+                "rule_anomaly_detector_available": self.anomaly_detector is not None,
             },
         }

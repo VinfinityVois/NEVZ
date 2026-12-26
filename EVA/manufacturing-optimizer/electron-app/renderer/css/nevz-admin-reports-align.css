@@ -1,0 +1,88 @@
+/* Reports: real table cells; color only .delta-badge */
+html[data-theme="light"] #reports-tab table {
+  table-layout: fixed !important;
+  width: 100% !important;
+  border-collapse: collapse !important;
+}
+html[data-theme="light"] #reports-tab th,
+html[data-theme="light"] #reports-tab td {
+  vertical-align: middle !important;
+  padding: 12px 14px !important;
+  box-sizing: border-box !important;
+  white-space: nowrap !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+}
+html[data-theme="light"] #reports-tab thead th {
+  background: #f8fafc !important;
+  color: #64748b !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  text-align: center !important;
+}
+html[data-theme="light"] #reports-tab thead th:first-child,
+html[data-theme="light"] #reports-tab tbody td:first-child {
+  text-align: left !important;
+  white-space: normal !important;
+}
+html[data-theme="light"] #reports-tab tbody td:not(:first-child) {
+  text-align: center !important;
+  font-variant-numeric: tabular-nums !important;
+  color: #0f172a !important;
+}
+/* RESET pills on normal cells */
+html[data-theme="light"] #reports-tab td:not(.delta-badge) {
+  display: table-cell !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+  min-height: auto !important;
+  padding: 12px 14px !important;
+}
+html[data-theme="light"] #reports-tab .text-success:not(.delta-badge),
+html[data-theme="light"] #reports-tab .text-danger:not(.delta-badge),
+html[data-theme="light"] #reports-tab td.positive:not(.delta-badge),
+html[data-theme="light"] #reports-tab td.negative:not(.delta-badge),
+html[data-theme="light"] #reports-tab .is-up:not(.delta-badge),
+html[data-theme="light"] #reports-tab .is-down:not(.delta-badge),
+html[data-theme="light"] #reports-tab .delta-pos:not(td),
+html[data-theme="light"] #reports-tab .delta-neg:not(td) {
+  display: inline !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  min-height: auto !important;
+}
+/* Only Δ cells get color */
+html[data-theme="light"] #reports-tab td.delta-badge.is-up,
+html[data-theme="light"] #reports-tab td.delta-badge.delta-pos {
+  color: #047857 !important;
+  font-weight: 750 !important;
+  background: #ecfdf5 !important;
+}
+html[data-theme="light"] #reports-tab td.delta-badge.is-down,
+html[data-theme="light"] #reports-tab td.delta-badge.delta-neg {
+  color: #b91c1c !important;
+  font-weight: 750 !important;
+  background: #fef2f2 !important;
+}
+html[data-theme="light"] #reports-tab td.delta-badge.is-flat {
+  color: #64748b !important;
+  background: #f8fafc !important;
+}
+html[data-theme="light"] #reports-tab #reportPeriodTable th:nth-child(1),
+html[data-theme="light"] #reports-tab #reportPeriodTable td:nth-child(1) { width: 16% !important; }
+html[data-theme="light"] #reports-tab #reportPeriodTable th:nth-child(n+2),
+html[data-theme="light"] #reports-tab #reportPeriodTable td:nth-child(n+2) { width: 21% !important; }
+html[data-theme="light"] #reports-tab #reportOptimizeTable th:nth-child(1),
+html[data-theme="light"] #reports-tab #reportOptimizeTable td:nth-child(1) { width: 30% !important; }
+html[data-theme="light"] #reports-tab #reportOptimizeTable th:nth-child(2),
+html[data-theme="light"] #reports-tab #reportOptimizeTable td:nth-child(2),
+html[data-theme="light"] #reports-tab #reportOptimizeTable th:nth-child(3),
+html[data-theme="light"] #reports-tab #reportOptimizeTable td:nth-child(3) { width: 15% !important; text-align: right !important; }
+html[data-theme="light"] #reports-tab #reportOptimizeTable th:nth-child(4),
+html[data-theme="light"] #reports-tab #reportOptimizeTable td:nth-child(4),
+html[data-theme="light"] #reports-tab #reportOptimizeTable th:nth-child(5),
+html[data-theme="light"] #reports-tab #reportOptimizeTable td:nth-child(5) { width: 20% !important; }

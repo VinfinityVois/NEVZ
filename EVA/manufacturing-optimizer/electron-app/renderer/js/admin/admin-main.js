@@ -20,6 +20,21 @@ const AdminState = {
     draggedWorkerId: null
 };
 
+const selectedOperationIds = new Set(); // Multi-select for bulk operation actions.
+
+// Shared operation/filter caches are initialized before any bootstrap or
+// DOMContentLoaded callback can read or assign them.
+let currentPage = 1;
+let pageSize = 25;
+let totalOperations = 0;
+let allOperationsCache = [];
+let filteredOperationsCache = [];
+let currentFilters = {
+    search: '',
+    status: '',
+    brigade: ''
+};
+
 const PeerPicker = {
   items: [],      // { key, type, id, name, meta }
   filter: 'all',
@@ -114,6 +129,8 @@ function applyBootstrapCache(cache) {
   AdminState.operations = ops;
   AdminState.brigades = cache.brigades || [];
   AdminState.workers = cache.workers || [];
+  window.allBrigadesCache = AdminState.brigades;
+  window.allWorkersCache = AdminState.workers;
 
   console.log('[bootstrap] applied', {
     ops: ops.length,
@@ -121,16 +138,29 @@ function applyBootstrapCache(cache) {
     workers: AdminState.workers.length,
     at: cache.loadedAt,
   });
+  window.dispatchEvent(new CustomEvent('nevz:admin-data-updated', {
+    detail: { operations: ops.length, brigades: AdminState.brigades.length, workers: AdminState.workers.length }
+  }));
   return ops.length > 0 || AdminState.brigades.length > 0;
 }
 
 async function tryLoadFromBootstrap() {
+  // Bootstrap в main process больше не запрашивает защищённые данные до авторизации.
+  // Принимаем только кеш, который явно создан для текущего токена; обычный путь — loadAllData().
   try {
-    if (!window.electronAPI?.bootstrap?.wait) return false;
-    const cache = await window.electronAPI.bootstrap.wait();
+    const auth = window.electronAPI?.storage?.get('auth') || null;
+    if (!auth?.token || !window.electronAPI?.bootstrap?.get) return false;
+    const cache = await Promise.race([
+      window.electronAPI.bootstrap.get(),
+      new Promise((_, reject) => window.setTimeout(
+        () => reject(new Error('Bootstrap cache timeout')),
+        3000
+      ))
+    ]);
+    if (!cache?.ready || cache.authToken !== auth.token) return false;
     return applyBootstrapCache(cache);
-  } catch (e) {
-    console.warn('[bootstrap] wait failed', e);
+  } catch (error) {
+    console.warn('[bootstrap] authenticated cache unavailable:', error);
     return false;
   }
 }
@@ -198,6 +228,7 @@ async function hydrateUiFromBootstrapCache() {
     } catch (e) {
       console.warn('AI recs after bootstrap', e);
     }
+    window.dispatchEvent(new CustomEvent('nevz:admin-data-updated'));
   } finally {
     hideLoading();
   }
@@ -293,12 +324,44 @@ const api = {
         }
 
         options.headers = adminSessionHeaders(options.headers || {});
-        const response = await fetch(`${API_BASE}${endpoint}`, options);
-        if (!response.ok) {
-            const error = await response.json().catch(() => ({}));
-            throw new Error(error.detail || `HTTP ${response.status}`);
+
+        // A stalled fetch must not keep the initial admin loading overlay forever.
+        // /operations returns the full production plan, so it gets a longer read timeout.
+        const timeoutMs = endpoint === '/operations'
+            ? 30000
+            : (method === 'GET' ? 15000 : 60000);
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+        const startedAt = performance.now();
+
+        try {
+            const response = await fetch(`${API_BASE}${endpoint}`, {
+                ...options,
+                signal: controller.signal
+            });
+            if (!response.ok) {
+                const error = await response.json().catch(() => ({}));
+                throw new Error(error.detail || `HTTP ${response.status} · ${endpoint}`);
+            }
+            const result = await response.json();
+            console.debug(
+                `[Admin API] ${method} ${endpoint} completed in ${Math.round(performance.now() - startedAt)} ms`
+            );
+            return result;
+        } catch (error) {
+            if (controller.signal.aborted) {
+                const timeoutError = new Error(
+                    `Превышено время ожидания API: ${endpoint} (${Math.round(timeoutMs / 1000)} с)`
+                );
+                timeoutError.name = 'TimeoutError';
+                console.error('[Admin API] Timeout:', timeoutError);
+                throw timeoutError;
+            }
+            console.error(`[Admin API] ${method} ${endpoint} failed:`, error);
+            throw error;
+        } finally {
+            window.clearTimeout(timeoutId);
         }
-        return response.json();
     },
 
     get: (url) => api.request('GET', url),
@@ -385,6 +448,17 @@ if (typeof cytoscape !== 'undefined') {
 
 import { AIPanel } from './ai-panel.js';
 import { ProductionCalendarManager } from './calendar-manager.js';
+
+// ES-модули здесь могут выполниться уже ПОСЛЕ события DOMContentLoaded,
+// поэтому одной подписки на него недостаточно: обработчик может не вызваться никогда.
+function onDomReady(fn) {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', fn, { once: true });
+    } else {
+        setTimeout(fn, 0); // после того как модуль выполнится целиком
+    }
+}
+
 const aiPanel = new AIPanel();
 window.aiPanel = aiPanel;
 const productionCalendarManager = new ProductionCalendarManager();
@@ -469,6 +543,53 @@ let ganttChart = null;
 // Глобальная переменная для графа
 let cy = null;
 let graphElements = [];
+let graphRenderToken = 0;
+const GRAPH_BUILD_BATCH_SIZE = 300;
+const GRAPH_BUILD_TIMEOUT_MS = 45000;
+const GRAPH_LAYOUT_TIMEOUT_MS = 15000;
+
+function graphNextFrame() {
+    return new Promise(resolve => window.requestAnimationFrame(resolve));
+}
+
+function setGraphLoadingMessage(message) {
+    window.__nevzGraphStage = String(message || 'Подготовка данных графа');
+    const loading = document.getElementById('graphLoading');
+    if (!loading) return;
+    loading.style.display = 'flex';
+    let label = loading.querySelector('p');
+    if (!label) {
+        loading.replaceChildren();
+        const spinner = document.createElement('div');
+        spinner.className = 'spinner';
+        label = document.createElement('p');
+        loading.append(spinner, label);
+    }
+    label.textContent = message;
+}
+
+function showGraphBuildError(error) {
+    const loading = document.getElementById('graphLoading');
+    if (!loading) return;
+    const message = error && error.message ? error.message : String(error || 'Неизвестная ошибка');
+    console.error('[graph] build failed:', error);
+    loading.replaceChildren();
+    const panel = document.createElement('div');
+    panel.style.cssText = 'max-width:560px;padding:24px;text-align:center;background:var(--card-bg,#fff);border:1px solid var(--border-color,#d7dee8);border-radius:14px;color:var(--text-color,#1f2937);';
+    const title = document.createElement('strong');
+    title.textContent = 'Не удалось построить граф процессов';
+    const details = document.createElement('p');
+    details.style.cssText = 'margin:10px 0 16px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;';
+    details.textContent = message + '\n\nПодробности: откройте DevTools клавишей F12 и посмотрите первую красную ошибку в Console.';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'btn btn-primary';
+    retry.textContent = 'Повторить построение';
+    retry.addEventListener('click', () => renderGraph());
+    panel.append(title, details, retry);
+    loading.appendChild(panel);
+    loading.style.display = 'flex';
+}
 let graphFilters = {
     showCompleted: true,
     showCriticalOnly: false,
@@ -480,9 +601,27 @@ let graphFilters = {
 };
 
 async function initAdmin() {
-  applyAdminTheme(readAdminUiSetting('admin_theme', 'light'));
+  // One-time migration to the supplied light ERP reference. User choices are preserved afterwards.
+  try {
+    const migrationKey = 'nevz_light_reference_default_v1';
+    if (localStorage.getItem(migrationKey) !== '1') {
+      localStorage.setItem('admin_theme', 'light');
+      localStorage.setItem(migrationKey, '1');
+    }
+  } catch (error) {
+    console.warn('[Settings] Не удалось применить стандартную тему NEVZ:', error);
+  }
+  applyAdminTheme();
+  const liveThemeSelect = document.getElementById('themeSelect');
+  liveThemeSelect?.addEventListener('change', () => {
+    const nextTheme = liveThemeSelect.value === 'light' ? 'light' : 'dark';
+    applyAdminTheme(nextTheme);
+    try { localStorage.setItem('admin_theme', nextTheme); } catch (_) {}
+  });
   applyAdminDashboardDensity(readAdminUiSetting('admin_dash_density', 'comfortable'));
   document.getElementById('settingsSaveUiBtn')?.addEventListener('click', saveAdminUiSettings);
+  document.getElementById('refreshAdminRequestsBtn')?.addEventListener('click', loadAdminRequestsAdmin);
+  document.getElementById('adminRequestsStatus')?.addEventListener('change', loadAdminRequestsAdmin);
 
 document.getElementById('avatarChangeBtn')?.addEventListener('click', () => {
   document.getElementById('avatarFileInput')?.click();
@@ -541,28 +680,7 @@ document.getElementById('avatarDeleteBtn')?.addEventListener('click', () => {
   if (letter) letter.style.display = '';
 });
 
-document.getElementById('admChangePassBtn')?.addEventListener('click', () => {
-  const newP = document.getElementById('admNewPass')?.value || '';
-  const newP2 = document.getElementById('admNewPass2')?.value || '';
-  if (newP.length < 8 || newP.length > 1024) {
-    return alert('Пароль должен содержать от 8 до 1024 символов');
-  }
-  if (newP !== newP2) return alert('Пароли не совпадают');
-
-  alert(
-    'Пароль администратора задаётся в окружении backend, а не в SQLite. ' +
-    'Сформируйте хеш в каталоге python-backend командой:\n\n' +
-    'python -c "from password_security import hash_password; print(hash_password(input(\'New password: \')))"\n\n' +
-    'Установите результат в NEVZ_ADMIN_PASSWORD_HASH и перезапустите backend. ' +
-    'Не записывайте пароль или хеш в Git.'
-  );
-  const oldInput = document.getElementById('admOldPass');
-  const newInput = document.getElementById('admNewPass');
-  const confirmInput = document.getElementById('admNewPass2');
-  if (oldInput) oldInput.value = '';
-  if (newInput) newInput.value = '';
-  if (confirmInput) confirmInput.value = '';
-});
+// Admin password is configured through NEVZ_ADMIN_PASSWORD_HASH; the UI presents the documented secure procedure.
   document.getElementById('btnChatDelete')?.addEventListener('click', () => {
     const id = (typeof ChatState !== 'undefined' && ChatState.activeId) || null;
     if (id) deleteChatThread(id);
@@ -586,13 +704,6 @@ document.getElementById('admChangePassBtn')?.addEventListener('click', () => {
     if (fromBoot && (allOperationsCache || []).length > 0) {
       console.log('[Admin] UI from bootstrap cache', allOperationsCache.length);
       await hydrateUiFromBootstrapCache();
-      window.electronAPI?.bootstrap?.refresh?.(['operations', 'brigades', 'workers'])
-        .then((c) => {
-          if (applyBootstrapCache(c) && typeof updateDashboardCards === 'function') {
-            updateDashboardCards(allOperationsCache, AdminState.brigades || []);
-          }
-        })
-        .catch(() => {});
     } else {
       console.log('[Admin] bootstrap empty → loadAllData');
       await loadAllData();
@@ -606,6 +717,11 @@ document.getElementById('admChangePassBtn')?.addEventListener('click', () => {
 
   restoreAiPanelSnapshot();
   try {
+    await aiPanel.initScenarioWorkspace?.();
+  } catch (error) {
+    console.warn('Scenario workspace initialization failed:', error);
+  }
+  try {
     await aiPanel.loadFeatureImportance?.();
   } catch (e) {
     console.warn('explain on init', e);
@@ -615,11 +731,11 @@ document.getElementById('admChangePassBtn')?.addEventListener('click', () => {
 window._chatPollAdmin = setInterval(() => {
   if (AdminState.currentTab === 'messages') {
     loadChatThreadsAdmin();
+    loadAdminRequestsAdmin();
     if (ChatState.activeId) openChatThreadAdmin(ChatState.activeId);
   } else if (typeof loadChatThreadsAdmin === 'function') {
     loadChatThreadsAdmin(); // обновит notifDot
   }
-  if (tab === 'settings') fillAdminSettings();
 }, 8000);
 
 
@@ -643,7 +759,7 @@ async function loadChatPeerOptionsAdmin() {
 
   let list = [];
   try {
-    const r = await fetch(API + '/workers');
+    const r = await fetch(API + '/workers', { headers: adminSessionHeaders() });
     if (r.ok) {
       const data = await r.json();
       list = Array.isArray(data) ? data : (data.items || data.workers || []);
@@ -671,7 +787,7 @@ async function loadChatPeerOptionsAdmin() {
   });
 
   try {
-    const rb = await fetch(API + '/brigades');
+    const rb = await fetch(API + '/brigades', { headers: adminSessionHeaders() });
     if (rb.ok) {
       const bd = await rb.json();
       const bl = Array.isArray(bd) ? bd : (bd.items || []);
@@ -793,6 +909,7 @@ function setupEventListeners() {
   document.getElementById('searchOperations')?.addEventListener('input', filterOperations);
   document.getElementById('filterStatus')?.addEventListener('change', filterOperations);
   document.getElementById('filterBrigade')?.addEventListener('change', filterOperations);
+  initBulkOperationControls();
   
   // Сброс фильтров
   document.getElementById('resetFiltersBtn')?.addEventListener('click', resetFilters);
@@ -826,6 +943,7 @@ function setupEventListeners() {
         cy.edges('.critical').removeClass('critical');
         cy.nodes('.critical').removeClass('critical');
         cy.edges('.path-virtual.critical').remove();
+        applyPathFocus();
       }
   });
   document.getElementById('toggleAdvantagePath')?.addEventListener('change', (e) => {
@@ -855,7 +973,7 @@ function addFilterInfoToUI() {
 }
 
 
-document.addEventListener('DOMContentLoaded', () => {
+onDomReady(() => {
   // Добавляем кнопку сброса фильтров в тулбар, если её нет
   const toolbarLeft = document.querySelector('.toolbar-left');
   if (toolbarLeft && !document.getElementById('resetFiltersBtn')) {
@@ -949,7 +1067,8 @@ function setupFileInput() {
 //         populateFilters();
 //         renderAll();
 //         renderCharts();
-//         await loadAIRecommendations();
+//         setOptimizationStage('AI оптимизация: обновление рекомендаций и аналитики…');
+        await loadAIRecommendations();
         
 //     } catch (error) {
 //         console.error('❌ Ошибка загрузки:', error);
@@ -959,14 +1078,52 @@ function setupFileInput() {
 //     }
 // }
 async function loadAllData() {
+  const loadStartedAt = performance.now();
+  console.info('[Admin][Load] started');
   showLoading('Загрузка данных...');
 
   try {
-    // 1) Операции
-    const allOpsRaw = await api.getOperations();
+    // Все независимые источники читаем одним параллельным пакетом.
+    // Раньше операции ожидались отдельно, а остальные данные начинали грузиться только после них.
+    const apiStartedAt = performance.now();
+    const sources = await Promise.allSettled([
+      api.getOperations(),
+      api.getBrigades(),
+      api.getWorkers(),
+      api.getStatistics(),
+    ]);
+    const [opsResult, brigadesResult, workersResult, statsResult] = sources;
+    console.info('[Admin][Load] API batch settled', {
+      elapsedMs: Math.round(performance.now() - apiStartedAt),
+      operations: opsResult.status,
+      brigades: brigadesResult.status,
+      workers: workersResult.status,
+      statistics: statsResult.status,
+    });
+    const unwrap = (result, fallback) => result.status === 'fulfilled' ? result.value : fallback;
+    const allOpsRaw = unwrap(opsResult, []);
+    const brigsRaw = unwrap(brigadesResult, []);
+    const worksRaw = unwrap(workersResult, []);
+    const stats = unwrap(statsResult, null);
+
     const allOps = Array.isArray(allOpsRaw)
       ? allOpsRaw
       : allOpsRaw?.items || allOpsRaw?.operations || [];
+    const brigs = Array.isArray(brigsRaw) ? brigsRaw : brigsRaw?.items || brigsRaw?.data || [];
+    const works = Array.isArray(worksRaw) ? worksRaw : worksRaw?.items || worksRaw?.data || [];
+
+    const failedSources = [
+      ['Операции', opsResult],
+      ['Бригады', brigadesResult],
+      ['Рабочие', workersResult],
+      ['Статистика', statsResult],
+    ].filter(([, result]) => result.status === 'rejected');
+    if (failedSources.length) {
+      console.warn('[Admin] Не все источники данных доступны:', failedSources.map(([name, result]) => ({
+        name,
+        error: result.reason?.message || String(result.reason || 'unknown')
+      })));
+    }
 
     allOperationsCache = allOps.slice().sort((a, b) => (a.id || 0) - (b.id || 0));
     window.allOperationsCache = allOperationsCache;
@@ -974,22 +1131,14 @@ async function loadAllData() {
     window.filteredOperationsCache = filteredOperationsCache;
     totalOperations = filteredOperationsCache.length;
     AdminState.operations = allOperationsCache;
+    AdminState.brigades = brigs;
+    AdminState.workers = works;
+    window.allBrigadesCache = AdminState.brigades;
+    window.allWorkersCache = AdminState.workers;
 
     if (typeof loadOperationsPageFromCache === 'function') {
       loadOperationsPageFromCache(1);
     }
-
-    // 2) Бригады, рабочие, статистика — параллельно
-    const [brigsRaw, worksRaw, stats] = await Promise.all([
-      api.getBrigades(),
-      api.getWorkers(),
-      api.getStatistics().catch(() => null),
-    ]);
-
-    const brigs = Array.isArray(brigsRaw) ? brigsRaw : brigsRaw?.items || [];
-    const works = Array.isArray(worksRaw) ? worksRaw : worksRaw?.items || [];
-    AdminState.brigades = brigs;
-    AdminState.workers = works;
 
     // 3) СРАЗУ обновить дашборд (не ждать recalculate / CPM)
     if (typeof updateDashboardCards === 'function') {
@@ -1010,8 +1159,17 @@ async function loadAllData() {
     if (typeof populateWorkerBrigadeFilter === 'function') populateWorkerBrigadeFilter();
     if (typeof updateWorkersCache === 'function') updateWorkersCache();
     if (typeof populateFilters === 'function') populateFilters();
+    console.info('[Admin][Load] starting initial render', {
+      operations: allOperationsCache.length,
+      brigades: AdminState.brigades.length,
+      workers: AdminState.workers.length,
+    });
+    const renderStartedAt = performance.now();
     if (typeof renderAll === 'function') renderAll();
     if (typeof renderCharts === 'function') renderCharts();
+    console.info('[Admin][Load] initial render completed', {
+      elapsedMs: Math.round(performance.now() - renderStartedAt),
+    });
 
     console.log(
       '[Admin] Загружено:',
@@ -1022,6 +1180,14 @@ async function loadAllData() {
       AdminState.workers.length,
       'рабочих'
     );
+    if (failedSources.length && typeof showNotification === 'function') {
+      showNotification(
+        'Частичная загрузка',
+        'Не удалось загрузить: ' + failedSources.map(([name]) => name).join(', ') +
+          '. Остальные разделы доступны; нажмите «Обновить» после восстановления API.',
+        'warning'
+      );
+    }
 
     // 4) CPM и AI — в фоне, не блокируют UI
     Promise.resolve()
@@ -1076,6 +1242,9 @@ async function loadAllData() {
       showNotification('Ошибка', 'Не удалось загрузить данные: ' + (error.message || error), 'error');
     }
   } finally {
+    console.info('[Admin][Load] finished', {
+      elapsedMs: Math.round(performance.now() - loadStartedAt),
+    });
     hideLoading();
   }
 }
@@ -1549,6 +1718,13 @@ function renderProgressChart(ops) {
 
     const pctDone = ((completed / total) * 100).toFixed(1);
     const elBig = document.getElementById('progressPctBig');
+    if (window._progressChart) {
+        window._progressChart.data.datasets[0].data = [completed, inProgress, pending, blocked];
+        window._progressChart.update('none');
+        if (elBig) elBig.textContent = pctDone + '%';
+        renderStatusMiniBars({ completed, inProgress, pending, blocked, total });
+        return;
+    }
     // if (elBig) elBig.textContent = pctDone + '%';
 
     const legend = document.getElementById('progressLegend');
@@ -1672,7 +1848,9 @@ function renderBrigadeLoadChart(brigades) {
     const canvas = document.getElementById('brigadeLoadCanvas');
     if (!canvas || typeof Chart === 'undefined') return;
 
-    const ops = window.allOperationsCache || [];
+    const baseOps = window.allOperationsCache || [];
+    const ops = window.nevzGetEffectiveOperations
+        ? window.nevzGetEffectiveOperations(baseOps) : baseOps;
     const byBrigade = {};
     ops.forEach(op => {
         if (!op.brigade_id) return;
@@ -1701,6 +1879,16 @@ function renderBrigadeLoadChart(brigades) {
         .filter(t => t.load > 0 || byBrigade[t.id])
         .sort((a, b) => b.load - a.load)
         .slice(0, 12);
+
+    if (window._brigadeChart) {
+        window._brigadeChart.data.labels = top.map(item => item.name);
+        window._brigadeChart.data.datasets[0].data = top.map(item => item.load);
+        window._brigadeChart.data.datasets[0].backgroundColor = top.map(item =>
+            item.load >= 90 ? '#ef4444' : item.load >= 70 ? '#f59e0b' : '#3b82f6'
+        );
+        window._brigadeChart.update('none');
+        return;
+    }
 
     // если всё ещё пусто — покажи топ по числу операций
     if (!top.length) {
@@ -1878,7 +2066,7 @@ async function handleFileImport(event) {
 //                 <td>${op.location || '—'}</td>
 //                 <td>${op.time_reserve || 0} ч</td>
 //                 <td>
-//                     <span class="status-badge ${op.status}">${statusText[op.status] || op.status}</span>
+//                     <span class="status-badge ${op.status}"><span class="nevz-status-dot" aria-hidden="true"></span>${statusText[op.status] || op.status}</span>
 //                 </td>
 //                 <td style="font-size: 12px;" title="${op.end_date || 'Нет срока'}">
 //                     ${deadlineStatus}
@@ -1898,7 +2086,9 @@ function renderOperationsTable() {
   const tbody = DOM.operationsTableBody;
   if (!tbody) return;
   
-  const ops = AdminState.operations;
+  const ops = window.nevzGetEffectiveOperations
+    ? window.nevzGetEffectiveOperations(AdminState.operations)
+    : AdminState.operations;
   
   if (!ops || ops.length === 0) {
       // Проверяем, есть ли данные в оригинальном кэше
@@ -1926,7 +2116,7 @@ function renderOperationsTable() {
           `;
       }
       
-      tbody.innerHTML = `<tr><td colspan="16" style="text-align: center; padding: 60px; color: #64748b;">
+      tbody.innerHTML = `<tr><td colspan="17" style="text-align: center; padding: 60px; color: #64748b;">
           ${emptyIcon}
           <br>${emptyMessage}
           ${hasFilters ? `<br><button class="btn btn-outline btn-sm" onclick="resetFilters()" style="margin-top: 16px;">Сбросить фильтры</button>` : ''}
@@ -1937,11 +2127,11 @@ function renderOperationsTable() {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   
-  const statusText = { 
-      pending: '⏳ Ожидает', 
-      in_progress: '🔄 В работе', 
-      completed: '✅ Завершено', 
-      blocked: '🚫 Заблокировано' 
+  const statusText = {
+      pending: 'Доступна',
+      in_progress: 'В работе',
+      completed: 'Завершена',
+      blocked: 'Заблокирована'
   };
   
   // Вычисляем глобальный индекс для правильной нумерации строк
@@ -1960,26 +2150,27 @@ function renderOperationsTable() {
           
           if (daysLeft < 0) {
               deadlineClass = 'deadline-critical';
-              deadlineText = `🔴 Просрочено (${Math.abs(daysLeft)} дн.)`;
+              deadlineText = `Просрочено · ${Math.abs(daysLeft)} дн.`;
           } else if (daysLeft <= 2) {
               deadlineClass = 'deadline-critical';
-              deadlineText = `🔴 ${daysLeft} дн.`;
+              deadlineText = `${daysLeft} дн.`;
           } else if (daysLeft <= 5) {
               deadlineClass = 'deadline-warning';
-              deadlineText = `🟡 ${daysLeft} дн.`;
+              deadlineText = `${daysLeft} дн.`;
           } else {
               deadlineClass = 'deadline-normal';
-              deadlineText = `⚪ ${daysLeft} дн.`;
+              deadlineText = `${daysLeft} дн.`;
           }
       } else if (op.status === 'completed') {
           deadlineClass = 'deadline-completed';
-          deadlineText = '✅ Выполнено';
+          deadlineText = 'Выполнено';
       }
       
       const brigadeName = getBrigadeName(op.brigade_id);
       
       return `
           <tr data-id="${op.id}" data-op-number="${op.op_number}" onclick="selectOperation(${op.id})" style="cursor: pointer;">
+              <td class="nevz-select-cell"><input type="checkbox" class="nevz-operation-select" value="${op.id}" aria-label="Выбрать операцию ${op.op_number}" onclick="event.stopPropagation()" ${selectedOperationIds.has(String(op.id)) ? 'checked' : ''}></td>
               <td><span style="color:#64748b;font-weight:500;">#${rowNumber}</span></td>
               <td>${op.post || '—'}</td>
               <td><strong style="color:#0961f6;">${op.op_number}</strong></td>
@@ -1994,7 +2185,7 @@ function renderOperationsTable() {
               <td style="color:#64748b;">${op.location || '—'}</td>
               <td>${op.time_reserve || 0} ч</td>
               <td>
-                  <span class="status-badge ${op.status}">${statusText[op.status] || op.status}</span>
+                  <span class="status-badge ${op.status} status-${op.status}" data-status="${op.status}">${statusText[op.status] || op.status}</span>
               </td>
               <td class="deadline-cell ${deadlineClass}">
                   ${deadlineText}
@@ -2017,13 +2208,142 @@ function renderOperationsTable() {
           </tr>
       `;
   }).join('');
+  updateBulkSelectionUI();
 }
 
+function initBulkOperationControls() {
+  const tbody = document.getElementById('operationsTableBody');
+  if (tbody && tbody.dataset.bulkSelectionReady !== '1') {
+    tbody.dataset.bulkSelectionReady = '1';
+    tbody.addEventListener('click', (event) => {
+      if (event.target.closest('.nevz-operation-select')) event.stopPropagation();
+    });
+    tbody.addEventListener('change', (event) => {
+      const checkbox = event.target.closest('.nevz-operation-select');
+      if (!checkbox) return;
+      const id = String(checkbox.value || '');
+      if (!id) return;
+      if (checkbox.checked) selectedOperationIds.add(id);
+      else selectedOperationIds.delete(id);
+      updateBulkSelectionUI();
+    });
+  }
 
+  const selectAll = document.getElementById('selectAllOperationsPage');
+  if (selectAll && selectAll.dataset.bound !== '1') {
+    selectAll.dataset.bound = '1';
+    selectAll.addEventListener('change', () => {
+      (AdminState.operations || []).forEach((operation) => {
+        const id = String(operation?.id ?? '');
+        if (!id) return;
+        if (selectAll.checked) selectedOperationIds.add(id);
+        else selectedOperationIds.delete(id);
+      });
+      updateBulkSelectionUI();
+    });
+  }
+
+  const clearButton = document.getElementById('bulkClearSelectionBtn');
+  if (clearButton && clearButton.dataset.bound !== '1') {
+    clearButton.dataset.bound = '1';
+    clearButton.addEventListener('click', clearOperationSelection);
+  }
+
+  const availableButton = document.getElementById('bulkSetAvailableBtn');
+  if (availableButton && availableButton.dataset.bound !== '1') {
+    availableButton.dataset.bound = '1';
+    availableButton.addEventListener('click', setSelectedOperationsAvailable);
+  }
+  updateBulkSelectionUI();
+}
+
+function updateBulkSelectionUI() {
+  const toolbar = document.getElementById('operationsBulkToolbar');
+  const countLabel = document.getElementById('bulkSelectionCount');
+  const selectAll = document.getElementById('selectAllOperationsPage');
+  const tbody = document.getElementById('operationsTableBody');
+  const actionButton = document.getElementById('bulkSetAvailableBtn');
+  const visibleRows = Array.from(tbody?.querySelectorAll('tr[data-id]') || []);
+  let selectedVisible = 0;
+
+  visibleRows.forEach((row) => {
+    const id = String(row.dataset.id || '');
+    const selected = selectedOperationIds.has(id);
+    row.classList.toggle('nevz-bulk-selected', selected);
+    const checkbox = row.querySelector('.nevz-operation-select');
+    if (checkbox) checkbox.checked = selected;
+    if (selected) selectedVisible += 1;
+  });
+
+  if (selectAll) {
+    selectAll.checked = visibleRows.length > 0 && selectedVisible === visibleRows.length;
+    selectAll.indeterminate = selectedVisible > 0 && selectedVisible < visibleRows.length;
+    selectAll.disabled = visibleRows.length === 0;
+  }
+  const count = selectedOperationIds.size;
+  if (toolbar) toolbar.hidden = count === 0;
+  if (countLabel) countLabel.textContent = count + ' выбрано';
+  if (actionButton) actionButton.disabled = count === 0 || count > 5000;
+}
+
+function clearOperationSelection() {
+  selectedOperationIds.clear();
+  updateBulkSelectionUI();
+}
+
+async function setSelectedOperationsAvailable() {
+  const ids = Array.from(selectedOperationIds).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0);
+  if (!ids.length) return;
+  if (ids.length > 5000) {
+    showNotification('Массовое изменение', 'За один запрос можно изменить не более 5000 операций.', 'warning');
+    return;
+  }
+  const confirmed = window.confirm(
+    'Сделать доступными ' + ids.length + ' операций?\n\n' +
+    'Статус изменится на «Доступна» (pending). Существующие фактические даты и история выполнения сохранятся.'
+  );
+  if (!confirmed) return;
+
+  const button = document.getElementById('bulkSetAvailableBtn');
+  const originalLabel = button?.innerHTML;
+  if (button) {
+    button.disabled = true;
+    button.classList.add('is-loading');
+    button.innerHTML = '<span class="nevz-button-spinner" aria-hidden="true"></span> Обновление…';
+  }
+  try {
+    const result = await api.post('/operations/batch-status', { ids: ids, status: 'pending' });
+    clearOperationSelection();
+    AdminState.selectedOperation = null;
+
+    const freshRaw = await api.getOperations();
+    const fresh = Array.isArray(freshRaw) ? freshRaw : (freshRaw?.items || freshRaw?.operations || []);
+    allOperationsCache = fresh.slice().sort((a, b) => (a.id || 0) - (b.id || 0));
+    window.allOperationsCache = allOperationsCache;
+    AdminState.operations = allOperationsCache;
+    applyFilters();
+    if (typeof updateDashboardCards === 'function') updateDashboardCards(allOperationsCache, AdminState.brigades || []);
+    if (typeof api.getStatistics === 'function' && typeof updateStats === 'function') {
+      try { updateStats(await api.getStatistics()); } catch (_) {}
+    }
+    if (typeof renderCharts === 'function') renderCharts();
+    showNotification('Статусы обновлены', 'Доступно операций: ' + (result.updated ?? ids.length), 'success');
+  } catch (error) {
+    showNotification('Не удалось изменить статусы', error.message || 'Ошибка массового обновления', 'error');
+  } finally {
+    if (button) {
+      button.classList.remove('is-loading');
+      button.innerHTML = originalLabel || 'Сделать доступными';
+      button.disabled = selectedOperationIds.size === 0;
+    }
+    updateBulkSelectionUI();
+  }
+}
 
 // function filterOperations() { renderOperationsTable(); }
 
 function filterOperations() {
+  clearOperationSelection();
   applyFilters();
   
   // Сбрасываем выделение
@@ -2036,6 +2356,7 @@ function filterOperations() {
 
 // Сброс фильтров
 function resetFilters() {
+  clearOperationSelection();
   const DOM = getDOM();
   
   console.log('🔄 Сброс фильтров');
@@ -2082,18 +2403,8 @@ function selectOperation(id) {
 
 function editSelectedOperation() { if (AdminState.selectedOperation) openOperationModal(AdminState.selectedOperation); }
 
-// 
-// Переменные пагинации
-let currentPage = 1;
-let pageSize = 25;
-let totalOperations = 0;
-let allOperationsCache = [];        // Оригинальный кэш ВСЕХ операций (никогда не меняется)
-let filteredOperationsCache = [];   // Отфильтрованный кэш (меняется при фильтрации)
-let currentFilters = {              // Текущие фильтры
-    search: '',
-    status: '',
-    brigade: ''
-};
+// Operation cache state is declared at the top of this module so bootstrap
+// and DOMContentLoaded callbacks cannot encounter a temporal-dead-zone read.
 
 
 async function loadOperationsPage(page) {
@@ -4663,8 +4974,7 @@ async function addSelectedToGroup(groupId) {
               
               // Используем правильный формат запроса
               const response = await fetch(`${API_BASE}/brigade-groups/${groupId}/add-brigade?brigade_id=${brigadeId}`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' }
+                  method: 'POST', headers: adminSessionHeaders()
               });
               
               if (response.ok) {
@@ -4728,8 +5038,7 @@ async function removeSelectedFromGroup(groupId) {
               console.log(`  ➖ Удаление бригады ${brigadeId} из группы ${groupId}`);
               
               const response = await fetch(`${API_BASE}/brigade-groups/${groupId}/remove-brigade?brigade_id=${brigadeId}`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' }
+                  method: 'POST', headers: adminSessionHeaders()
               });
               
               if (response.ok) {
@@ -4784,7 +5093,7 @@ async function disbandGroup(groupId) {
       // Удаляем все бригады из группы
       for (const b of brigades) {
           await fetch(`${API_BASE}/brigade-groups/${groupId}/remove-brigade?brigade_id=${b.id}`, {
-              method: 'POST'
+              method: 'POST', headers: adminSessionHeaders()
           });
       }
       
@@ -5540,27 +5849,61 @@ async function saveWorker(id) {
 // ГРАФ, AI, УТИЛИТЫ
 // ================================================================
 
-function renderGraph() {
+async function renderGraph() {
     const DOM = getDOM();
     const container = DOM.cyGraph;
     if (!container) {
-        console.warn('Контейнер для графа не найден');
+        console.warn('[graph] контейнер для графа не найден');
         return;
     }
-  
+
+    const renderId = ++graphRenderToken;
+    const graphTab = document.getElementById('graph-tab');
+    if (graphTab && !graphTab.classList.contains('active')) {
+        console.info('[graph] render skipped: graph tab is hidden');
+        return;
+    }
+
     const loading = DOM.graphLoading;
-    if (loading) loading.style.display = 'flex';
-  
+    setGraphLoadingMessage('Подготовка данных графа…');
+    let timedOut = false;
+    const buildTimer = window.setTimeout(() => {
+        if (renderId !== graphRenderToken) return;
+        timedOut = true;
+        graphRenderToken += 1;
+        const lastStage = window.__nevzGraphStage || 'этап не определён';
+        console.error('[graph] build timeout; last stage:', lastStage);
+        showGraphBuildError(new Error(
+            'Построение графа превысило 45 секунд. Renderer остановил текущую сборку, чтобы не оставлять вкладку в бесконечной загрузке. ' +
+            'Последний этап: ' + lastStage
+        ));
+    }, GRAPH_BUILD_TIMEOUT_MS);
+
     try {
+        // Give Chromium a paint opportunity before CPU-heavy work starts.
+        await graphNextFrame();
+        if (renderId !== graphRenderToken) return;
+
+        const elements = await buildGraphElements(renderId);
+        if (!elements || renderId !== graphRenderToken || timedOut) return;
+        graphElements = elements;
+
+        const nodeCount = elements.reduce((count, item) => count + (item.data && !item.data.source ? 1 : 0), 0);
+        const edgeCount = elements.length - nodeCount;
+        setGraphLoadingMessage(
+            'Создание графа: ' + nodeCount.toLocaleString('ru-RU') + ' узлов и ' +
+            edgeCount.toLocaleString('ru-RU') + ' связей…'
+        );
+        await graphNextFrame();
+        if (renderId !== graphRenderToken) return;
+
+        // Keep the previous graph visible until the replacement data is ready.
         if (cy) {
             cy.destroy();
             cy = null;
+            window.cy = null;
         }
-  
-        const elements = buildGraphElements();
-        graphElements = elements;
-        const nodeCount = elements.filter(e => !e.data.source).length;
-  
+
         cy = cytoscape({
             container: container,
             elements: elements,
@@ -5568,7 +5911,6 @@ function renderGraph() {
             layout: { name: 'preset' },
             minZoom: 0.08,
             maxZoom: 2.5,
-            // wheelSensitivity: 0.15,
             selectionType: 'single',
             boxSelectionEnabled: false,
             textureOnViewport: true,
@@ -5576,66 +5918,81 @@ function renderGraph() {
             hideLabelsOnViewport: true,
             pixelRatio: 1,
             motionBlur: false
-
-            
         });
 
         cy.on('tap', 'edge.bridge-proposal', (evt) => {
             const d = evt.target.data();
             const from = String(d.source).replace(/\D/g, '');
             const to = String(d.target).replace(/\D/g, '');
-            if (from && to && confirm(`Применить связь #${from} → #${to}?`)) {
-              window.applyBridgeLink({ from, to });
+            if (from && to && confirm('Применить связь #' + from + ' → #' + to + '?')) {
+                window.applyBridgeLink({ from, to });
             }
-          });
-  
-          applyGraphFilters();
-          setupGraphEvents(cy);
-          window.cy = cy;
-          applyBridgeProposalsToGraph();
-  
-          const savedLayout =
+        });
+
+        applyGraphFilters();
+        setupGraphEvents(cy);
+        window.cy = cy;
+        applyBridgeProposalsToGraph();
+
+        const requestedLayout =
             localStorage.getItem('graphLayout') ||
             document.getElementById('graphLayoutSelect')?.value ||
             'dagre:LR';
-          const sel = document.getElementById('graphLayoutSelect');
-          if (sel) sel.value = savedLayout;
-          changeGraphLayout(savedLayout);
+        const selectedLayout = document.getElementById('graphLayoutSelect');
+        if (selectedLayout) selectedLayout.value = requestedLayout;
 
-        setTimeout(() => {
+        if (nodeCount >= 1000) {
+            setGraphLoadingMessage(
+                'Большой граф (' + nodeCount.toLocaleString('ru-RU') +
+                ' узлов): включён облегчённый иерархический режим…'
+            );
+            await graphNextFrame();
+        }
+
+        const layoutResult = await changeGraphLayout(requestedLayout);
+        if (renderId !== graphRenderToken) return;
+        if (layoutResult && layoutResult.status === 'failed') {
+            throw layoutResult.error || new Error('Не удалось завершить ни основной, ни резервный layout графа.');
+        }
+
+        window.setTimeout(() => {
+            if (renderId !== graphRenderToken || !cy || window.cy !== cy) return;
             if (typeof restoreAIPaths === 'function') restoreAIPaths();
-  
+
             const cp = (
-              AdminState.aiCriticalPath?.length
-                ? AdminState.aiCriticalPath
-                : AdminState.criticalPath || []
+                AdminState.aiCriticalPath?.length
+                    ? AdminState.aiCriticalPath
+                    : AdminState.criticalPath || []
             )
-              .map((id) => Number(String(id).replace(/^T/i, '')))
-              .filter((n) => !Number.isNaN(n));
-  
-            console.log('[graph] highlight cp', cp.length, cp.slice(0, 8));
-  
+                .map(id => Number(String(id).replace(/^T/i, '')))
+                .filter(number => !Number.isNaN(number));
+
             if (graphFilters.highlightCritical !== false && cp.length) {
-              markCriticalPathContinuous(cp);
+                markCriticalPathContinuous(cp);
             }
             if (graphFilters.highlightAdvantage && AdminState.aiAdvantagePath?.length) {
-              highlightAdvantagePath(true);
+                highlightAdvantagePath(true);
             }
-          }, 120);
+        }, 120);
 
         if (nodeCount < 80 && typeof animateNodesAppearance === 'function') {
-          animateNodesAppearance();
+            animateNodesAppearance();
         }
 
         if (loading) loading.style.display = 'none';
-        console.log(`✅ Граф: ${elements.length} элементов, узлов ~${nodeCount}`);
-    } catch (e) {
-        console.error('❌ Ошибка построения графа:', e);
-        if (loading) {
-            loading.innerHTML = `<div style="text-align:center;color:#ef4444;"><p>Ошибка загрузки графа</p><p style="font-size:12px;">${e.message}</p></div>`;
-        }
+        console.info('[graph] ready', {
+            nodes: nodeCount,
+            edges: edgeCount,
+            layout: layoutResult?.layout || 'unknown',
+            status: layoutResult?.status || 'complete'
+        });
+    } catch (error) {
+        if (renderId === graphRenderToken) showGraphBuildError(error);
+    } finally {
+        window.clearTimeout(buildTimer);
     }
-  }
+}
+
   function applyBridgeProposalsToGraph() {
     if (!cy || !window.aiPanel?.lastBridge) return;
     cy.edges('.bridge-proposal').remove();
@@ -5664,210 +6021,240 @@ function renderGraph() {
 
 
 
-function buildGraphElements() {
-  const elements = [];
+async function buildGraphElements(renderId = graphRenderToken) {
+    const elements = [];
+    const ops = (window.allOperationsCache && window.allOperationsCache.length)
+        ? window.allOperationsCache
+        : (AdminState.operations || []);
+    const brigades = AdminState.brigades || [];
+    const workers = AdminState.workers || [];
+    const groups = window.brigadeGroupsData || [];
+    const criticalIds = new Set((AdminState.criticalPath || []).map(String));
 
-  // полные данные (как Операции / Гантт / CPM), не страница таблицы
-  const ops = (window.allOperationsCache && window.allOperationsCache.length)
-      ? window.allOperationsCache
-      : (AdminState.operations || []);
-  const brigades = AdminState.brigades || [];
-  const cp = AdminState.criticalPath || [];
-  
-  // ===== 1. УЗЛЫ ОПЕРАЦИЙ =====
-  ops.forEach(op => {
-    const isCritical = cp.includes(op.op_number);
-    const brigade = brigades.find(b => String(b.id) === String(op.brigade_id));
-    const brigadeGroup = typeof findBrigadeGroup === 'function' ? findBrigadeGroup(op.brigade_id) : null;
+    const operationByNumber = new Map(
+        ops.map(op => [String(op.op_number), op])
+    );
+    const completedOperationIds = new Set(
+        ops.filter(op => op.status === 'completed').map(op => String(op.op_number))
+    );
+    const brigadeById = new Map(brigades.map(brigade => [String(brigade.id), brigade]));
+    const workersByBrigade = new Map();
+    const operationsByBrigade = new Map();
 
-    let nodeStatus = op.status || 'pending';
-    if (op.status === 'in_progress') nodeStatus = 'in_progress';
-
-    const depsCompleted = typeof checkDependenciesCompleted === 'function'
-        ? checkDependenciesCompleted(op)
-        : true;
-    const isBlocked = op.status === 'blocked' || (op.status === 'pending' && !depsCompleted);
-
-    const statusIcon = {
-        completed: '✅',
-        in_progress: '🔄',
-        pending: '⏳',
-        blocked: '🔒'
-    }[op.status] || '📋';
-
-    const blockLabel = [
-        `${statusIcon} #${op.op_number}`,
-        truncate(op.name || '—', 16),
-        `${op.duration || 0}ч · ${brigade?.name ? truncate(brigade.name, 10) : '—'}`
-    ].join('\n');
-
-    elements.push({
-        data: {
-            id: `op${op.op_number}`,
-            label: `#${op.op_number}`,
-            blockLabel: blockLabel,
-            fullLabel: op.name || '—',
-            op_number: op.op_number,
-            name: op.name,
-            status: nodeStatus,
-            duration: Number(op.duration) || 1,
-            labor_hours: op.labor_hours,
-            people_count: op.people_count,
-            brigade_id: op.brigade_id,
-            brigade_name: brigade?.name || '—',
-            time_reserve: op.time_reserve,
-            isCritical: isCritical,
-            isBlocked: isBlocked,
-            prev_ops: op.prev_ops || [],
-            next_ops: op.next_ops || []
-        },
-        classes: `operation ${nodeStatus} ${isCritical ? 'critical' : ''} ${isBlocked ? 'blocked' : ''}`
+    workers.forEach(worker => {
+        const key = String(worker.brigade_id);
+        if (!workersByBrigade.has(key)) workersByBrigade.set(key, []);
+        workersByBrigade.get(key).push(worker);
     });
-});
-  
-  // ===== 2. УЗЛЫ БРИГАД =====
-  if (graphFilters.showBrigades) {
-      AdminState.brigades.forEach(brigade => {
-          const workers = AdminState.workers.filter(w => w.brigade_id === brigade.id);
-          const brigadeOps = ops.filter(o => String(o.brigade_id) === String(brigade.id));
-          
-          // Статус бригады по загрузке
-          let brigadeStatus = 'pending';
-          const load = brigade.current_load || 0;
-          if (load > 80) brigadeStatus = 'blocked';
-          else if (load > 30) brigadeStatus = 'progress';
-          else if (workers.length > 0) brigadeStatus = 'progress';
-          
-          const bgColor = getBrigadeColor(brigade);
-          
-          const label = [
-              `👥 ${brigade.name}`,
-              `${workers.length}/${brigade.max_capacity} чел.`,
-              `📊 ${Math.round(load)}% загрузка`
-          ].join('\n');
-          
-          elements.push({
-              data: {
-                  id: `brigade${brigade.id}`,
-                  label: label,
-                  type: 'brigade',
-                  brigade_id: brigade.id,
-                  name: brigade.name,
-                  status: brigadeStatus,
-                  workers_count: workers.length,
-                  max_capacity: brigade.max_capacity,
-                  current_load: load,
-                  efficiency: brigade.efficiency_rating,
-                  importance: brigade.importance,
-                  operations_count: brigadeOps.length,
-                  size: 65,
-                  bgColor: bgColor
-              },
-              classes: `brigade ${brigadeStatus}`
-          });
-          
-          // Связи бригады с операциями
-          brigadeOps.forEach(op => {
-              elements.push({
-                  data: {
-                      id: `brigade_link_${brigade.id}_${op.op_number}`,
-                      source: `brigade${brigade.id}`,
-                      target: `op${op.op_number}`,
-                      type: 'assignment',
-                      brigade_id: brigade.id,
-                      op_number: op.op_number
-                  },
-                  classes: 'assignment'
-              });
-          });
-      });
-  }
-  
-  // ===== 3. УЗЛЫ ГРУПП БРИГАД =====
-  if (graphFilters.showGroups) {
-      const groups = window.brigadeGroupsData || [];
-      groups.forEach(group => {
-          const groupBrigades = group.brigades || [];
-          const totalWorkers = groupBrigades.reduce((sum, b) => sum + (b.workers_count || 0), 0);
-          
-          const label = [
-              `📦 ${group.name}`,
-              `${groupBrigades.length} бригад`,
-              `👥 ${totalWorkers} рабочих`
-          ].join('\n');
-          
-          elements.push({
-              data: {
-                  id: `group${group.id}`,
-                  label: label,
-                  type: 'group',
-                  group_id: group.id,
-                  name: group.name,
-                  brigades_count: groupBrigades.length,
-                  workers_count: totalWorkers,
-                  size: 75,
-                  bgColor: '#8b5cf6'
-              },
-              classes: 'group'
-          });
-          
-          // Связи группы с бригадами
-          groupBrigades.forEach(brigade => {
-              elements.push({
-                  data: {
-                      id: `group_link_${group.id}_${brigade.id}`,
-                      source: `group${group.id}`,
-                      target: `brigade${brigade.id}`,
-                      type: 'membership'
-                  },
-                  classes: 'membership'
-              });
-          });
-      });
-  }
-  
-  // ===== 4. СВЯЗИ МЕЖДУ ОПЕРАЦИЯМИ =====
-  ops.forEach(op => {
-    (op.next_ops || []).forEach(targetId => {
-        const tid = Number(targetId);
-        const targetOp = ops.find(o => Number(o.op_number) === tid);
-        if (!targetOp) return;
-        // в data: target: `op${tid}`, id: `edge_${op.op_number}_${tid}`
-        if (!targetOp) return;
+    ops.forEach(op => {
+        const key = String(op.brigade_id);
+        if (!operationsByBrigade.has(key)) operationsByBrigade.set(key, []);
+        operationsByBrigade.get(key).push(op);
+    });
 
-        const sourceCompleted = op.status === 'completed';
-        const sourceBlocked = op.status === 'blocked';
-        const targetBlocked = targetOp.status === 'blocked';
-
-        // легенда:
-        // зелёная стрелка = путь открыт (источник завершён)
-        // пунктир = путь заблокирован
-        // янтарный = критический (вешает markCriticalPathContinuous)
-        let edgeClass = 'dependency';
-        if (sourceCompleted) edgeClass += ' path-open';
-        if (sourceBlocked || targetBlocked || (!sourceCompleted && (op.status === 'pending'))) {
-            // не завершённый «вход» в блоке/ожидании — пунктир
-            if (!sourceCompleted) edgeClass += ' path-blocked';
+    const maybeYield = async (processed, total, label) => {
+        if (processed > 0 && processed % GRAPH_BUILD_BATCH_SIZE === 0) {
+            setGraphLoadingMessage(
+                label + ': ' + processed.toLocaleString('ru-RU') + ' / ' +
+                total.toLocaleString('ru-RU') + '…'
+            );
+            await graphNextFrame();
         }
+        return renderId === graphRenderToken;
+    };
+
+    // 1. Operation nodes. Dependency status is resolved in O(1) from a Set,
+    // instead of scanning the full 3k+ operation array for every node.
+    for (let index = 0; index < ops.length; index++) {
+        const op = ops[index];
+        const operationId = String(op.op_number);
+        const isCritical = criticalIds.has(operationId);
+        const brigade = brigadeById.get(String(op.brigade_id));
+
+        const nodeStatus = op.status || 'pending';
+        const dependenciesCompleted = (op.prev_ops || []).every(
+            previousId => completedOperationIds.has(String(previousId))
+        );
+        const isBlocked = op.status === 'blocked' ||
+            (op.status === 'pending' && !dependenciesCompleted);
+
+        const statusIcon = {
+            completed: '✅',
+            in_progress: '🔄',
+            pending: '⏳',
+            blocked: '🔒'
+        }[op.status] || '📋';
+
+        const blockLabel = [
+            statusIcon + ' #' + op.op_number,
+            truncate(op.name || '—', 16),
+            (Number(op.duration) || 0) + 'ч · ' + (brigade?.name ? truncate(brigade.name, 10) : '—')
+        ].join('\n');
 
         elements.push({
             data: {
-                id: `edge_${op.op_number}_${tid}`,
-                source: `op${op.op_number}`,
-                target: `op${tid}`,
-                type: 'dependency',
-                sourceOp: op.op_number,
-                targetOp: tid,
-                isCritical: cp.includes(op.op_number) && cp.includes(tid),
-                sourceCompleted: sourceCompleted
+                id: 'op' + op.op_number,
+                label: '#' + op.op_number,
+                blockLabel,
+                fullLabel: op.name || '—',
+                op_number: op.op_number,
+                name: op.name,
+                status: nodeStatus,
+                duration: Number(op.duration) || 1,
+                labor_hours: op.labor_hours,
+                people_count: op.people_count,
+                brigade_id: op.brigade_id,
+                brigade_name: brigade?.name || '—',
+                time_reserve: op.time_reserve,
+                isCritical,
+                isBlocked,
+                prev_ops: op.prev_ops || [],
+                next_ops: op.next_ops || []
             },
-            classes: edgeClass
+            classes: 'operation ' + nodeStatus + ' ' + (isCritical ? 'critical ' : '') + (isBlocked ? 'blocked' : '')
         });
-    });
-});
-  
-  return elements;
+
+        if (!await maybeYield(index + 1, ops.length, 'Подготовка узлов операций')) return null;
+    }
+
+    // 2. Brigade nodes and assignment edges. Pre-indexed buckets avoid
+    // repeatedly filtering every worker/operation against every brigade.
+    if (graphFilters.showBrigades) {
+        for (let index = 0; index < brigades.length; index++) {
+            const brigade = brigades[index];
+            const brigadeId = String(brigade.id);
+            const brigadeWorkers = workersByBrigade.get(brigadeId) || [];
+            const brigadeOps = operationsByBrigade.get(brigadeId) || [];
+
+            let brigadeStatus = 'pending';
+            const load = Number(brigade.current_load) || 0;
+            if (load > 80) brigadeStatus = 'blocked';
+            else if (load > 30 || brigadeWorkers.length > 0) brigadeStatus = 'progress';
+
+            elements.push({
+                data: {
+                    id: 'brigade' + brigade.id,
+                    label: [
+                        '👥 ' + brigade.name,
+                        brigadeWorkers.length + '/' + brigade.max_capacity + ' чел.',
+                        '📊 ' + Math.round(load) + '% загрузка'
+                    ].join('\n'),
+                    type: 'brigade',
+                    brigade_id: brigade.id,
+                    name: brigade.name,
+                    status: brigadeStatus,
+                    workers_count: brigadeWorkers.length,
+                    max_capacity: brigade.max_capacity,
+                    current_load: load,
+                    efficiency: brigade.efficiency_rating,
+                    importance: brigade.importance,
+                    operations_count: brigadeOps.length,
+                    size: 65,
+                    bgColor: getBrigadeColor(brigade)
+                },
+                classes: 'brigade ' + brigadeStatus
+            });
+
+            for (const op of brigadeOps) {
+                elements.push({
+                    data: {
+                        id: 'brigade_link_' + brigade.id + '_' + op.op_number,
+                        source: 'brigade' + brigade.id,
+                        target: 'op' + op.op_number,
+                        type: 'assignment',
+                        brigade_id: brigade.id,
+                        op_number: op.op_number
+                    },
+                    classes: 'assignment'
+                });
+            }
+            if (!await maybeYield(index + 1, brigades.length, 'Подготовка бригад')) return null;
+        }
+    }
+
+    // 3. Brigade groups.
+    if (graphFilters.showGroups) {
+        for (let index = 0; index < groups.length; index++) {
+            const group = groups[index];
+            const groupBrigades = group.brigades || [];
+            const totalWorkers = groupBrigades.reduce(
+                (sum, brigade) => sum + (brigade.workers_count || 0), 0
+            );
+
+            elements.push({
+                data: {
+                    id: 'group' + group.id,
+                    label: [
+                        '📦 ' + group.name,
+                        groupBrigades.length + ' бригад',
+                        '👥 ' + totalWorkers + ' рабочих'
+                    ].join('\n'),
+                    type: 'group',
+                    group_id: group.id,
+                    name: group.name,
+                    brigades_count: groupBrigades.length,
+                    workers_count: totalWorkers,
+                    size: 75,
+                    bgColor: '#8b5cf6'
+                },
+                classes: 'group'
+            });
+
+            for (const brigade of groupBrigades) {
+                elements.push({
+                    data: {
+                        id: 'group_link_' + group.id + '_' + brigade.id,
+                        source: 'group' + group.id,
+                        target: 'brigade' + brigade.id,
+                        type: 'membership'
+                    },
+                    classes: 'membership'
+                });
+            }
+            if (!await maybeYield(index + 1, groups.length, 'Подготовка групп бригад')) return null;
+        }
+    }
+
+    // 4. Dependency edges. Map lookup replaces Array.find() per edge (O(n²)).
+    for (let index = 0; index < ops.length; index++) {
+        const op = ops[index];
+        const sourceId = String(op.op_number);
+        for (const targetId of (op.next_ops || [])) {
+            const targetKey = String(Number(targetId));
+            if (!operationByNumber.has(targetKey)) continue;
+
+            const sourceCompleted = op.status === 'completed';
+            const sourceBlocked = op.status === 'blocked';
+            const targetBlocked = operationByNumber.get(targetKey)?.status === 'blocked';
+
+            let edgeClass = 'dependency';
+            if (sourceCompleted) edgeClass += ' path-open';
+            if (sourceBlocked || targetBlocked || (!sourceCompleted && op.status === 'pending')) {
+                if (!sourceCompleted) edgeClass += ' path-blocked';
+            }
+
+            elements.push({
+                data: {
+                    id: 'edge_' + sourceId + '_' + targetKey,
+                    source: 'op' + sourceId,
+                    target: 'op' + targetKey,
+                    type: 'dependency',
+                    sourceOp: op.op_number,
+                    targetOp: Number(targetKey),
+                    isCritical: criticalIds.has(sourceId) && criticalIds.has(targetKey),
+                    sourceCompleted
+                },
+                classes: edgeClass
+            });
+        }
+        if (!await maybeYield(index + 1, ops.length, 'Подготовка связей зависимостей')) return null;
+    }
+
+    return elements;
 }
+
+
+
 
 
 function getGraphStyle() {
@@ -5978,7 +6365,9 @@ function getGraphStyle() {
           {
             selector: 'edge',
             style: {
-              'curve-style': 'bezier',
+              'curve-style': 'taxi',
+              'taxi-direction': 'auto',
+              'taxi-turn': '50%',
               'width': 1.5,
               'line-color': '#94a3b8',
               'target-arrow-shape': 'triangle',
@@ -5991,7 +6380,9 @@ function getGraphStyle() {
           {
             selector: 'edge.dependency',
             style: {
-                'curve-style': 'bezier',
+                'curve-style': 'taxi',
+              'taxi-direction': 'auto',
+              'taxi-turn': '50%',
                 'width': 2,
                 'line-color': '#94a3b8',
                 'target-arrow-shape': 'triangle',
@@ -6116,7 +6507,7 @@ function getGraphStyle() {
               'z-index': 0
             }
           },
-          { selector: '.dimmed', style: { 'opacity': 0.18, 'z-index': 0 } },
+          { selector: '.dimmed', style: { 'opacity': 0.12, 'z-index': 0 } },
     { selector: 'node.path-hl', style: {
         'opacity': 1, 'border-width': 4, 'border-color': '#2563eb',
         'background-color': '#dbeafe', 'z-index': 40
@@ -6184,6 +6575,7 @@ function getGraphStyle() {
     cy.on('tap', function (evt) {
       if (evt.target === cy) {
         clearPathHighlight();
+        applyPathFocus();
         if (typeof hideNodeInfo === 'function') hideNodeInfo();
       }
     });
@@ -6287,9 +6679,21 @@ function applyGraphFilters() {
     path.removeClass('dimmed').addClass('path-hl');
     node.removeClass('dimmed').addClass('path-hl selected');
   
+    // Приближаемся к выбранному блоку, а не отдаляемся на всю цепочку.
     cy.animate({
-      fit: { eles: path.nodes().length ? path.nodes() : node, padding: 50 },
+      center: { eles: node },
+      zoom: Math.max(cy.zoom(), 1.1),
       duration: 280
+    });
+  }
+
+  // При включённых путях всё, что в них не входит, приглушается.
+  function applyPathFocus() {
+    if (!cy) return;
+    const keep = cy.elements('.critical, .advantage');
+    cy.batch(() => {
+      cy.elements().removeClass('dimmed');
+      if (keep.nonempty()) cy.elements().difference(keep).addClass('dimmed');
     });
   }
 window.clearPathHighlight = clearPathHighlight;
@@ -6297,38 +6701,101 @@ window.highlightPathForNode = highlightPathForNode;
 
   function findAdvantagePath() {
     if (!cy) return [];
-    const ops = cy.nodes('.operation');
-    if (ops.empty()) return [];
-    const starts = ops.filter(n => n.incomers('edge.dependency').empty());
-    const ends = ops.filter(n => n.outgoers('edge.dependency').empty());
+    const operations = cy.nodes('.operation');
+    if (operations.empty()) return [];
+
+    const starts = operations.filter(node => node.incomers('edge.dependency').empty());
+    const ends = operations.filter(node => node.outgoers('edge.dependency').empty());
     if (starts.empty() || ends.empty()) return [];
-    const dist = {}, prev = {}, used = {};
-    ops.forEach(n => { dist[n.id()] = Infinity; prev[n.id()] = null; });
-    starts.forEach(n => { dist[n.id()] = Number(n.data('duration')) || 1; });
-    const pq = ops.map(n => n.id());
-    while (pq.length) {
-      pq.sort((a, b) => dist[a] - dist[b]);
-      const u = pq.shift();
-      if (used[u]) continue;
-      used[u] = true;
-      if (dist[u] === Infinity) break;
-      cy.$id(u).outgoers('edge.dependency').forEach(edge => {
-        const v = edge.target().id();
-        if (used[v]) return;
-        const nd = dist[u] + (Number(edge.target().data('duration')) || 1);
-        if (nd < dist[v]) { dist[v] = nd; prev[v] = u; }
-      });
-    }
-    let bestEnd = null, bestD = Infinity;
-    ends.forEach(n => {
-      if (dist[n.id()] < bestD) { bestD = dist[n.id()]; bestEnd = n.id(); }
+
+    const distances = new Map();
+    const previous = new Map();
+    const settled = new Set();
+    const heap = [];
+
+    // Binary min-heap: Dijkstra stays O((V + E) log V), without sorting
+    // the complete operation list after every visited node.
+    const push = item => {
+        heap.push(item);
+        let index = heap.length - 1;
+        while (index > 0) {
+            const parent = Math.floor((index - 1) / 2);
+            if (heap[parent].distance <= item.distance) break;
+            heap[index] = heap[parent];
+            index = parent;
+        }
+        heap[index] = item;
+    };
+
+    const pop = () => {
+        if (!heap.length) return null;
+        const first = heap[0];
+        const last = heap.pop();
+        if (heap.length) {
+            let index = 0;
+            while (true) {
+                const left = index * 2 + 1;
+                const right = left + 1;
+                if (left >= heap.length) break;
+                let smallest = left;
+                if (right < heap.length && heap[right].distance < heap[left].distance) {
+                    smallest = right;
+                }
+                if (heap[smallest].distance >= last.distance) break;
+                heap[index] = heap[smallest];
+                index = smallest;
+            }
+            heap[index] = last;
+        }
+        return first;
+    };
+
+    operations.forEach(node => distances.set(node.id(), Infinity));
+    starts.forEach(node => {
+        const id = node.id();
+        const initialDistance = Number(node.data('duration')) || 1;
+        distances.set(id, initialDistance);
+        push({ id, distance: initialDistance });
     });
-    if (!bestEnd || bestD === Infinity) return [];
+
+    while (heap.length) {
+        const current = pop();
+        if (!current || current.distance !== distances.get(current.id) || settled.has(current.id)) continue;
+        settled.add(current.id);
+
+        const currentNode = cy.$id(current.id);
+        currentNode.outgoers('edge.dependency').forEach(edge => {
+            const target = edge.target();
+            const targetId = target.id();
+            if (settled.has(targetId)) return;
+
+            const nextDistance = current.distance + (Number(target.data('duration')) || 1);
+            if (nextDistance < (distances.get(targetId) ?? Infinity)) {
+                distances.set(targetId, nextDistance);
+                previous.set(targetId, current.id);
+                push({ id: targetId, distance: nextDistance });
+            }
+        });
+    }
+
+    let bestEnd = null;
+    let bestDistance = Infinity;
+    ends.forEach(node => {
+        const distance = distances.get(node.id()) ?? Infinity;
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            bestEnd = node.id();
+        }
+    });
+    if (!bestEnd || bestDistance === Infinity) return [];
+
     const path = [];
-    for (let cur = bestEnd; cur; cur = prev[cur]) path.push(Number(String(cur).replace(/^op/, '')));
+    for (let current = bestEnd; current; current = previous.get(current)) {
+        path.push(Number(String(current).replace(/^op/, '')));
+    }
     path.reverse();
     return path;
-  }
+}
   
 //   function highlightAdvantagePath(on) {
 //     if (!cy) return;
@@ -6362,32 +6829,51 @@ window.highlightPathForNode = highlightPathForNode;
 function ensurePathEdges(path, className) {
     if (!cy || !path || path.length < 2) return [];
     const gaps = [];
+    const edgeByPair = new Map();
+    const pairKey = (source, target) => source + '\u0000' + target;
+
+    // Build one directed-edge index, instead of querying every Cytoscape edge
+    // collection again for every hop in a long path.
+    cy.edges().forEach(edge => {
+        const source = edge.data('source');
+        const target = edge.data('target');
+        if (source && target) edgeByPair.set(pairKey(source, target), edge);
+    });
+
     for (let i = 0; i < path.length - 1; i++) {
-      const a = `op${path[i]}`, b = `op${path[i + 1]}`;
-      let edge = cy.edges(`[source = "${a}"][target = "${b}"]`);
-      if (edge.empty()) edge = cy.edges(`[source = "${b}"][target = "${a}"]`);
-      if (edge.nonempty()) {
-        edge.addClass(className);
-        continue;
-      }
-      // виртуальное ребро пути
-      const id = `pathlink-${className}-${path[i]}-${path[i + 1]}`;
-      if (cy.$id(a).empty() || cy.$id(b).empty()) {
-        gaps.push({ from: path[i], to: path[i + 1] });
-        continue;
-      }
-      if (cy.$id(id).empty()) {
-        cy.add({
-          group: 'edges',
-          data: { id, source: a, target: b, kind: 'path-virtual' },
-          classes: `${className} path-virtual`
-        });
-      } else {
-        cy.$id(id).addClass(className);
-      }
+        const a = 'op' + path[i];
+        const b = 'op' + path[i + 1];
+        let edge = edgeByPair.get(pairKey(a, b)) || edgeByPair.get(pairKey(b, a));
+
+        if (edge && edge.nonempty()) {
+            edge.addClass(className);
+            if (className === 'critical') edge.data('isCritical', true);
+            continue;
+        }
+
+        // If a task is not present in the current graph, don't create an orphan edge.
+        if (cy.$id(a).empty() || cy.$id(b).empty()) {
+            gaps.push({ from: path[i], to: path[i + 1] });
+            continue;
+        }
+
+        const id = 'pathlink-' + className + '-' + path[i] + '-' + path[i + 1];
+        let virtualEdge = cy.$id(id);
+        if (virtualEdge.empty()) {
+            virtualEdge = cy.add({
+                group: 'edges',
+                data: { id, source: a, target: b, kind: 'path-virtual' },
+                classes: className + ' path-virtual'
+            });
+        } else {
+            virtualEdge.addClass(className);
+        }
+        if (className === 'critical') virtualEdge.data('isCritical', true);
+        edgeByPair.set(pairKey(a, b), virtualEdge);
     }
     return gaps;
-  }
+}
+
   
   function markCriticalPathContinuous(cpList) {
     if (!cy) return [];
@@ -6416,14 +6902,7 @@ function ensurePathEdges(path, className) {
     });
 
     const gaps = ensurePathEdges(path, 'critical');
-    // пометить рёбра
-    for (let i = 0; i < path.length - 1; i++) {
-      const a = `op${path[i]}`;
-      const b = `op${path[i + 1]}`;
-      cy.edges().filter((e) => e.data('source') === a && e.data('target') === b)
-        .addClass('critical')
-        .data('isCritical', true);
-    }
+    // ensurePathEdges() already indexed and marked the path edges in one pass.
 
     if (gaps.length) {
       showNotification(
@@ -6433,6 +6912,7 @@ function ensurePathEdges(path, className) {
       );
     }
     console.log('[CP] подсвечено узлов', path.length, 'разрывов', gaps.length);
+    applyPathFocus();
     return gaps;
   }
   
@@ -6441,7 +6921,7 @@ function ensurePathEdges(path, className) {
     cy.edges('.advantage').removeClass('advantage');
     cy.nodes('.advantage').removeClass('advantage');
     cy.edges('.path-virtual.advantage').remove();
-    if (!on) return;
+    if (!on) { applyPathFocus(); return; }
   
     let path = AdminState.aiAdvantagePath || [];
     if (!path.length) path = findAdvantagePath();
@@ -6456,6 +6936,7 @@ function ensurePathEdges(path, className) {
       if (node.nonempty()) node.addClass('advantage');
     });
     const gaps = ensurePathEdges(path, 'advantage');
+    applyPathFocus();
   
     const toast = document.querySelector('.toast, .notification');
     showNotification(
@@ -6496,188 +6977,282 @@ function toggleGroups(show) {
  * Заменить ЦЕЛИКОМ function changeGraphLayout(...) в admin-main.js
  * (сейчас ~строка 5857)
  */
-function changeGraphLayout(layoutValue) {
-    if (!window.cy) return;
-  
+async function changeGraphLayout(layoutValue) {
+    if (!window.cy) return { status: 'no-graph' };
+
     const raw = String(layoutValue || 'dagre:LR');
     const parts = raw.split(':');
-    const name = parts[0];
+    const requestedName = parts[0];
     const rankDir = parts[1] || 'LR';
-    const cy = window.cy;
-    const n = cy.nodes().length || 0;
-  
-    // какие layout реально доступны после cytoscape.use
+    const currentCy = window.cy;
+    const nodeCount = currentCy.nodes().length || 0;
+    const largeGraph = nodeCount >= 1000;
+    const safeLayoutName = 'breadthfirst';
+    let name = requestedName;
+
+    // Dagre/fCoSE/ELK/Cola can block the Chromium renderer on 1k+ nodes.
+    // Large graphs always use Cytoscape's built-in O(V+E) hierarchy layout.
+    if (largeGraph && !['breadthfirst', 'grid', 'preset'].includes(name)) {
+        name = safeLayoutName;
+        const selector = document.getElementById('graphLayoutSelect');
+        if (selector) selector.value = safeLayoutName;
+        try { localStorage.setItem('graphLayout', safeLayoutName); } catch (_) {}
+        console.warn('[graph] large graph: requested layout "' + requestedName +
+            '" replaced with "' + safeLayoutName + '" for ' + nodeCount + ' nodes');
+        if (typeof showNotification === 'function') {
+            showNotification(
+                'Большой граф',
+                nodeCount.toLocaleString('ru-RU') +
+                ' узлов. Использован облегчённый иерархический layout, чтобы не блокировать интерфейс.',
+                'warning'
+            );
+        }
+    }
+
+    // Каждая связанная цепочка получает свою горизонтальную полосу,
+    // колонка узла равна длине пути от начала цепочки.
+    function chainPositions(graph) {
+        const nodes = graph.nodes().toArray();
+        const next = new Map(nodes.map(n => [n.id(), []]));
+        const prev = new Map(nodes.map(n => [n.id(), []]));
+        graph.edges().forEach(edge => {
+            const from = edge.source().id(), to = edge.target().id();
+            if (from !== to) { next.get(from)?.push(to); prev.get(to)?.push(from); }
+        });
+        const depth = new Map(nodes.map(n => [n.id(), 0]));
+        const waiting = new Map(nodes.map(n => [n.id(), prev.get(n.id()).length]));
+        const queue = nodes.map(n => n.id()).filter(id => !waiting.get(id));
+        for (let i = 0; i < queue.length; i++) {
+            next.get(queue[i]).forEach(id => {
+                depth.set(id, Math.max(depth.get(id), depth.get(queue[i]) + 1));
+                waiting.set(id, waiting.get(id) - 1);
+                if (!waiting.get(id)) queue.push(id);
+            });
+        }
+        const seen = new Set();
+        const chains = [], single = [];
+        nodes.forEach(node => {
+            if (seen.has(node.id())) return;
+            const chain = [node.id()];
+            seen.add(node.id());
+            for (let i = 0; i < chain.length; i++) {
+                [...next.get(chain[i]), ...prev.get(chain[i])].forEach(id => {
+                    if (!seen.has(id)) { seen.add(id); chain.push(id); }
+                });
+            }
+            (chain.length > 1 ? chains : single).push(chain);
+        });
+        const positions = {};
+        let top = 0;
+        chains.sort((a, b) => b.length - a.length).forEach(chain => {
+            const used = new Map();
+            let height = 1;
+            chain.sort((a, b) => depth.get(a) - depth.get(b)).forEach(id => {
+                const row = used.get(depth.get(id)) || 0;
+                used.set(depth.get(id), row + 1);
+                height = Math.max(height, row + 1);
+                positions[id] = { x: depth.get(id) * 170, y: top + row * 80 };
+            });
+            top += height * 80 + 50;
+        });
+        single.forEach(([id], i) => { positions[id] = { x: (i % 12) * 170, y: top + Math.floor(i / 12) * 80 }; });
+        return positions;
+    }
+
     function hasLayout(layoutName) {
-      try {
-        // cytoscape хранит расширения в plain object
-        const ext = cytoscape('core', 'layout') || {};
-        // более надёжно: пробный layout на пустом наборе не делаем —
-        // проверяем через прототип регистрацию
-        const layouts = (cytoscape.prototype && cytoscape.prototype._private) ? null : null;
-        void layouts;
-        // fallback: список известных зарегистрированных через use
         const known = window.__cyRegisteredLayouts || {};
         if (known[layoutName]) return true;
-        // dagre/breadthfirst/cose/circle/grid/random — встроенные или dagre
-        if (['breadthfirst', 'cose', 'circle', 'grid', 'random', 'preset', 'null'].includes(layoutName)) {
-          return true;
-        }
-        if (layoutName === 'dagre' && (window.cytoscapeDagre || true)) return true;
-        // если плагин на window — считаем доступным
+        if (['breadthfirst', 'cose', 'circle', 'grid', 'random', 'preset', 'null'].includes(layoutName)) return true;
         const map = {
-          fcose: window.cytoscapeFcose,
-          'cose-bilkent': window.cytoscapeCoseBilkent,
-          cola: window.cytoscapeCola,
-          elk: window.cytoscapeElk,
-          dagre: window.cytoscapeDagre
+            fcose: window.cytoscapeFcose,
+            'cose-bilkent': window.cytoscapeCoseBilkent,
+            cola: window.cytoscapeCola,
+            elk: window.cytoscapeElk,
+            dagre: window.cytoscapeDagre
         };
         return !!map[layoutName];
-      } catch (_) {
-        return false;
-      }
     }
-  
-    let options;
-  
-    if (name === 'dagre') {
-      options = {
-        name: 'dagre',
-        rankDir: rankDir || 'LR',
-        nodeSep: rankDir === 'TB' ? 50 : 60,
-        rankSep: rankDir === 'TB' ? 80 : 100,
-        edgeSep: 16,
-        spacingFactor: 1.5,
-        ranker: 'tight-tree',
-        animate: n < 200,
-        animationDuration: 500,
-        fit: true,
-        padding: 48
-      };
-    } else if (name === 'elk') {
-      options = {
-        name: 'elk',
-        animate: n < 250,
-        animationDuration: 600,
-        fit: true,
-        padding: 48,
-        elk: {
-          algorithm: 'layered',
-          'elk.direction': 'RIGHT',
-          'elk.spacing.nodeNode': 48,
-          'elk.layered.spacing.nodeNodeBetweenLayers': 64,
-          'elk.edgeRouting': 'ORTHOGONAL'
-        }
-      };
-    } else if (name === 'fcose') {
-      options = {
-        name: 'fcose',
-        animate: true,
-        animationDuration: 800,
-        quality: n > 300 ? 'draft' : 'default',
-        randomize: false,
-        nodeSeparation: 70,
-        idealEdgeLength: 90,
-        packing: true,
-        fit: true,
-        padding: 48
-      };
-    } else if (name === 'cose-bilkent') {
-      options = {
-        name: 'cose-bilkent',
-        animate: n < 250 ? 'end' : false,
-        animationDuration: 700,
-        nodeRepulsion: 4500,
-        idealEdgeLength: 90,
-        edgeElasticity: 0.45,
-        gravity: 0.25,
-        numIter: n > 300 ? 1500 : 2500,
-        tile: true,
-        fit: true,
-        padding: 48
-      };
-    } else if (name === 'cola') {
-      if (n > 280 && typeof showNotification === 'function') {
-        showNotification('Граф', 'Cola на ' + n + ' узлах может тормозить', 'warning');
-      }
-      options = {
-        name: 'cola',
-        animate: true,
-        maxSimulationTime: n > 200 ? 1200 : 2500,
-        edgeLength: 100,
-        nodeSpacing: 24,
-        randomize: false,
-        fit: true,
-        padding: 48
-      };
-    } else if (name === 'breadthfirst') {
-      options = {
+
+    const breadthfirstOptions = {
         name: 'breadthfirst',
         directed: true,
-        spacingFactor: 1.5,
-        animate: true,
-        animationDuration: 500,
+        circle: false,
+        avoidOverlap: true,
+        spacingFactor: nodeCount >= 2500 ? 0.85 : 1.15,
+        animate: false,
         fit: true,
-        padding: 48
-      };
+        padding: 42
+    };
+
+    let options;
+    if (name === 'dagre') {
+        options = {
+            name: 'dagre',
+            rankDir,
+            nodeSep: rankDir === 'TB' ? 50 : 60,
+            rankSep: rankDir === 'TB' ? 80 : 100,
+            edgeSep: 16,
+            spacingFactor: 1.5,
+            ranker: 'tight-tree',
+            animate: nodeCount < 200,
+            animationDuration: 500,
+            fit: true,
+            padding: 48
+        };
+    } else if (name === 'elk') {
+        options = {
+            name: 'elk',
+            animate: nodeCount < 250,
+            animationDuration: 600,
+            fit: true,
+            padding: 48,
+            elk: {
+                algorithm: 'layered',
+                'elk.direction': 'RIGHT',
+                'elk.spacing.nodeNode': 48,
+                'elk.layered.spacing.nodeNodeBetweenLayers': 64,
+                'elk.edgeRouting': 'ORTHOGONAL'
+            }
+        };
+    } else if (name === 'fcose') {
+        options = {
+            name: 'fcose',
+            animate: nodeCount < 250,
+            animationDuration: 800,
+            quality: nodeCount > 300 ? 'draft' : 'default',
+            randomize: false,
+            nodeSeparation: 70,
+            idealEdgeLength: 90,
+            packing: true,
+            fit: true,
+            padding: 48
+        };
+    } else if (name === 'cose-bilkent') {
+        options = {
+            name: 'cose-bilkent',
+            animate: nodeCount < 250 ? 'end' : false,
+            animationDuration: 700,
+            nodeRepulsion: 4500,
+            idealEdgeLength: 90,
+            edgeElasticity: 0.45,
+            gravity: 0.25,
+            numIter: nodeCount > 300 ? 1500 : 2500,
+            tile: true,
+            fit: true,
+            padding: 48
+        };
+    } else if (name === 'cola') {
+        options = {
+            name: 'cola',
+            animate: false,
+            maxSimulationTime: nodeCount > 200 ? 1200 : 2500,
+            edgeLength: 100,
+            nodeSpacing: 24,
+            randomize: false,
+            fit: true,
+            padding: 48
+        };
+    } else if (name === 'breadthfirst') {
+        // Своя раскладка по цепочкам: связи разных цепочек не пересекаются.
+        options = { name: 'preset', positions: chainPositions(currentCy), animate: false, fit: nodeCount < 200, padding: 42 };
+    } else if (name === 'grid') {
+        options = { name: 'grid', animate: false, fit: true, padding: 42 };
+    } else if (name === 'preset' || name === 'null') {
+        options = { name: 'preset', fit: true, padding: 42 };
     } else if (name === 'cose') {
-      options = {
-        name: 'cose',
-        idealEdgeLength: 100,
-        nodeOverlap: 20,
-        animate: true,
-        animationDuration: 500,
-        fit: true,
-        padding: 48
-      };
+        options = {
+            name: 'cose',
+            idealEdgeLength: 100,
+            nodeOverlap: 20,
+            animate: nodeCount < 250,
+            animationDuration: 500,
+            fit: true,
+            padding: 48
+        };
     } else {
-      options = {
-        name: 'dagre',
-        rankDir: 'LR',
-        fit: true,
-        padding: 48
-      };
+        name = 'dagre';
+        options = { name: 'dagre', rankDir: 'LR', fit: true, padding: 48, animate: false };
     }
-  
-    // проверка плагина до run
-    const needPlugin = ['elk', 'fcose', 'cose-bilkent', 'cola'].includes(name);
-    if (needPlugin && !hasLayout(name)) {
-      console.warn('[graph] layout plugin missing:', name, {
-        fcose: !!window.cytoscapeFcose,
-        bilkent: !!window.cytoscapeCoseBilkent,
-        cola: !!window.cytoscapeCola,
-        elk: !!window.cytoscapeElk
-      });
-      if (typeof showNotification === 'function') {
-        showNotification(
-          'Граф',
-          'Layout ' + name + ' не загружен (нет плагина/CDN). Ставлю dagre.',
-          'warning'
-        );
-      }
-      options = {
-        name: 'dagre',
-        rankDir: 'LR',
-        fit: true,
-        padding: 48,
-        animate: false
-      };
+
+    const pluginNames = ['elk', 'fcose', 'cose-bilkent', 'cola'];
+    if (pluginNames.includes(name) && !hasLayout(name)) {
+        console.warn('[graph] layout plugin missing:', name);
+        name = 'dagre';
+        options = { name: 'dagre', rankDir: 'LR', fit: true, padding: 48, animate: false };
     }
-  
+
+    const runWithDeadline = (layoutOptions, timeoutMs) => new Promise(resolve => {
+        let settled = false;
+        let instance = null;
+        const finish = result => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timer);
+            currentCy.off('layoutstop', onLayoutStop);
+            resolve(result);
+        };
+        const onLayoutStop = () => finish({ status: 'complete' });
+        const timer = window.setTimeout(() => {
+            // Detach the completion listener before stop(): stop() may itself
+            // emit layoutstop, but this path must stay classified as a timeout.
+            finish({ status: 'timeout' });
+            try { instance?.stop(); } catch (_) {}
+        }, timeoutMs);
+
+        try {
+            currentCy.one('layoutstop', onLayoutStop);
+            instance = currentCy.layout(layoutOptions);
+            instance.run();
+        } catch (error) {
+            finish({ status: 'error', error });
+        }
+    });
+
+    const timeoutMs = largeGraph ? 18000 : GRAPH_LAYOUT_TIMEOUT_MS;
+    let result = await runWithDeadline(options, timeoutMs);
+
+    if (result.status !== 'complete' && name !== safeLayoutName) {
+        console.error('[graph] layout failed or timed out; switching to safe breadthfirst', {
+            layout: name, nodeCount, result
+        });
+        if (typeof showNotification === 'function') {
+            showNotification(
+                'Граф процессов',
+                'Алгоритм ' + name + ' не завершился за ' +
+                Math.round(timeoutMs / 1000) + ' с. Переключаюсь на облегчённый layout.',
+                'warning'
+            );
+        }
+        result = await runWithDeadline(breadthfirstOptions, 12000);
+        name = safeLayoutName;
+    }
+
+    if (result.status !== 'complete') {
+        console.error('[graph] safe layout did not finish:', { nodeCount, result });
+        return {
+            status: 'failed',
+            layout: name,
+            error: result.error || new Error('Построение графа не завершилось за отведённое время.')
+        };
+    }
+
+    // Большой граф целиком нечитаем: показываем начало первых цепочек крупно.
+    if (name === 'breadthfirst' && nodeCount >= 200) {
+        window.setTimeout(() => {
+            if (currentCy.destroyed()) return;
+            const box = currentCy.nodes().boundingBox();
+            currentCy.zoom(0.7);
+            currentCy.pan({ x: 40 - box.x1 * 0.7, y: 130 - box.y1 * 0.7 });
+        }, 300);
+    }
+
     try {
-      cy.layout(options).run();
-      try { localStorage.setItem('graphLayout', raw); } catch (_) {}
-    } catch (e) {
-      console.error('[graph] layout failed', name, e);
-      if (typeof showNotification === 'function') {
-        showNotification('Граф', 'Layout ' + name + ' упал: ' + (e.message || e), 'error');
-      }
-      try {
-        cy.layout({ name: 'dagre', rankDir: 'LR', fit: true, padding: 48 }).run();
-      } catch (e2) {
-        console.error('[graph] dagre fallback failed', e2);
-      }
-    }
-  }
+        localStorage.setItem('graphLayout', name === 'dagre' && raw.includes(':') ? raw : name);
+    } catch (_) {}
+
+    return { status: result.status, layout: name };
+}
+
   
   window.changeGraphLayout = changeGraphLayout;
   
@@ -7018,13 +7593,13 @@ function highlightNode(opNumber) {
 
 function checkDependenciesCompleted(op) {
   if (!op.prev_ops || op.prev_ops.length === 0) return true;
-  
+
   const operations = (window.allOperationsCache && window.allOperationsCache.length)
       ? window.allOperationsCache : (AdminState.operations || []);
-  return op.prev_ops.every(prevId => {
-      const prevOp = operations.find(o => String(o.op_number) === String(prevId));
-      return prevOp && prevOp.status === 'completed';
-  });
+  const completedIds = new Set(
+      operations.filter(item => item.status === 'completed').map(item => String(item.op_number))
+  );
+  return op.prev_ops.every(previousId => completedIds.has(String(previousId)));
 }
 
 function findBrigadeGroup(brigadeId) {
@@ -7114,7 +7689,7 @@ function buildPeriodReportRows() {
         const key = 'dash_snap_' + d.toISOString().slice(0, 10);
         try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; }
     };
-    const today = loadSnap(0) || captureOpsSnapshot('today');
+    const today = captureOpsSnapshot('today');
     const periods = [
         { label: 'Сутки', snap: loadSnap(1) },
         { label: 'Неделя', snap: loadSnap(7) },
@@ -7147,16 +7722,22 @@ function renderReportsCompare() {
 
     if (periodBox) {
         const rows = buildPeriodReportRows();
-        periodBox.innerHTML = '<table class="report-table" style="width:100%;border-collapse:collapse;font-size:13px;">' +
-            '<thead><tr style="text-align:left;color:#64748b;border-bottom:1px solid #e2e8f0;">' +
-            '<th style="padding:8px 6px;">Период</th><th style="padding:8px 6px;">Δ Завершено</th>' +
-            '<th style="padding:8px 6px;">Δ В работе</th><th style="padding:8px 6px;">% сейчас</th><th style="padding:8px 6px;">% тогда</th></tr></thead><tbody>' +
-            rows.map(r => '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:8px 6px;font-weight:600;">' +
-                escapeHtml(r.label) + '</td><td>' + escapeHtml(r.completed) + '</td><td>' +
-                escapeHtml(r.inProgress) + '</td><td>' + escapeHtml(r.pctNow) + '%</td><td>' +
-                escapeHtml(r.pctThen) + (r.pctThen !== '—' ? '%' : '') + '</td></tr>').join('') +
-            '</tbody></table><p style="font-size:11px;color:#94a3b8;margin-top:8px;">' +
-            'Снимки дня пишутся при обновлении дашборда. Пока нет снимка за период — «нет данных».</p>';
+        periodBox.innerHTML =
+            '<div class="report-compare-table-wrap">' +
+            '<table class="report-table report-period-table">' +
+            '<thead><tr class="report-table-head">' +
+            '<th scope="col">Период</th><th scope="col">Δ Завершено</th>' +
+            '<th scope="col">Δ В работе</th><th scope="col">% сейчас</th><th scope="col">% тогда</th>' +
+            '</tr></thead><tbody>' +
+            rows.map(row => '<tr class="report-table-row">' +
+                '<td class="report-table-primary">' + escapeHtml(row.label) + '</td>' +
+                '<td>' + escapeHtml(row.completed) + '</td>' +
+                '<td>' + escapeHtml(row.inProgress) + '</td>' +
+                '<td>' + escapeHtml(row.pctNow) + '%</td>' +
+                '<td>' + escapeHtml(row.pctThen) + (row.pctThen !== '—' ? '%' : '') + '</td>' +
+                '</tr>').join('') +
+            '</tbody></table></div>' +
+            '<p class="report-table-note">Снимки дня пишутся при обновлении дашборда. Пока нет снимка за период — «нет данных».</p>';
     }
 
     if (!optBox) return;
@@ -7166,80 +7747,369 @@ function renderReportsCompare() {
         const message = saved && saved.comparisonError
             ? 'Сравнение плана недоступно: ' + escapeHtml(saved.comparisonError)
             : 'Сравнение появится после успешного запуска оптимизации.';
-        optBox.innerHTML = '<p style="color:#64748b;font-size:13px;">' + message + '</p>';
+        optBox.innerHTML = '<p class="report-compare-empty">' + message + '</p>';
         return;
     }
 
-    const fmt = (value, suffix) => value == null || !Number.isFinite(Number(value))
-        ? '—' : Number(value).toFixed(2) + (suffix || '');
+    const fmt = (value, suffix = '') => value == null || !Number.isFinite(Number(value))
+        ? '—' : Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + suffix;
     const metricRows = (cmp.comparison || []).map(row =>
-        '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:8px 6px;">' +
-        escapeHtml(row.label_ru || row.metric) + '</td><td style="padding:8px 6px;">' +
-        fmt(row.before) + '</td><td style="padding:8px 6px;">' + fmt(row.after) +
-        '</td><td style="padding:8px 6px;">' + fmt(row.delta) + '</td><td style="padding:8px 6px;">' +
-        fmt(row.pct_change, '%') + '</td></tr>'
+        '<tr class="report-table-row">' +
+        '<td class="report-table-primary">' + escapeHtml(row.label_ru || row.metric) + '</td>' +
+        '<td>' + fmt(row.before) + '</td>' +
+        '<td>' + fmt(row.after) + '</td>' +
+        '<td>' + fmt(row.delta) + '</td>' +
+        '<td>' + fmt(row.pct_change, '%') + '</td></tr>'
     ).join('');
 
     const utilizationBar = value => {
         if (value == null || !Number.isFinite(Number(value))) return '—';
         const number = Math.max(0, Math.min(100, Number(value)));
-        return '<div style="display:flex;align-items:center;gap:7px;min-width:100px;">' +
-            '<div style="height:7px;flex:1;background:#e2e8f0;border-radius:8px;overflow:hidden;">' +
-            '<span style="display:block;height:100%;width:' + number + '%;background:#2563eb;border-radius:8px;"></span></div>' +
-            '<b style="font-size:11px;min-width:42px;">' + number.toFixed(1) + '%</b></div>';
+        return '<div class="report-utilization">' +
+            '<div class="report-utilization-track">' +
+            '<span class="report-utilization-fill" style="width:' + number.toFixed(1) + '%"></span>' +
+            '</div><b class="report-utilization-value">' + number.toFixed(1) + '%</b></div>';
     };
     const postRows = (cmp.posts_comparison || []).map(row =>
-        '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:7px 6px;font-weight:600;">Пост ' +
-        escapeHtml(row.post) + '</td><td style="padding:7px 6px;">' + utilizationBar(row.before && row.before.utilization_pct) +
-        '</td><td style="padding:7px 6px;">' + utilizationBar(row.after && row.after.utilization_pct) +
-        '</td><td style="padding:7px 6px;">' + fmt(row.before && row.before.idle_days, ' дн') +
-        '</td><td style="padding:7px 6px;">' + fmt(row.after && row.after.idle_days, ' дн') + '</td></tr>'
+        '<tr class="report-table-row">' +
+        '<td class="report-table-primary">Пост ' + escapeHtml(row.post) + '</td>' +
+        '<td>' + utilizationBar(row.before && row.before.utilization_pct) + '</td>' +
+        '<td>' + utilizationBar(row.after && row.after.utilization_pct) + '</td>' +
+        '<td>' + fmt(row.before && row.before.idle_days, ' дн') + '</td>' +
+        '<td>' + fmt(row.after && row.after.idle_days, ' дн') + '</td></tr>'
     ).join('');
 
-    const changed = (cmp.changed_operations || []).slice(0, 20).map(item => {
-        const labels = { post: 'пост', brigade_id: 'бригада', start: 'начало', end: 'окончание', start_day: 'начало (день)', end_day: 'окончание (день)' };
-        const fields = Object.entries(item.changes || {}).map(entry => {
-            const key = entry[0], value = entry[1];
-            return (labels[key] || key) + ': ' + String(value.before == null ? '—' : value.before) +
-                ' → ' + String(value.after == null ? '—' : value.after);
+    const doneIds = new Set((window.allOperationsCache || [])
+        .filter(op => op.status === 'completed').map(op => String(op.op_number ?? op.id)));
+    const changedList = (cmp.changed_operations || [])
+        .filter(item => !(item.change_type === 'removed' && doneIds.has(String(item.task_id))))
+        .sort((a, b) => Number(a.change_type === 'removed') - Number(b.change_type === 'removed'));
+    const changed = changedList.slice(0, 20).map(item => {
+        const labels = {
+            post: 'пост', brigade_id: 'бригада', start: 'начало', end: 'окончание',
+            start_day: 'начало (день)', end_day: 'окончание (день)'
+        };
+        const fields = Object.entries(item.changes || {}).map(([key, value]) => {
+            const label = labels[key] || key;
+            return escapeHtml(label) + ': ' +
+                escapeHtml(value.before == null ? '—' : value.before) +
+                ' → ' + escapeHtml(value.after == null ? '—' : value.after);
         });
         const title = item.change_type === 'added' ? 'добавлена' :
-            item.change_type === 'removed' ? 'удалена' : fields.join('; ');
+            item.change_type === 'removed' ? 'не вошла в новый план (в базе не удалена)' : fields.join('; ');
         return '<li>Операция ' + escapeHtml(item.task_id) + ': ' + escapeHtml(title) + '</li>';
     }).join('');
 
-    const changedCount = (cmp.changed_operations || []).length;
+    const changedCount = changedList.length;
+    const savedAt = saved.date ? new Date(saved.date) : null;
+    const savedAtLabel = savedAt && !Number.isNaN(savedAt.getTime())
+        ? savedAt.toLocaleString('ru-RU') : '—';
+
     optBox.innerHTML =
-        '<div style="font-size:12px;color:#64748b;margin-bottom:8px;">Сравнение сформировано: ' +
-        (saved.date ? new Date(saved.date).toLocaleString('ru-RU') : '—') + '</div>' +
-        '<p style="font-size:13px;font-weight:600;margin:0 0 12px;">' + escapeHtml(cmp.summary_ru || 'Сравнение выполнено') + '</p>' +
-        '<h4 style="font-size:13px;margin:12px 0 6px;">Основные показатели</h4>' +
-        '<div style="overflow-x:auto;"><table class="report-table" style="width:100%;border-collapse:collapse;font-size:12px;">' +
-        '<thead><tr style="text-align:left;color:#64748b;border-bottom:1px solid #e2e8f0;">' +
-        '<th style="padding:8px 6px;">Метрика</th><th style="padding:8px 6px;">До</th><th style="padding:8px 6px;">После</th>' +
-        '<th style="padding:8px 6px;">Δ</th><th style="padding:8px 6px;">Δ %</th></tr></thead><tbody>' +
-        (metricRows || '<tr><td colspan="5" style="padding:8px;">Нет сопоставимых метрик</td></tr>') +
-        '</tbody></table></div>' +
-        '<h4 style="font-size:13px;margin:16px 0 6px;">Загрузка и простой постов</h4>' +
-        '<div style="overflow-x:auto;"><table class="report-table" style="width:100%;border-collapse:collapse;font-size:12px;">' +
-        '<thead><tr style="text-align:left;color:#64748b;border-bottom:1px solid #e2e8f0;">' +
-        '<th style="padding:7px 6px;">Пост</th><th style="padding:7px 6px;">Загрузка до</th><th style="padding:7px 6px;">Загрузка после</th>' +
-        '<th style="padding:7px 6px;">Простой до</th><th style="padding:7px 6px;">Простой после</th></tr></thead><tbody>' +
-        postRows + '</tbody></table></div>' +
-        '<h4 style="font-size:13px;margin:16px 0 6px;">Изменённые операции (' + changedCount + ')</h4>' +
-        (changed ? '<ul style="font-size:12px;padding-left:18px;margin:0;">' + changed + '</ul>' :
-            '<p style="font-size:12px;color:#64748b;">Назначения и интервалы не изменились либо исходные данные отсутствуют.</p>') +
-        '<p style="font-size:11px;color:#94a3b8;margin-top:10px;">Загрузка и простой рассчитываются только при наличии временных интервалов. Неизвестные значения отображаются как «—».</p>';
+        '<div class="report-compare-meta">Сравнение сформировано: ' + escapeHtml(savedAtLabel) + '</div>' +
+        '<p class="report-compare-summary">' + escapeHtml(cmp.summary_ru || 'Сравнение выполнено') + '</p>' +
+        '<section class="report-compare-section">' +
+        '<h4 class="report-compare-section-title">Основные показатели</h4>' +
+        '<div class="report-compare-table-wrap"><table class="report-table report-metric-table">' +
+        '<thead><tr class="report-table-head">' +
+        '<th scope="col">Метрика</th><th scope="col">До</th><th scope="col">После</th>' +
+        '<th scope="col">Δ</th><th scope="col">Δ %</th></tr></thead><tbody>' +
+        (metricRows || '<tr><td class="report-table-empty" colspan="5">Нет сопоставимых метрик</td></tr>') +
+        '</tbody></table></div></section>' +
+        '<section class="report-compare-section">' +
+        '<h4 class="report-compare-section-title">Загрузка и простой постов</h4>' +
+        '<div class="report-compare-table-wrap"><table class="report-table report-post-table">' +
+        '<thead><tr class="report-table-head">' +
+        '<th scope="col">Пост</th><th scope="col">Загрузка до</th><th scope="col">Загрузка после</th>' +
+        '<th scope="col">Простой до</th><th scope="col">Простой после</th></tr></thead><tbody>' +
+        (postRows || '<tr><td class="report-table-empty" colspan="5">Нет данных по загрузке постов</td></tr>') +
+        '</tbody></table></div></section>' +
+        '<section class="report-compare-section">' +
+        '<h4 class="report-compare-section-title">Изменённые операции (' + changedCount + ')</h4>' +
+        (changed
+            ? '<ul class="report-changed-list">' + changed + '</ul>'
+            : '<p class="report-compare-empty">Назначения и интервалы не изменились либо исходные данные отсутствуют.</p>') +
+        '</section>' +
+        '<p class="report-table-note">Загрузка и простой рассчитываются только при наличии временных интервалов. Неизвестные значения отображаются как «—».</p>';
 }
+
 
 window.renderReportsCompare = renderReportsCompare;
 window.buildPeriodReportRows = buildPeriodReportRows;
+
+let lastGeneratedReportType = null;
+let reportsRefreshPromise = null;
+
+function renderReportTable(headers, rows, emptyText) {
+    const head = '<thead><tr class="report-table-head">' +
+        headers.map(value => '<th scope="col">' + escapeHtml(value) + '</th>').join('') +
+        '</tr></thead>';
+    const body = rows.length
+        ? rows.map(row => '<tr class="report-table-row">' +
+            row.map(value => '<td>' + escapeHtml(value == null || value === '' ? '—' : value) + '</td>').join('') +
+            '</tr>').join('')
+        : '<tr><td class="report-table-empty" colspan="' + headers.length + '">' +
+            escapeHtml(emptyText || 'Нет данных для отчёта') + '</td></tr>';
+    return '<div class="report-compare-table-wrap"><table class="report-table">' +
+        head + '<tbody>' + body + '</tbody></table></div>';
+}
+
+function reportDate(value) {
+    if (value == null || value === '') return '—';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('ru-RU');
+}
+
+function renderCatalogReport(type) {
+    const root = document.getElementById('reportGeneratedOutput');
+    if (!root) return;
+    lastGeneratedReportType = type;
+
+    const baseOperations = window.allOperationsCache || AdminState.operations || [];
+    const operations = window.nevzGetEffectiveOperations
+        ? window.nevzGetEffectiveOperations(baseOperations)
+        : baseOperations;
+    const baseBrigades = AdminState.brigades || [];
+    const brigades = window.nevzGetEffectiveBrigades
+        ? window.nevzGetEffectiveBrigades(baseBrigades)
+        : baseBrigades;
+    const workers = AdminState.workers || [];
+    const statusLabels = {
+        completed: 'Завершена',
+        in_progress: 'В работе',
+        pending: 'Ожидает',
+        blocked: 'Заблокирована',
+        available: 'Доступна'
+    };
+    const brigadeId = operation => operation.brigade_id == null ? '' : String(operation.brigade_id);
+    const workerId = operation => {
+        const value = operation.assigned_worker_id ?? operation.worker_id ?? operation.employee_id;
+        return value == null ? '' : String(value);
+    };
+    const brigadeById = new Map(brigades.map(item => [String(item.id), item]));
+    const countBy = (items, keyFn) => {
+        const result = new Map();
+        items.forEach(item => {
+            const key = keyFn(item);
+            if (key) result.set(key, (result.get(key) || 0) + 1);
+        });
+        return result;
+    };
+    const operationCountByBrigade = countBy(operations, brigadeId);
+    const workerOperationCount = countBy(operations, workerId);
+    const table = (title, headers, rows, empty) =>
+        '<section class="report-compare-section"><h4 class="report-compare-section-title">' +
+        escapeHtml(title) + '</h4>' + renderReportTable(headers, rows, empty) + '</section>';
+
+    let title = '';
+    let content = '';
+    if (type === 'efficiency') {
+        title = 'Отчёт по эффективности';
+        const brigadeRows = brigades.map(brigade => {
+            const assigned = operations.filter(item => brigadeId(item) === String(brigade.id));
+            const completed = assigned.filter(item => item.status === 'completed').length;
+            const active = assigned.filter(item => item.status === 'in_progress').length;
+            const blocked = assigned.filter(item => item.status === 'blocked').length;
+            const percent = assigned.length ? (completed / assigned.length * 100).toFixed(1) + '%' : '0.0%';
+            return [
+                brigade.name || ('Бригада ' + brigade.id),
+                assigned.length,
+                completed,
+                active,
+                blocked,
+                percent
+            ];
+        });
+        const assignedWorkers = workers.map(worker => [
+            worker.name || worker.full_name || ('Сотрудник ' + worker.id),
+            worker.brigade_name || brigadeById.get(String(worker.brigade_id))?.name || worker.brigade_id || '—',
+            workerOperationCount.get(String(worker.id)) || 0,
+            worker.status || (worker.is_active === false ? 'Неактивен' : '—')
+        ]);
+        content =
+            '<p class="report-table-note">Сформировано по текущему кэшу: ' + operations.length +
+            ' операций, ' + brigades.length + ' бригад, ' + workers.length + ' сотрудников.</p>' +
+            table('Эффективность бригад', ['Бригада', 'Операций', 'Завершено', 'В работе', 'Заблокировано', 'Выполнение'], brigadeRows, 'Нет бригад') +
+            table('Назначения сотрудников', ['Сотрудник', 'Бригада', 'Операций назначено', 'Статус'], assignedWorkers, 'Нет сотрудников');
+    } else if (type === 'timeline') {
+        title = 'Временная диаграмма';
+        const rows = operations.map(operation => {
+            const start = operation.actual_start || operation.start_at || operation.start_date ||
+                operation.planned_start || operation.start_time || operation.start;
+            const end = operation.actual_end || operation.end_at || operation.end_date ||
+                operation.planned_end || operation.end_time || operation.end;
+            return {
+                operation,
+                start,
+                end
+            };
+        }).sort((a, b) => {
+            const ta = a.start ? new Date(a.start).getTime() : Number.MAX_SAFE_INTEGER;
+            const tb = b.start ? new Date(b.start).getTime() : Number.MAX_SAFE_INTEGER;
+            return ta - tb;
+        });
+        content =
+            '<p class="report-table-note">Показано до 150 операций. Пустые даты означают, что в исходных данных нет временных отметок.</p>' +
+            table('Операции во времени', ['Операция', 'Начало', 'Окончание', 'Статус', 'Пост', 'Бригада'],
+                rows.slice(0, 150).map(item => [
+                    (item.operation.op_number ?? item.operation.id) + ' · ' + (item.operation.name || ''),
+                    reportDate(item.start),
+                    reportDate(item.end),
+                    statusLabels[item.operation.status] || item.operation.status || '—',
+                    item.operation.post ?? '—',
+                    item.operation.brigade_id ?? '—'
+                ]), 'Операций нет');
+    } else if (type === 'resources') {
+        title = 'Использование ресурсов';
+        const brigadeRows = brigades.map(brigade => [
+            brigade.name || ('Бригада ' + brigade.id),
+            brigade.workers_count ?? brigade.members_count ?? brigade.members?.length ?? '—',
+            operationCountByBrigade.get(String(brigade.id)) || 0,
+            brigade.current_load ?? brigade.load_percent ?? brigade.load ?? '—',
+            brigade.capacity ?? brigade.max_capacity ?? '—'
+        ]);
+        const workerRows = workers.map(worker => [
+            worker.name || worker.full_name || ('Сотрудник ' + worker.id),
+            worker.brigade_name || brigadeById.get(String(worker.brigade_id))?.name || worker.brigade_id || '—',
+            worker.current_load ?? worker.load_percent ?? '—',
+            worker.is_active === false ? 'Неактивен' : 'Активен'
+        ]);
+        content =
+            '<p class="report-table-note">' +
+                (window.nevzSimulationState && window.nevzSimulationState.state !== 'stopped'
+                    ? 'Назначения взяты из плана; текущая загрузка бригад рассчитана виртуальной симуляцией. Исходная БД не изменяется.'
+                    : 'Назначения рассчитаны по текущим операциям; значения загрузки берутся из API, а не моделируются.') +
+            '</p>' +
+            table('Загрузка бригад', ['Бригада', 'Сотрудников', 'Операций назначено', 'Текущая загрузка', 'Ёмкость'], brigadeRows, 'Нет бригад') +
+            table('Состав и загрузка сотрудников', ['Сотрудник', 'Бригада', 'Загрузка', 'Статус'], workerRows, 'Нет сотрудников');
+    } else if (type === 'ai-analysis') {
+        title = 'AI-анализ';
+        const ai = window.aiPanel || {};
+        const plan = ai.lastPlan || {};
+        const criticalPath = AdminState.aiCriticalPath || AdminState.criticalPath || plan.critical_path_ids || [];
+        const gaps = ai.lastGaps?.gaps || ai.lastGaps?.items || [];
+        const recommendations = ai._lastRecommendations || ai.lastRecommendations || [];
+        const anomalies = ai.lastAnomalies?.anomalies || ai.lastAnomalies || [];
+        const summaryRows = [
+            ['Операций в последнем календарном плане', plan.task_count ?? plan.tasks?.length ?? '—'],
+            ['Критических операций', Array.isArray(criticalPath) ? criticalPath.length : '—'],
+            ['Разрывов цепочки', ai.lastGaps?.count ?? gaps.length ?? '—'],
+            ['Аномалий ML', Array.isArray(anomalies) ? anomalies.length : '—'],
+            ['Последний план', plan.start && plan.end ? reportDate(plan.start) + ' — ' + reportDate(plan.end) : 'не построен']
+        ];
+        const listItems = items => Array.isArray(items) && items.length
+            ? '<ul class="report-generated-list">' + items.slice(0, 30).map(item => {
+                const label = typeof item === 'string' ? item :
+                    (item && (item.title || item.message || item.description || item.name)) ||
+                    (item == null ? '—' : JSON.stringify(item));
+                return '<li>' + escapeHtml(label) + '</li>';
+            }).join('') + '</ul>'
+            : '<p class="report-compare-empty">Нет сохранённых результатов последнего AI-анализа. Запустите AI-оптимизацию.</p>';
+        content =
+            table('Сводка AI', ['Показатель', 'Значение'], summaryRows, 'Нет данных') +
+            '<section class="report-compare-section"><h4 class="report-compare-section-title">Рекомендации</h4>' +
+            listItems(recommendations) + '</section>' +
+            '<section class="report-compare-section"><h4 class="report-compare-section-title">Разрывы цепочки</h4>' +
+            listItems(gaps) + '</section>';
+    } else {
+        root.innerHTML = '<p class="report-compare-empty">Неизвестный тип отчёта.</p>';
+        return;
+    }
+
+    const generatedAt = new Date().toLocaleString('ru-RU');
+    const simulation = window.nevzSimulationState;
+    const simulationActive = Boolean(simulation && simulation.state !== 'stopped');
+    const sourceLabel = simulationActive
+        ? 'Виртуальная симуляция · ' + (simulation.virtual_time
+            ? reportDate(simulation.virtual_time) : 'виртуальное время')
+        : 'Текущие данные БД';
+    root.innerHTML =
+        '<div class="report-generated-heading"><h3>' + escapeHtml(title) +
+        '</h3><span>Сформировано: ' + escapeHtml(generatedAt) +
+        ' · Источник: ' + escapeHtml(sourceLabel) + '</span></div>' + content;
+}
+
+async function refreshReportsData() {
+    if (reportsRefreshPromise) return reportsRefreshPromise;
+    reportsRefreshPromise = (async () => {
+        const settled = await Promise.allSettled([
+            api.getOperations(),
+            api.getBrigades(),
+            api.getWorkers()
+        ]);
+        const unwrap = (result, keys) => {
+            if (result.status !== 'fulfilled') return null;
+            const value = result.value;
+            if (Array.isArray(value)) return value;
+            for (const key of keys) if (Array.isArray(value?.[key])) return value[key];
+            return [];
+        };
+        const operations = unwrap(settled[0], ['items', 'operations']);
+        const brigades = unwrap(settled[1], ['items', 'data']);
+        const workers = unwrap(settled[2], ['items', 'data']);
+        if (operations !== null) {
+            allOperationsCache = operations.slice().sort((a, b) => (a.id || 0) - (b.id || 0));
+            window.allOperationsCache = allOperationsCache;
+            filteredOperationsCache = [...allOperationsCache];
+            window.filteredOperationsCache = filteredOperationsCache;
+            totalOperations = filteredOperationsCache.length;
+            AdminState.operations = allOperationsCache;
+        }
+        if (brigades !== null) {
+            AdminState.brigades = brigades;
+            window.allBrigadesCache = brigades;
+        }
+        if (workers !== null) {
+            AdminState.workers = workers;
+            window.allWorkersCache = workers;
+        }
+        if (operations !== null) {
+            const total = operations.length;
+            const completed = operations.filter(item => item.status === 'completed').length;
+            const inProgress = operations.filter(item => item.status === 'in_progress').length;
+            const blocked = operations.filter(item => item.status === 'blocked').length;
+            saveAndCompareSnapshot({
+                total, completed, inProgress, blocked,
+                pending: Math.max(0, total - completed - inProgress - blocked)
+            });
+        }
+        renderReportsCompare();
+        if (lastGeneratedReportType) renderCatalogReport(lastGeneratedReportType);
+        const failed = settled.filter(item => item.status === 'rejected').length;
+        if (failed) {
+            console.warn('[Reports] Не все источники обновились; показаны последние доступные данные.', settled);
+        }
+    })().finally(() => {
+        reportsRefreshPromise = null;
+    });
+    return reportsRefreshPromise;
+}
+
+function initReportCatalog() {
+    document.querySelectorAll('.generate-report-btn').forEach(button => {
+        if (button.dataset.reportBound === 'true') return;
+        button.dataset.reportBound = 'true';
+        button.addEventListener('click', () => {
+            const type = button.closest('[data-report]')?.dataset.report;
+            renderCatalogReport(type);
+        });
+    });
+}
+initReportCatalog();
+
 async function runOptimization() {
+    if (window.__nevzAiOptimizationUiBusy) return;
+    window.__nevzAiOptimizationUiBusy = true;
     const aiStatus = document.getElementById('aiOptimizationStatus');
     const aiHorizonDays = Number(document.getElementById('aiOptimizationHorizon')?.value || 30);
-    if (aiStatus) aiStatus.textContent = 'Подготовка операций для горизонта ' + aiHorizonDays + ' дн...';
-    showLoading('AI оптимизация: подготовка данных...');
-    
+    const setOptimizationStage = (message) => {
+        if (aiStatus) aiStatus.textContent = message;
+        updateLoading(message);
+        console.info('[AI optimization] ' + message);
+    };
+    setOptimizationStage('AI оптимизация: проверка исходных данных…');
+    showLoading('AI оптимизация: проверка исходных данных…');
+
     try {
         const opsForAI =
           (window.allOperationsCache && window.allOperationsCache.length
@@ -7251,10 +8121,24 @@ async function runOptimization() {
           [];
 
         if (!opsForAI.length) {
-          // одна попытка подтянуть с API
+          setOptimizationStage('AI оптимизация: загрузка операций и ресурсов…');
+          let loadTimer;
           try {
-            await loadAllData();
-          } catch (_) {}
+            await Promise.race([
+              loadAllData(),
+              new Promise((_, reject) => {
+                loadTimer = window.setTimeout(
+                  () => reject(new Error('Загрузка производственных данных не завершилась за 45 секунд. Проверьте API и вкладку Console.')),
+                  45000
+                );
+              })
+            ]);
+          } catch (loadError) {
+            console.error('[AI optimization] initial data load failed:', loadError);
+            throw loadError;
+          } finally {
+            if (loadTimer) window.clearTimeout(loadTimer);
+          }
         }
         const ops2 =
           (window.allOperationsCache && window.allOperationsCache.length
@@ -7262,6 +8146,7 @@ async function runOptimization() {
             : AdminState.operations) || [];
 
         if (!ops2.length) {
+          if (aiStatus) aiStatus.textContent = 'Нет операций для оптимизации.';
           showNotification(
             'Внимание',
             'Нет операций для оптимизации. Откройте «Операции» или импорт.',
@@ -7271,18 +8156,32 @@ async function runOptimization() {
         }
 
         window.allOperationsCache = ops2;
+        setOptimizationStage('AI оптимизация: подготовлено ' + ops2.length.toLocaleString('ru-RU') + ' операций. Проверка календарей смен…');
 
         const beforeOpt = captureOpsSnapshot('before_optimize');
-
-        const calendarOptions = await productionCalendarManager.getOptimizationOptions(
-          AdminState.brigades || []
-        );
+        let calendarOptions = {};
+        try {
+          calendarOptions = await productionCalendarManager.getOptimizationOptions(
+            AdminState.brigades || []
+          );
+        } catch (calendarOptionsError) {
+          console.warn('[AI optimization] calendar options unavailable; continue without shift constraints:', calendarOptionsError);
+          showNotification(
+            'Календарные ограничения',
+            'Не удалось прочитать календари смен. Базовый AI-расчёт продолжится без календарных ограничений: ' +
+              (calendarOptionsError.message || String(calendarOptionsError)),
+            'warning'
+          );
+          setOptimizationStage('AI оптимизация: календарь смен недоступен. Продолжаем базовый расчёт…');
+        }
+        setOptimizationStage('AI оптимизация: подготовка графа операций и бригад…');
         const result = await aiPanel.runOptimization(
           ops2,
           AdminState.brigades || [],
           {
             ...calendarOptions,
-            horizonDays: aiHorizonDays
+            horizonDays: aiHorizonDays,
+            onProgress: setOptimizationStage
           }
         );
         if (!result || result.success === false) {
@@ -7306,9 +8205,10 @@ async function runOptimization() {
 
         // If an administrator has saved shift calendars, replace the abstract
         // day-based dates with a resource- and shift-aware interval plan.
+        setOptimizationStage('AI оптимизация: основной план готов. Расчёт по календарям смен…');
         try {
           const calendarPlan = result?.success !== false && result?.plan?.tasks?.length
-            ? await productionCalendarManager.schedulePlan(result.plan, ops2, AdminState.brigades || [])
+            ? await productionCalendarManager.schedulePlan(result.plan, ops2, AdminState.brigades || [], { persist: true, source: 'ai-optimization' })
             : null;
           if (calendarPlan) result.plan = calendarPlan;
         } catch (calendarError) {
@@ -7335,6 +8235,7 @@ async function runOptimization() {
         }
         
         if (DOM.aiMlRiskPanel) {
+            setOptimizationStage('AI оптимизация: ML-прогноз риска срыва сроков…');
             try {
                 const mlRisk = await aiPanel.predictProjectRisk(result.plan);
                 aiPanel.renderMlRisk('aiMlRiskPanel', mlRisk);
@@ -7345,15 +8246,29 @@ async function runOptimization() {
         }
 
         if (DOM.aiAnomalyPanel) {
+            setOptimizationStage('AI оптимизация: поиск аномальных операций…');
             try {
                 const anomalyData = await aiPanel.detectAnomalies();
                 aiPanel.renderAnomalies('aiAnomalyPanel', anomalyData);
             } catch (anomErr) {
-                console.warn('Anomaly detection failed:', anomErr);
-                aiPanel.renderAnomalies('aiAnomalyPanel', { success: false, message: 'Проверка аномалий недоступна' });
+                console.warn('ML anomaly detection failed:', anomErr);
+                aiPanel.renderAnomalies('aiAnomalyPanel', { success: false, message: 'ML-проверка аномалий недоступна' });
             }
         }
-        
+
+        // Rule-based detector сравнивает фактические статусы с рассчитанным планом.
+        // Endpoint возвращает только preview; production operations не изменяются.
+        const ruleAnomalyHost = document.getElementById('aiRuleAnomalyPanel');
+        if (ruleAnomalyHost) {
+            setOptimizationStage('AI оптимизация: проверка фактических статусов и отклонений…');
+            const ruleResult = await aiPanel.detectAndReplan(
+                result.plan || result,
+                ops2,
+                AdminState.brigades || []
+            );
+            aiPanel.renderRuleAnomalies('aiRuleAnomalyPanel', ruleResult);
+        }
+
         persistAiPanelSnapshot();
         persistAIPaths();
 
@@ -7498,8 +8413,8 @@ async function runOptimization() {
         });
         persistAiPanelSnapshot?.();
 
-        if (typeof renderGraph === 'function') renderGraph();
-        // после renderGraph setTimeout сам подсветит
+        // Не перестраиваем скрытый граф здесь: при тысячах узлов Dagre
+        // способен заблокировать renderer. Граф обновится при открытии вкладки.
 
                 // --- критический путь из AI ---
         // --- выгодный путь ---
@@ -7531,18 +8446,29 @@ async function runOptimization() {
         }
 
         const ops = window.allOperationsCache || AdminState.operations || [];
-        if (typeof updateDashboardCards === 'function') {
-            updateDashboardCards(ops, AdminState.brigades || []);
-        }
-        if (typeof renderCharts === 'function') renderCharts();
-        if (typeof collectDashboardAlerts === 'function' && typeof renderDashboardAlerts === 'function') {
-            renderDashboardAlerts(
-                collectDashboardAlerts(ops, AdminState.brigades || [], cpShow)
-            );
+
+        // Граф Cytoscape и диаграммы дашборда тяжёлые на больших демобазах.
+        // Обновляем только видимую вкладку; остальные вкладки перерисуются
+        // штатно при переходе через switchTab().
+        if (AdminState.currentTab === 'dashboard') {
+            if (typeof updateDashboardCards === 'function') {
+                updateDashboardCards(ops, AdminState.brigades || []);
+            }
+            if (typeof renderCharts === 'function') renderCharts();
+            if (typeof collectDashboardAlerts === 'function' && typeof renderDashboardAlerts === 'function') {
+                renderDashboardAlerts(
+                    collectDashboardAlerts(ops, AdminState.brigades || [], cpShow)
+                );
+            }
         }
 
-        if (typeof renderGraph === 'function') renderGraph();
-        else if (cy && typeof markCriticalPathContinuous === 'function') {
+        if (AdminState.currentTab === 'graph' && typeof renderGraph === 'function') {
+            renderGraph();
+        } else if (
+            AdminState.currentTab === 'graph' &&
+            cy &&
+            typeof markCriticalPathContinuous === 'function'
+        ) {
             markCriticalPathContinuous(cpShow);
         }
         
@@ -7559,8 +8485,9 @@ async function runOptimization() {
             ?? window.aiPanel?.lastGaps?.gaps?.length
             ?? afterOpt.gaps;
 
+        // Завершённые операции в новый план не входят: не сравниваем их, иначе они выглядят «удалёнными».
         const beforePlan = {
-            tasks: ops2.map(op => {
+            tasks: ops2.filter(op => op.status !== 'completed').map(op => {
                 const rawHours = Number(op.duration) > 0
                     ? Number(op.duration)
                     : (Number(op.labor_hours) > 0
@@ -7658,9 +8585,12 @@ async function runOptimization() {
         if (aiStatus) aiStatus.textContent = 'Ошибка: ' + (e.message || e);
         console.error('Ошибка оптимизации:', e);
         showNotification('Ошибка', e.message || 'Не удалось выполнить оптимизацию', 'error'); 
-    } finally { 
-        if (aiStatus && aiStatus.textContent.startsWith('Подготовка')) aiStatus.textContent = 'Расчёт остановлен.';
-        hideLoading(); 
+    } finally {
+        if (aiStatus && aiStatus.textContent.startsWith('AI оптимизация:')) {
+            aiStatus.textContent = 'Расчёт завершён или остановлен.';
+        }
+        window.__nevzAiOptimizationUiBusy = false;
+        hideLoading();
     }
 }
 async function loadAIRecommendations() {
@@ -7708,40 +8638,14 @@ async function loadAIRecommendations() {
 }
 
 async function trainAIModel() {
-    showLoading('Обучение модели...');
-    
+    showLoading('Проверка данных и безопасное обучение ML...');
     try {
-        const result = await aiPanel.trainDelayModel();
-        
-        if (result.status === 'success') {
-            showNotification('Успех', 
-                result.message || `Модель обучена на ${result.samples} примерах`, 
-                'success');
-        } else if (result.status === 'already_running') {
-            showNotification('Информация', 
-                result.message || 'Обучение уже выполняется', 
-                'info');
-        } else {
-            showNotification('Предупреждение', 
-                result.message || 'Недостаточно данных для обучения', 
-                'warning');
-        }
-        
-        try {
-            const modelStatus = await aiPanel.getModelStatus();
-            const DOM = getDOM();
-            if (DOM.aiModelStatus) {
-                aiPanel.renderModelStatus('aiModelStatus', modelStatus);
-            }
-            // NEW — полоски feature_importances_ после train
-            await aiPanel.loadFeatureImportance?.();
-        } catch (statusErr) {
-            console.warn('Не удалось обновить статус моделей:', statusErr);
-        }
-        
-    } catch (e) {
-        console.error('Ошибка обучения модели:', e);
-        showNotification('Ошибка', e.message || 'Не удалось обучить модель', 'error');
+        // trainDelayModel делегирует versioned ML Training Manager.
+        // Кандидат публикуется только после chronological holdout quality gate.
+        await aiPanel.trainDelayModel();
+    } catch (error) {
+        console.error('Ошибка обучения модели:', error);
+        showNotification('ML Training Manager', error.message || 'Не удалось запустить проверку обучения', 'error');
     } finally {
         hideLoading();
     }
@@ -7828,14 +8732,17 @@ function switchTab(tabId) {
     }
 
     if (tabId === 'reports') {
-        if (typeof renderReportsCompare === 'function') {
-            renderReportsCompare();
-        }
+        renderReportsCompare();
+        refreshReportsData().catch(error => {
+            console.error('[Reports] Не удалось обновить источники отчётов:', error);
+        });
     }
+    if (tabId === 'settings') fillAdminSettings();
     if (tabId === 'messages') {
       loadChatThreadsAdmin?.();
       fillChatTemplatesAdmin?.();
       loadChatPeerOptionsAdmin?.();
+      loadAdminRequestsAdmin?.();
     }
 }
 const raw = document.getElementById('chatPeerValue')?.value || '';
@@ -7843,6 +8750,11 @@ document.getElementById('refreshBtn')?.addEventListener('click', () => loadAllDa
 function showLoading(text = 'Загрузка...') {
     const DOM = getDOM();
     if (DOM.loadingOverlay) { DOM.loadingOverlay.style.display = 'flex'; if (DOM.loadingText) DOM.loadingText.textContent = text; }
+}
+
+function updateLoading(text) {
+    const DOM = getDOM();
+    if (DOM.loadingText) DOM.loadingText.textContent = String(text || 'Загрузка…');
 }
 
 function hideLoading() { const DOM = getDOM(); if (DOM.loadingOverlay) DOM.loadingOverlay.style.display = 'none'; }
@@ -7940,23 +8852,48 @@ function daysBetween(startStr, endStr) {
   return Math.max(1, Math.round((b - a) / 86400000));
 }
 
-async function persistGanttDates(opNumber, startStr, endStr) {
+async function persistGanttDates(opNumber, startStr, endStr, durationHours = null) {
   const cache = window.allOperationsCache || AdminState.operations || [];
-  const op = cache.find(o => o.op_number === opNumber);
-  if (!op || !op.id) return;
-  const durationHours = Math.max(1, daysBetween(startStr, endStr) * 8);
-  op.start_date = startStr;
-  op.end_date = endStr;
-  op.duration = durationHours;
+  const op = cache.find((item) => String(item.op_number) === String(opNumber));
+  if (!op || !op.id) {
+    showNotification('Гантт', `Операция #${opNumber} не найдена в данных для сохранения`, 'error');
+    return false;
+  }
+
+  const isDate = (value) => {
+    const normalized = String(value || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) return false;
+    const date = new Date(normalized + 'T00:00:00Z');
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === normalized;
+  };
+  if (!isDate(startStr) || !isDate(endStr) || endStr < startStr) {
+    showNotification('Проверьте даты', 'Дата окончания должна быть не раньше даты начала.', 'warning');
+    return false;
+  }
+
+  const calculatedHours = Math.max(1, daysBetween(startStr, endStr) * 8);
+  const nextDuration = durationHours == null ? calculatedHours : Number(durationHours);
+  if (!Number.isFinite(nextDuration) || nextDuration < 0.5) {
+    showNotification('Проверьте длительность', 'Укажите длительность не менее 0,5 часа.', 'warning');
+    return false;
+  }
+
   try {
     await api.updateOperation(op.id, {
       start_date: startStr,
       end_date: endStr,
-      duration: durationHours
+      duration: nextDuration
     });
-    showNotification('Сохранено', `#${opNumber}: ${startStr} → ${endStr}`, 'success');
+    Object.assign(op, {
+      start_date: startStr,
+      end_date: endStr,
+      duration: nextDuration
+    });
+    showNotification('Сохранено', `#${opNumber}: ${startStr} → ${endStr} · ${nextDuration} ч`, 'success');
+    return true;
   } catch (e) {
-    showNotification('Ошибка', e.message || 'Не сохранено', 'error');
+    showNotification('Ошибка сохранения', e.message || 'Изменения не сохранены', 'error');
+    return false;
   }
 }
 
@@ -7967,62 +8904,170 @@ function openGanttTaskModal(opNumber) {
     showNotification('Гантт', `Операция #${opNumber} не найдена`, 'warning');
     return;
   }
+
   const planTask = (window.aiPanel?.lastPlan?.tasks || []).find(
     (task) => String(task.op_number ?? task.id) === String(opNumber)
   );
-  let start = (op.start_date || planTask?.start || new Date().toISOString()).toString().slice(0, 10);
-  let end = (op.end_date || planTask?.end) ? String(op.end_date || planTask.end).slice(0, 10) : null;
-  if (!end) {
-    const d = new Date(start);
-    d.setDate(d.getDate() + Math.max(1, Math.ceil((op.duration || 8) / 8)));
-    end = d.toISOString().slice(0, 10);
+  const isDate = (value) => {
+    const normalized = String(value || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) return false;
+    const date = new Date(normalized + 'T00:00:00Z');
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === normalized;
+  };
+  const today = new Date().toISOString().slice(0, 10);
+  let start = String(op.start_date || planTask?.start || today).slice(0, 10);
+  if (!isDate(start)) start = today;
+
+  let end = String(op.end_date || planTask?.end || '').slice(0, 10);
+  if (!isDate(end) || end < start) {
+    const fallbackEnd = new Date(start + 'T00:00:00Z');
+    fallbackEnd.setUTCDate(fallbackEnd.getUTCDate() + Math.max(1, Math.ceil(Number(op.duration || 8) / 8)));
+    end = fallbackEnd.toISOString().slice(0, 10);
   }
 
+  const initialDuration = Number(
+    op.duration ?? planTask?.duration_hours ?? ((planTask?.duration_days || 0) * 8)
+  );
+  const durationValue = Number.isFinite(initialDuration) && initialDuration > 0
+    ? initialDuration : 8;
+  const previousFocus = document.activeElement;
   document.getElementById('ganttTaskModal')?.remove();
-  const overlay = document.getElementById('modalOverlay');
-  if (overlay) overlay.style.display = 'flex';
 
   const modal = document.createElement('div');
   modal.id = 'ganttTaskModal';
-  modal.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff;border-radius:14px;padding:22px;width:min(420px,94vw);z-index:10002;box-shadow:0 20px 50px rgba(0,0,0,.25);';
+  modal.className = 'nevz-gantt-modal-backdrop';
+  modal.setAttribute('role', 'presentation');
   modal.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-      <h3 style="margin:0;font-size:16px;">#${op.op_number} · правка</h3>
-      <button type="button" id="ganttModalClose" style="border:0;background:none;font-size:22px;cursor:pointer;">×</button>
-    </div>
-    <p style="margin:0 0 12px;font-size:13px;color:#64748b;">${op.name || '—'}</p>
-    <label style="font-size:12px;color:#64748b;">Начало</label>
-    <input type="date" id="ganttStart" class="input" value="${start}" style="width:100%;margin:4px 0 10px;">
-    <label style="font-size:12px;color:#64748b;">Окончание</label>
-    <input type="date" id="ganttEnd" class="input" value="${end}" style="width:100%;margin:4px 0 10px;">
-    <label style="font-size:12px;color:#64748b;">Длительность (ч)</label>
-    <input type="number" id="ganttDur" class="input" min="1" step="0.5" value="${op.duration || (planTask?.duration_days ? planTask.duration_days * 8 : 8)}" style="width:100%;margin:4px 0 14px;">
-    <div style="display:flex;gap:8px;margin-bottom:14px;">
-      <button type="button" class="btn btn-outline btn-sm" id="ganttMoveUp">↑ Выше</button>
-      <button type="button" class="btn btn-outline btn-sm" id="ganttMoveDown">↓ Ниже</button>
-    </div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;">
-      <button type="button" class="btn btn-outline" id="ganttModalCancel">Отмена</button>
-      <button type="button" class="btn btn-primary" id="ganttModalSave">Сохранить</button>
-    </div>`;
+    <section class="nevz-gantt-modal" role="dialog" aria-modal="true"
+      aria-labelledby="ganttModalTitle" aria-describedby="ganttModalDescription" tabindex="-1">
+      <header class="nevz-gantt-modal-header">
+        <div class="nevz-gantt-modal-heading">
+          <span class="nevz-gantt-modal-eyebrow">ПЛАН ОПЕРАЦИИ</span>
+          <h3 id="ganttModalTitle">#${escapeHtml(op.op_number)} · Редактирование</h3>
+        </div>
+        <button type="button" class="nevz-gantt-modal-close" id="ganttModalClose" aria-label="Закрыть окно">×</button>
+      </header>
+      <p class="nevz-gantt-modal-description" id="ganttModalDescription">${escapeHtml(op.name || 'Операция без названия')}</p>
+
+      <form class="nevz-gantt-modal-form" id="ganttTaskForm">
+        <div class="nevz-gantt-fields">
+          <label class="nevz-gantt-field" for="ganttStart">
+            <span>Начало</span>
+            <input type="date" id="ganttStart" class="input" value="${escapeHtml(start)}" required>
+          </label>
+          <label class="nevz-gantt-field" for="ganttEnd">
+            <span>Окончание</span>
+            <input type="date" id="ganttEnd" class="input" value="${escapeHtml(end)}" required>
+          </label>
+          <label class="nevz-gantt-field nevz-gantt-field-duration" for="ganttDur">
+            <span>Длительность, ч</span>
+            <input type="number" id="ganttDur" class="input" min="0.5" step="0.5"
+              value="${escapeHtml(durationValue)}" inputmode="decimal" required>
+          </label>
+        </div>
+
+        <div class="nevz-gantt-modal-reorder">
+          <span>Положение в списке</span>
+          <div class="nevz-gantt-reorder-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="ganttMoveUp" ${ganttEditMode ? '' : 'disabled'}>↑ Выше</button>
+            <button type="button" class="btn btn-outline btn-sm" id="ganttMoveDown" ${ganttEditMode ? '' : 'disabled'}>↓ Ниже</button>
+          </div>
+        </div>
+
+        <p class="nevz-gantt-form-error" id="ganttFormError" role="alert" hidden></p>
+        <footer class="nevz-gantt-modal-footer">
+          <button type="button" class="btn btn-outline" id="ganttModalCancel">Отмена</button>
+          <button type="submit" class="btn btn-primary" id="ganttModalSave">Сохранить изменения</button>
+        </footer>
+      </form>
+    </section>`;
   document.body.appendChild(modal);
+
+  const panel = modal.querySelector('.nevz-gantt-modal');
+  const form = modal.querySelector('#ganttTaskForm');
+  const startInput = modal.querySelector('#ganttStart');
+  const endInput = modal.querySelector('#ganttEnd');
+  const durationInput = modal.querySelector('#ganttDur');
+  const saveButton = modal.querySelector('#ganttModalSave');
+  const errorMessage = modal.querySelector('#ganttFormError');
 
   const close = () => {
     modal.remove();
-    if (overlay) overlay.style.display = 'none';
+    if (previousFocus && typeof previousFocus.focus === 'function' && previousFocus.isConnected) {
+      previousFocus.focus();
+    }
   };
-  document.getElementById('ganttModalClose').onclick = close;
-  document.getElementById('ganttModalCancel').onclick = close;
-  document.getElementById('ganttModalSave').onclick = async () => {
-    const s = document.getElementById('ganttStart').value;
-    const e = document.getElementById('ganttEnd').value;
-    op.duration = Number(document.getElementById('ganttDur').value) || 8;
-    await persistGanttDates(op.op_number, s, e);
+
+  const updateDateConstraint = () => {
+    endInput.min = startInput.value || '';
+    endInput.setCustomValidity('');
+  };
+  startInput.addEventListener('change', updateDateConstraint);
+  endInput.addEventListener('change', () => endInput.setCustomValidity(''));
+
+  modal.addEventListener('click', (event) => {
+    if (event.target === modal) close();
+  });
+  modal.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      close();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = Array.from(modal.querySelectorAll(
+      'button:not([disabled]), input:not([disabled])'
+    ));
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  modal.querySelector('#ganttModalClose').addEventListener('click', close);
+  modal.querySelector('#ganttModalCancel').addEventListener('click', close);
+  modal.querySelector('#ganttMoveUp').addEventListener('click', () => moveGanttRow(op.op_number, -1));
+  modal.querySelector('#ganttMoveDown').addEventListener('click', () => moveGanttRow(op.op_number, 1));
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    errorMessage.hidden = true;
+    updateDateConstraint();
+
+    if (endInput.value < startInput.value) {
+      endInput.setCustomValidity('Окончание должно быть не раньше начала.');
+    }
+    if (!form.reportValidity()) return;
+
+    const durationHours = Number(durationInput.value);
+    if (!Number.isFinite(durationHours) || durationHours < 0.5) {
+      errorMessage.textContent = 'Укажите длительность не менее 0,5 часа.';
+      errorMessage.hidden = false;
+      durationInput.focus();
+      return;
+    }
+
+    saveButton.disabled = true;
+    saveButton.textContent = 'Сохранение…';
+    const saved = await persistGanttDates(op.op_number, startInput.value, endInput.value, durationHours);
+    if (!saved) {
+      saveButton.disabled = false;
+      saveButton.textContent = 'Сохранить изменения';
+      errorMessage.textContent = 'Не удалось сохранить изменения. Проверьте соединение и повторите попытку.';
+      errorMessage.hidden = false;
+      return;
+    }
     close();
     renderGantt();
-  };
-  document.getElementById('ganttMoveUp').onclick = () => { moveGanttRow(op.op_number, -1); };
-  document.getElementById('ganttMoveDown').onclick = () => { moveGanttRow(op.op_number, +1); };
+  });
+
+  requestAnimationFrame(() => startInput.focus());
 }
 window.openGanttTaskModal = openGanttTaskModal;
 
@@ -8267,6 +9312,8 @@ function collectGanttPathOpNumbers(opNumber) {
   }
 
 function renderGantt() {
+    // Видимую диаграмму рисует nevz-admin-gantt-render.js; старый код ниже остаётся запасным.
+    if (typeof window.nvRenderGantt === 'function') return window.nvRenderGantt();
     const container = document.getElementById('ganttChart');
     if (!container) return;
     container.innerHTML = '';
@@ -8434,26 +9481,30 @@ function renderGantt() {
       custom_popup_html: function (task) {
         const cache = window.allOperationsCache || [];
         const op = cache.find(o => String(o.op_number) === String(task._op_number));
+        const safe = (value) => escapeHtml(value == null || value === '' ? '—' : value);
         const start = (task.start || op?.start_date || '').toString();
         const end = (task.end || op?.end_date || '').toString();
-        const dur = task._duration;
+        const duration = Number(task._duration);
+        const progress = Number(task.progress);
+        const operationNumber = Number(task._op_number);
         const segments = (task._segments || []).map((segment, index) =>
-          `<div>Интервал ${index + 1}: ${segment.start} → ${segment.end}</div>`
+          `<div>Интервал ${index + 1}: ${safe(segment.start)} → ${safe(segment.end)}</div>`
         ).join('');
         return `
-          <div style="padding:12px 14px;background:#1e293b;color:#fff;border-radius:10px;font-size:12px;min-width:260px;max-width:360px;">
-            <div style="font-weight:700;margin-bottom:4px;">#${task._op_number} · ${task.name}</div>
-            <div style="color:#94a3b8;line-height:1.55;">
-              <div>Период: ${start} → ${end}</div>
-              <div>Пост: ${task._post == null ? 'Не назначен' : task._post}</div>
-              <div>Бригада: ${task._brigade}</div>
-              <div>Рабочее время: ${dur} ч · Выполнение: ${task.progress}%</div>
-              ${task._labor_hours == null ? '' : `<div>Трудоёмкость: ${task._labor_hours} чел·ч</div>`}
-              ${segments ? `<div style="margin-top:6px;color:#cbd5e1;">${segments}</div>` : ''}
+          <div class="nevz-gantt-popup">
+            <div class="nevz-gantt-popup-title">#${safe(task._op_number)} · ${safe(task.name)}</div>
+            <div class="nevz-gantt-popup-details">
+              <div>Период: ${safe(start)} → ${safe(end)}</div>
+              <div>Пост: ${safe(task._post == null ? 'Не назначен' : task._post)}</div>
+              <div>Бригада: ${safe(task._brigade)}</div>
+              <div>Рабочее время: ${Number.isFinite(duration) ? duration : '—'} ч · Выполнение: ${Number.isFinite(progress) ? progress : 0}%</div>
+              ${task._labor_hours == null ? '' : `<div>Трудоёмкость: ${safe(task._labor_hours)} чел·ч</div>`}
+              ${segments ? `<div class="nevz-gantt-popup-segments">${segments}</div>` : ''}
             </div>
-            <button type="button" onclick="openGanttTaskModal(${task._op_number})"
-              style="margin-top:10px;width:100%;padding:6px;border:0;border-radius:6px;background:#0961f6;color:#fff;cursor:pointer;font-size:12px;">
-              ✎ Точная правка
+            <button type="button" class="nevz-gantt-popup-action"
+              onclick="openGanttTaskModal(${Number.isFinite(operationNumber) ? operationNumber : 0})"
+              ${Number.isFinite(operationNumber) ? '' : 'disabled'}>
+              Изменить операцию
             </button>
           </div>`;
       },
@@ -8478,7 +9529,7 @@ function renderGantt() {
         }
         const s = start instanceof Date ? start.toISOString().slice(0, 10) : String(start).slice(0, 10);
         const e = end instanceof Date ? end.toISOString().slice(0, 10) : String(end).slice(0, 10);
-        persistGanttDates(task._op_number, s, e); // внутри уже renderGantt()
+        persistGanttDates(task._op_number, s, e).then((saved) => { if (saved) renderGantt(); });
       },
       on_progress_change: function (task, progress) {
         if (!ganttEditMode || window.aiPanel?.lastPlan?.calendar_aware) return;
@@ -8590,9 +9641,9 @@ function injectGanttStyles() {
       .gantt .bar-wrapper.gantt-in_progress .bar { fill: #3b82f6 !important; }
       .gantt .bar-wrapper.gantt-pending .bar { fill: #94a3b8 !important; }
       .gantt .bar-wrapper.gantt-blocked .bar { fill: #f59e0b !important; }
-      .gantt .bar-label { font-size: 11px; font-weight: 600; fill: #334155; }
+      .gantt .bar-label { font-size: 12px; font-weight: 650; fill: var(--nv-text-soft, #dce8f4); }
   
-      .gantt .arrow { stroke: #94a3b8; stroke-width: 1.4; opacity: 0.45; fill: none; pointer-events: none; }
+      .gantt .arrow { stroke: var(--nv-muted, #94a3b8); stroke-width: 1.4; opacity: 0.55; fill: none; pointer-events: none; }
   
       #ganttChart.gantt-readonly .bar-wrapper { pointer-events: auto !important; cursor: pointer !important; }
       #ganttChart.gantt-readonly .handle-group,
@@ -8647,7 +9698,21 @@ function snapshotKey(date = new Date()) {
 
 function saveAndCompareSnapshot(stats) {
     const todayKey = snapshotKey();
-    localStorage.setItem(todayKey, JSON.stringify({ ...stats, ts: Date.now() }));
+    const total = Number(stats.total) || 0;
+    const completed = Number(stats.completed) || 0;
+    const currentSnapshot = {
+        ...stats,
+        total,
+        completed,
+        inProgress: Number(stats.inProgress) || 0,
+        blocked: Number(stats.blocked) || 0,
+        pending: Number(stats.pending) || 0,
+        pct: total ? +(completed / total * 100).toFixed(1) : 0,
+        criticalLen: (AdminState.aiCriticalPath || AdminState.criticalPath || []).length,
+        gaps: window.aiPanel?.lastGaps?.count ?? window.aiPanel?.lastGaps?.gaps?.length ?? null,
+        ts: Date.now()
+    };
+    localStorage.setItem(todayKey, JSON.stringify(currentSnapshot));
     const y = new Date();
     y.setDate(y.getDate() - 1);
     const yRaw = localStorage.getItem(snapshotKey(y));
@@ -8714,11 +9779,13 @@ window.showPeriodComparisonModal = function() {
     document.getElementById('periodClose').onclick = close;
 };
 
-function updateDashboardCards(ops, brigades) {
+function updateDashboardCards(ops, brigades, options = {}) {
     const list = ops || [];
     const total = list.length;
     const completed = list.filter(o => o.status === 'completed').length;
     const inProgress = list.filter(o => o.status === 'in_progress').length;
+    const blocked = list.filter(o => o.status === 'blocked').length;
+    const pending = Math.max(0, total - completed - inProgress - blocked);
     const pct = (n) => total ? ((n / total) * 100).toFixed(1) : '0.0';
 
     const elTotal = document.getElementById('totalOps');
@@ -8736,10 +9803,15 @@ function updateDashboardCards(ops, brigades) {
     if (elOpsTrend) elOpsTrend.textContent = total ? `100%` : '—';
     if (elProgTrend) elProgTrend.textContent = `${pct(inProgress)}%`;
 
-    const dayDelta = saveAndCompareSnapshot({ total, completed, inProgress, pending: total - completed - inProgress });
+    const dayDelta = options.simulation
+        ? null
+        : saveAndCompareSnapshot({ total, completed, inProgress, blocked, pending });
     if (elDoneTrend) {
         const p = pct(completed);
-        if (dayDelta === null) {
+        if (options.simulation) {
+            elDoneTrend.textContent = `${p}% · симуляция`;
+            elDoneTrend.style.color = '#64748b';
+        } else if (dayDelta === null) {
             elDoneTrend.textContent = `${p}% · нет вчера`;
             elDoneTrend.style.color = '#64748b';
         } else if (dayDelta > 0) {
@@ -8810,6 +9882,114 @@ function renderDashboardAlerts(alerts) {
             <div style="font-size:11px;color:#64748b;">${a.text}</div>
         </div>`).join('');
 }
+
+window.addEventListener('nevz:simulation-state', (event) => {
+    const state = event.detail?.state;
+    const active = Boolean(event.detail?.active && state);
+    const baseOperations = window.allOperationsCache || AdminState.operations || [];
+    const baseBrigades = AdminState.brigades || [];
+    const operations = active && window.nevzGetEffectiveOperations
+        ? window.nevzGetEffectiveOperations(baseOperations)
+        : baseOperations;
+    const brigades = active && window.nevzGetEffectiveBrigades
+        ? window.nevzGetEffectiveBrigades(baseBrigades)
+        : baseBrigades;
+
+    // Dashboard values are virtual while simulation is active; never write a
+    // simulated snapshot into the historical daily-comparison store.
+    if (typeof updateDashboardCards === 'function') {
+        updateDashboardCards(operations, brigades, { simulation: active });
+    }
+    const dashboardTab = document.getElementById('dashboard-tab');
+    if (dashboardTab?.classList.contains('active')) {
+        renderProgressChart(operations);
+        renderBrigadeLoadChart(brigades);
+    }
+    if (typeof collectDashboardAlerts === 'function' && typeof renderDashboardAlerts === 'function') {
+        const alerts = collectDashboardAlerts(
+            operations,
+            brigades,
+            AdminState.aiCriticalPath || AdminState.criticalPath || []
+        );
+        const latestEvent = active && Array.isArray(state?.events) ? state.events[0] : null;
+        const eventAlertLevels = {
+            auto_post_failure: 'high',
+            post_failure: 'high',
+            brigade_unavailable: 'high',
+            material_delay: 'medium',
+            operation_delay: 'medium'
+        };
+        if (latestEvent && eventAlertLevels[latestEvent.type]) {
+            alerts.unshift({
+                level: eventAlertLevels[latestEvent.type],
+                title: 'Событие симуляции',
+                text: latestEvent.message || latestEvent.type,
+                tab: 'simulation'
+            });
+        }
+        renderDashboardAlerts(alerts);
+    }
+
+    const operationsTab = document.getElementById('operations-tab');
+    if (operationsTab?.classList.contains('active')) {
+        const source = active && window.nevzGetEffectiveOperations
+            ? window.nevzGetEffectiveOperations(filteredOperationsCache || baseOperations)
+            : (filteredOperationsCache || baseOperations);
+        const start = (currentPage - 1) * pageSize;
+        AdminState.operations = source.slice(start, start + pageSize);
+        renderOperationsTable();
+    }
+
+    const reportsTab = document.getElementById('reports-tab');
+    if (reportsTab?.classList.contains('active') && lastGeneratedReportType) {
+        renderCatalogReport(lastGeneratedReportType);
+    }
+
+    // Update existing graph elements in-place. Do not rebuild or relayout a
+    // 3k+ node graph on every simulation tick. On stop, restore source statuses.
+    if (typeof cy !== 'undefined' && cy && !cy.destroyed()) {
+        const graphTaskStates = active
+            ? (state?.task_states || [])
+            : baseOperations.map((operation) => ({
+                id: operation.id,
+                op_number: operation.op_number,
+                status: operation.status || 'pending',
+                progress: operation.progress || 0,
+                waiting_reason: null
+            }));
+        const graphBrigades = active
+            ? (state?.brigades || [])
+            : baseBrigades.map((brigade) => ({
+                ...brigade,
+                load_percent: Number(brigade.current_load) || 0,
+                status: 'idle'
+            }));
+        const byNumber = new Map(graphTaskStates.map((task) => [String(task.op_number), task]));
+        cy.batch(() => {
+            byNumber.forEach((task, operationNumber) => {
+                const node = cy.getElementById('op' + operationNumber);
+                if (!node || !node.length) return;
+                node.data('status', task.status);
+                node.data('progress', task.progress);
+                node.data('isBlocked', task.status === 'blocked' ||
+                    Boolean(task.waiting_reason && task.waiting_reason.startsWith('Ожидает операции')));
+                node.data('simulation_waiting_reason', task.waiting_reason || '');
+                node.removeClass('completed in_progress pending blocked');
+                node.addClass(task.status || 'pending');
+                if (node.data('isBlocked')) node.addClass('blocked');
+            });
+            graphBrigades.forEach((brigade) => {
+                const node = cy.getElementById('brigade' + brigade.id);
+                if (!node || !node.length) return;
+                node.data('current_load', brigade.load_percent);
+                node.data('simulation_status', brigade.status);
+                const label = String(node.data('label') || '');
+                node.data('label', label.replace(/\n[^\n]*% загрузка/, '\n📊 ' +
+                    Math.round(Number(brigade.load_percent) || 0) + '% загрузка'));
+            });
+        });
+    }
+});
 
 window.applyBridgeLink = async function (p) {
     try {
@@ -9133,7 +10313,7 @@ window.checkAIDataQuality = async function () {
   }
   window.initSidebarBehavior = initSidebarBehavior;
   
-document.addEventListener('DOMContentLoaded', initAdmin);
+onDomReady(initAdmin);
 
 function fillChatTemplatesAdmin() {
   const sel = document.getElementById('chatTemplate');
@@ -9145,6 +10325,84 @@ function fillChatTemplatesAdmin() {
   sel.onchange = () => {
     if (map[sel.value]) document.getElementById('chatBody').value = map[sel.value];
   };
+}
+
+async function loadAdminRequestsAdmin() {
+  const list = document.getElementById('adminRequestsList');
+  if (!list) return;
+
+  const count = document.getElementById('adminRequestsCount');
+  const filter = document.getElementById('adminRequestsStatus');
+  const status = filter && filter.value === 'all' ? 'all' : 'open';
+  const refreshButton = document.getElementById('refreshAdminRequestsBtn');
+
+  if (refreshButton) {
+    refreshButton.disabled = true;
+    refreshButton.dataset.loading = '1';
+  }
+  list.innerHTML = '<p class="muted">Загрузка заявок…</p>';
+
+  try {
+    const url = API_BASE + '/admin-requests?status=' + encodeURIComponent(status) + '&limit=100';
+    const response = await fetch(url, { headers: adminSessionHeaders() });
+    if (!response.ok) {
+      let detail = '';
+      try {
+        const payload = await response.json();
+        detail = payload.detail || payload.message || '';
+      } catch (_) {}
+      throw new Error(detail || ('HTTP ' + response.status));
+    }
+
+    const payload = await response.json();
+    const items = Array.isArray(payload.items) ? payload.items : [];
+    const openCount = items.filter(function (item) {
+      return String(item.status || 'open').toLowerCase() === 'open';
+    }).length;
+    if (count) count.textContent = String(status === 'all' ? items.length : openCount);
+
+    if (!items.length) {
+      list.innerHTML = status === 'all'
+        ? '<p class="muted">Заявок пока нет.</p>'
+        : '<p class="muted">Открытых заявок нет.</p>';
+      return;
+    }
+
+    list.innerHTML = items.map(function (item) {
+      const itemStatus = String(item.status || 'open').toLowerCase();
+      const statusLabel = itemStatus === 'open' ? 'Открыта'
+        : itemStatus === 'closed' || itemStatus === 'done' ? 'Закрыта'
+        : itemStatus;
+      const createdAt = String(item.created_at || '').replace('T', ' ').slice(0, 16) || '—';
+      const worker = item.worker_name || ('Сотрудник #' + (item.worker_id == null ? '—' : item.worker_id));
+      const brigade = item.brigade_id == null ? '' : ' · бригада #' + item.brigade_id;
+      const subject = item.subject || 'Запрос сотрудника';
+      const template = item.template_key ? String(item.template_key) : '';
+      const reply = item.admin_reply
+        ? '<div class="admin-request-reply"><strong>Ответ администратора:</strong><p>' + escapeHtml(item.admin_reply) + '</p></div>'
+        : '';
+      return '<article class="admin-request-item" data-request-id="' + Number(item.id || 0) + '">' +
+        '<div class="admin-request-item-head">' +
+          '<div class="admin-request-subject">' + escapeHtml(subject) + '</div>' +
+          '<span class="admin-request-status ' + (itemStatus === 'open' ? 'is-open' : 'is-closed') + '">' + escapeHtml(statusLabel) + '</span>' +
+        '</div>' +
+        '<div class="admin-request-meta">' + escapeHtml(worker + brigade + ' · ' + createdAt) +
+          (template ? ' · ' + escapeHtml(template) : '') + '</div>' +
+        '<div class="admin-request-body">' + escapeHtml(item.body || '') + '</div>' +
+        reply +
+      '</article>';
+    }).join('');
+  } catch (error) {
+    console.error('[Admin requests] Не удалось загрузить заявки:', error);
+    if (count) count.textContent = '—';
+    list.innerHTML = '<p class="admin-request-error">Не удалось загрузить заявки: ' +
+      escapeHtml(error.message || String(error)) + '</p>';
+  } finally {
+    if (refreshButton) {
+      refreshButton.disabled = false;
+      refreshButton.dataset.loading = '0';
+    }
+  }
 }
 
 async function loadChatThreadsAdmin() {
@@ -9224,8 +10482,8 @@ function applyAdminDashboardDensity(density) {
   return true;
 }
 
-function applyAdminTheme(theme) {
-  const normalizedTheme = theme === 'dark' ? 'dark' : 'light';
+function applyAdminTheme(theme = readAdminUiSetting('admin_theme', 'light')) {
+  const normalizedTheme = theme === 'light' ? 'light' : 'dark';
   const root = document.documentElement;
   const stylesheet = document.getElementById('theme-stylesheet');
   if (!root || !stylesheet) {
@@ -9234,9 +10492,10 @@ function applyAdminTheme(theme) {
   }
 
   root.setAttribute('data-theme', normalizedTheme);
-  stylesheet.href = normalizedTheme === 'dark'
-    ? 'css/themes/dark.css'
-    : 'css/themes/light.css';
+  root.style.colorScheme = normalizedTheme;
+  stylesheet.href = 'css/themes/' + normalizedTheme + '.css';
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) themeColor.setAttribute('content', normalizedTheme === 'light' ? '#f3f6fb' : '#0a1220');
   return true;
 }
 
@@ -9244,7 +10503,7 @@ const ADMIN_UI_SETTING_OPTIONS = Object.freeze({
   admin_lang: ['ru', 'en'],
   sidebarMode: ['click', 'hover', 'both'],
   admin_dash_density: ['comfortable', 'compact'],
-  admin_theme: ['light', 'dark']
+  admin_theme: ['dark', 'light']
 });
 
 function readAdminUiSetting(key, fallback) {
@@ -9364,7 +10623,7 @@ function saveAdminUiSettings() {
     return false;
   }
 
-  applyAdminTheme(entries.admin_theme);
+  applyAdminTheme();
   applyAdminDashboardDensity(entries.admin_dash_density);
   if (typeof initSidebarBehavior === 'function') initSidebarBehavior();
   showNotification?.('Настройки', 'Настройки интерфейса сохранены', 'success');

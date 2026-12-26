@@ -13,7 +13,9 @@ def get_qwen_config() -> dict[str, Any]:
         provider = "openai_compatible"
     default_base = "http://127.0.0.1:11434/v1" if provider == "ollama" else ""
     base_url = os.getenv("NEVZ_QWEN_BASE_URL", default_base).strip().rstrip("/")
-    default_model = "qwen3.5:4b" if provider == "ollama" else "qwen3.5-flash"
+    if provider == "ollama" and base_url and not base_url.endswith("/v1"):
+        base_url += "/v1"
+    default_model = "qwen2.5:3b" if provider == "ollama" else "qwen3.5-flash"
     model = os.getenv("NEVZ_QWEN_MODEL", default_model).strip()
     api_key = os.getenv("NEVZ_QWEN_API_KEY", "").strip()
     configured = bool(base_url and model and (provider == "ollama" or api_key))
@@ -63,30 +65,91 @@ async def complete_chat(messages: list[dict[str, str]]) -> dict[str, Any]:
     }
 
 
+def _ollama_tags_url(base_url: str) -> str:
+    """Ollama native model discovery endpoint; base_url is usually /v1."""
+    root = base_url.rstrip("/")
+    if root.endswith("/v1"):
+        root = root[:-3]
+    return root + "/api/tags"
+
+
 async def check_connection() -> dict[str, Any]:
     config = get_qwen_config()
     if not config["configured"]:
         return {"configured": False, "reachable": False, "error": "Параметры подключения не заданы"}
+
     headers = {"Authorization": f"Bearer {config['api_key'] or 'ollama'}"}
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(4.0, connect=2.0)) as client:
-            response = await client.get(config["base_url"] + "/models", headers=headers)
+            if config["provider"] == "ollama":
+                # Ollama native API is /api/tags. Its OpenAI compatibility endpoint
+                # does not expose /v1/models consistently across all installed versions.
+                response = await client.get(_ollama_tags_url(config["base_url"]))
+                if response.status_code == 404:
+                    response = await client.get(config["base_url"] + "/models", headers=headers)
+            else:
+                response = await client.get(config["base_url"] + "/models", headers=headers)
+
         if response.status_code >= 400:
-            return {"configured": True, "reachable": False, "error": f"Сервис вернул HTTP {response.status_code}"}
+            return {
+                "configured": True,
+                "reachable": False,
+                "error": f"Сервис обнаружения моделей вернул HTTP {response.status_code}",
+            }
+
         try:
             payload = response.json()
         except ValueError:
             payload = {}
         listed = payload.get("data") or payload.get("models") or []
-        model_names = [
-            str(item.get("id") or item.get("name") or "")
-            for item in listed if isinstance(item, dict)
-        ]
-        if model_names and config["model"] not in model_names:
+        model_names = []
+        for item in listed:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("id") or item.get("name") or item.get("model") or "").strip()
+            if name:
+                model_names.append(name)
+
+        if config["provider"] == "ollama" and not model_names:
+            requested = config["model"]
             return {
-                "configured": True, "reachable": False,
-                "error": f"Модель {config['model']} не найдена в подключённом сервисе",
+                "configured": True,
+                "reachable": True,
+                "model_available": False,
+                "error": (
+                    "Ollama доступен, но список установленных моделей пуст. "
+                    f"Выполните: ollama pull {requested}"
+                ),
             }
-        return {"configured": True, "reachable": True, "error": None}
+
+        if model_names:
+            requested = config["model"]
+            exact_or_tag_match = any(
+                name == requested or name.split("@", 1)[0] == requested
+                for name in model_names
+            )
+            if not exact_or_tag_match:
+                return {
+                    "configured": True,
+                    "reachable": True,
+                    "model_available": False,
+                    "error": f"Сервер доступен, но модель {requested} не найдена. Установленные: {', '.join(model_names[:8])}",
+                }
+
+        # Some OpenAI-compatible gateways do not expose model discovery.
+        # Reachability is known, but model availability is unknown until first chat request.
+        model_available = (
+            any(
+                name == config["model"] or name.split("@", 1)[0] == config["model"]
+                for name in model_names
+            )
+            if model_names else None
+        )
+        return {
+            "configured": True,
+            "reachable": True,
+            "model_available": model_available,
+            "error": None,
+        }
     except Exception as exc:
         return {"configured": True, "reachable": False, "error": str(exc)}
