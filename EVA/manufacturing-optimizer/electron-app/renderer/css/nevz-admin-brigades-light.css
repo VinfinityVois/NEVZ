@@ -1,0 +1,157 @@
+/* NEVZ Admin — Brigades light (mockup) */
+html[data-theme="light"] #brigades-tab {
+  --br-border: #e8eef5;
+  --br-text: #0f172a;
+  --br-muted: #64748b;
+  --br-faint: #94a3b8;
+  --br-blue: #2563eb;
+  --br-r: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+}
+
+html[data-theme="light"] #brigades-tab .nv-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px;
+  background: #eef2f7;
+  border: 1px solid var(--br-border);
+  border-radius: 12px;
+  margin: 0 0 4px;
+}
+html[data-theme="light"] #brigades-tab .nv-subtab-button {
+  min-height: 34px !important;
+  padding: 7px 14px !important;
+  border: none !important;
+  border-radius: 9px !important;
+  background: transparent !important;
+  color: var(--br-muted) !important;
+  font-size: 13px !important;
+  font-weight: 650 !important;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+html[data-theme="light"] #brigades-tab .nv-subtab-button.is-active,
+html[data-theme="light"] #brigades-tab .nv-subtab-button[aria-selected="true"] {
+  background: #fff !important;
+  color: var(--br-text) !important;
+  box-shadow: 0 1px 2px rgba(15,23,42,.06) !important;
+}
+
+html[data-theme="light"] #brigades-list > div:first-child {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 12px !important;
+  align-items: center !important;
+  background: #fff !important;
+  padding: 12px 14px !important;
+  border: 1px solid var(--br-border) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 1px 2px rgba(15,23,42,.03) !important;
+  margin-bottom: 14px !important;
+}
+html[data-theme="light"] #brigades-tab #brigadeSearch,
+html[data-theme="light"] #brigades-tab #brigadeSort {
+  min-height: 36px !important;
+  border-radius: 10px !important;
+  border: 1px solid #d0d7e2 !important;
+  background: #fff !important;
+  color: var(--br-text) !important;
+  font-size: 13px !important;
+  box-shadow: none !important;
+}
+html[data-theme="light"] #brigades-tab #addBrigadeBtn {
+  min-height: 36px !important;
+  border-radius: 10px !important;
+  background: var(--br-blue) !important;
+  color: #fff !important;
+  border: none !important;
+  font-weight: 650 !important;
+  padding: 8px 14px !important;
+}
+html[data-theme="light"] #brigades-tab #brigadeCount {
+  color: var(--br-muted) !important;
+  font-size: 13px !important;
+  font-weight: 550 !important;
+}
+
+html[data-theme="light"] #brigades-tab .brigades-grid,
+html[data-theme="light"] #brigades-tab #brigadesGrid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)) !important;
+  gap: 14px !important;
+  align-items: start !important;
+}
+
+html[data-theme="light"] #brigades-tab .brigade-card {
+  background: #fff !important;
+  border: 1px solid var(--br-border) !important;
+  border-radius: 16px !important;
+  padding: 14px 14px 12px !important;
+  box-shadow: 0 1px 2px rgba(15,23,42,.04) !important;
+  color: var(--br-text) !important;
+  transition: border-color .15s ease, box-shadow .15s ease;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+  min-height: 100%;
+}
+html[data-theme="light"] #brigades-tab .brigade-card:hover {
+  border-color: #d0d7e2 !important;
+  box-shadow: 0 6px 16px rgba(15,23,42,.06) !important;
+  filter: none !important;
+  background: #fff !important;
+}
+html[data-theme="light"] #brigades-tab .brigade-card.drag-over {
+  border-color: #93c5fd !important;
+  background: #f8fbff !important;
+}
+html[data-theme="light"] #brigades-tab .brigade-card h3,
+html[data-theme="light"] #brigades-tab .brigade-card h4 {
+  color: var(--br-text) !important;
+  font-weight: 700 !important;
+}
+html[data-theme="light"] #brigades-tab .worker-item {
+  border-bottom: 1px solid #f1f5f9 !important;
+}
+html[data-theme="light"] #brigades-tab .btn-icon-sm {
+  background: transparent !important;
+  border: none !important;
+  cursor: pointer;
+  border-radius: 8px !important;
+  min-width: 28px;
+  min-height: 28px;
+}
+html[data-theme="light"] #brigades-tab .btn-icon-sm:hover {
+  background: #f1f5f9 !important;
+}
+html[data-theme="light"] #brigades-tab .brigade-card .btn,
+html[data-theme="light"] #brigades-tab .brigade-card button.btn {
+  min-height: 32px !important;
+  border-radius: 10px !important;
+  font-size: 12.5px !important;
+  font-weight: 650 !important;
+}
+html[data-theme="light"] #brigades-tab .brigade-card .btn-outline {
+  background: #fff !important;
+  border: 1px solid #d0d7e2 !important;
+  color: var(--br-text) !important;
+}
+html[data-theme="light"] #brigades-tab .brigade-card .btn-primary {
+  background: var(--br-blue) !important;
+  color: #fff !important;
+  border: none !important;
+}
+html[data-theme="light"] #brigades-tab .brigade-card progress,
+html[data-theme="light"] #brigades-tab .brigade-card div[style*="height: 6"],
+html[data-theme="light"] #brigades-tab .brigade-card div[style*="height:6"] {
+  height: 6px !important;
+  border-radius: 999px !important;
+  overflow: hidden !important;
+  background: #e2e8f0 !important;
+}

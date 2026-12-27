@@ -14,7 +14,8 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-MAX_PLAN_BYTES = 5 * 1024 * 1024
+# План на несколько тысяч операций вместе с аналитикой занимает 5 МиБ и более.
+MAX_PLAN_BYTES = 12 * 1024 * 1024
 MAX_STORE_BYTES = 25 * 1024 * 1024
 MAX_SNAPSHOTS = 20
 _LOCK = threading.RLock()
@@ -50,7 +51,7 @@ def _read_store(path: Path) -> dict[str, Any]:
 
 def _write_store(path: Path, data: dict[str, Any]) -> None:
     try:
-        payload = json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False)
+        payload = json.dumps(data, ensure_ascii=False, allow_nan=False)
     except (TypeError, ValueError) as exc:
         raise CalendarPlanStoreError("План содержит неподдерживаемые значения") from exc
     encoded = payload.encode("utf-8")

@@ -1,0 +1,54 @@
+/* Light production summary + collapse behavior overrides */
+html[data-theme="light"] .admin-layout .admin-sidebar-summary,
+html[data-theme="light"] #adminSidebarSummary {
+  color: #0f172a !important;
+  background: #f8fafc !important;
+  border: 1px solid #e8eef5 !important;
+  border-radius: 14px !important;
+  box-shadow: none !important;
+}
+html[data-theme="light"] .admin-layout .admin-sidebar-summary__heading {
+  color: #64748b !important;
+}
+html[data-theme="light"] .admin-layout .admin-sidebar-summary__metric {
+  background: #ffffff !important;
+  border: 1px solid #e8eef5 !important;
+}
+html[data-theme="light"] .admin-layout .admin-sidebar-summary__metric strong {
+  color: #0f172a !important;
+}
+html[data-theme="light"] .admin-layout .admin-sidebar-summary__metric span,
+html[data-theme="light"] .admin-layout .admin-sidebar-summary__footer,
+html[data-theme="light"] .admin-layout .admin-sidebar-summary__updated,
+html[data-theme="light"] .admin-layout .admin-sidebar-summary__footer b {
+  color: #64748b !important;
+}
+html[data-theme="light"] .admin-layout .admin-sidebar-summary__live {
+  color: #16a34a !important;
+}
+
+html[data-theme="light"] .admin-layout .sidebar {
+  overflow: hidden !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+html[data-theme="light"] .admin-layout .sidebar-nav {
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  scrollbar-width: none !important;
+}
+html[data-theme="light"] .admin-layout .sidebar-nav::-webkit-scrollbar { width: 0 !important; }
+
+html[data-theme="light"] .admin-layout .sidebar.collapsed .admin-sidebar-summary,
+html[data-theme="light"] .admin-layout .sidebar.collapsed .nav-schedule-link,
+html[data-theme="light"] .admin-layout .sidebar.collapsed .logo-text,
+html[data-theme="light"] .admin-layout .sidebar.collapsed .user-details {
+  display: none !important;
+}
+html[data-theme="light"] .admin-layout .sidebar.collapsed {
+  width: 72px !important;
+}

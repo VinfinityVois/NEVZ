@@ -11,24 +11,68 @@ export class ApiClient {
 
     async request(endpoint, options = {}) {
         const url = `${this.baseUrl}${endpoint}`;
-        
+        const method = String(options.method || 'GET').toUpperCase();
+        const isRead = method === 'GET' || method === 'HEAD';
+        const heavyWrite = method === 'POST' && (
+            endpoint === '/calculate-cpm' ||
+            endpoint === '/optimize' ||
+            endpoint === '/train' ||
+            endpoint.startsWith('/ai/')
+        );
+        const timeoutMs = Math.max(
+            1000,
+            Number(options.timeoutMs) || (isRead ? 15000 : heavyWrite ? 120000 : 30000)
+        );
+        const controller = new AbortController();
+        const callerSignal = options.signal;
+        let callerAbortHandler = null;
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+        if (callerSignal) {
+            if (callerSignal.aborted) {
+                controller.abort();
+            } else {
+                callerAbortHandler = () => controller.abort();
+                callerSignal.addEventListener('abort', callerAbortHandler, { once: true });
+            }
+        }
+
+        const requestOptions = { ...options, signal: controller.signal };
+        delete requestOptions.timeoutMs;
+
         try {
             const response = await fetch(url, {
-                ...options,
+                ...requestOptions,
                 headers: {
                     'Content-Type': 'application/json',
                     ...options.headers
                 }
             });
-            
+
             if (!response.ok) {
-                throw new Error(`HTTP ${response.status}`);
+                let detail = '';
+                try {
+                    const payload = await response.clone().json();
+                    detail = payload.detail || payload.message || '';
+                } catch (_) {}
+                throw new Error(detail || `HTTP ${response.status} · ${endpoint}`);
             }
-            
+
             return await response.json();
         } catch (error) {
+            if (controller.signal.aborted && !(callerSignal && callerSignal.aborted)) {
+                const timeoutError = new Error(`Превышено время ожидания API: ${endpoint} (${Math.round(timeoutMs / 1000)} с)`);
+                timeoutError.name = 'TimeoutError';
+                console.error(`API Timeout [${endpoint}]:`, timeoutError);
+                throw timeoutError;
+            }
             console.error(`API Error [${endpoint}]:`, error);
             throw error;
+        } finally {
+            clearTimeout(timer);
+            if (callerSignal && callerAbortHandler) {
+                callerSignal.removeEventListener('abort', callerAbortHandler);
+            }
         }
     }
 

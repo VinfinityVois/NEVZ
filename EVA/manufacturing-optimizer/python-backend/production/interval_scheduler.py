@@ -6,7 +6,7 @@ shift hours. Callers provide explicit plant/post/brigade/equipment calendars.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from heapq import heappop, heappush
+from heapq import heappop, heappush, merge
 from typing import Any, Mapping, Sequence
 
 from production.calendar import WorkingInterval, ProductionCalendarError
@@ -64,6 +64,7 @@ def _topological_order(tasks: Sequence[Mapping[str, Any]]) -> list[Mapping[str, 
         by_id[task_id] = task
         order_index[task_id] = index
 
+    known_task_ids = set(by_id)
     dependencies: dict[str, set[str]] = {}
     followers: dict[str, list[str]] = {task_id: [] for task_id in by_id}
     indegree: dict[str, int] = {}
@@ -74,7 +75,7 @@ def _topological_order(tasks: Sequence[Mapping[str, Any]]) -> list[Mapping[str, 
         if not isinstance(raw, (list, tuple, set)):
             raise IntervalSchedulingError(f"Операция {task_id}: зависимости должны быть списком ID")
         deps = {str(value) for value in raw}
-        unknown = deps - set(by_id)
+        unknown = deps - known_task_ids
         if unknown:
             raise IntervalSchedulingError(f"Операция {task_id}: неизвестные зависимости {sorted(unknown)}")
         if task_id in deps:
@@ -197,6 +198,7 @@ class IntervalScheduler:
         if not isinstance(allow_brigade_reassignment, bool):
             raise IntervalSchedulingError("allow_brigade_reassignment должен быть логическим значением")
         self.allow_brigade_reassignment = allow_brigade_reassignment
+        self._base_availability_cache: dict[tuple[str, ...], list[WorkingInterval]] = {}
 
     def _resources_for(
         self, task: Mapping[str, Any], *, include_brigade: bool = True
@@ -225,8 +227,13 @@ class IntervalScheduler:
         return resources
 
     def _base_availability(self, resources: Sequence[str]) -> list[WorkingInterval]:
+        cache_key = tuple(sorted(set(resources)))
+        cached = self._base_availability_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
         calendars = [self.plant]
-        for resource in resources:
+        for resource in cache_key:
             kind, key = resource.split(":", 1)
             calendars.append({
                 "post": self.posts,
@@ -234,14 +241,32 @@ class IntervalScheduler:
                 "equipment": self.equipment,
             }[kind][key])
         available = intersect_calendars(*calendars)
-        blocks = []
-        for resource in resources:
-            blocks.extend(self.maintenance.get(resource, []))
-        if blocks:
-            # A shared maintenance window blocks only the resource to which it belongs.
-            for resource in resources:
-                available = subtract_intervals(available, self.maintenance.get(resource, []))
+        # A shared maintenance window blocks only the resource to which it belongs.
+        for resource in cache_key:
+            blocks = self.maintenance.get(resource, [])
+            if blocks:
+                available = subtract_intervals(available, blocks)
+        self._base_availability_cache[cache_key] = available
         return available
+
+    @staticmethod
+    def _merge_reservations(
+        resources: Sequence[str],
+        reservations: Mapping[str, Sequence[WorkingInterval]],
+    ) -> Sequence[WorkingInterval]:
+        sorted_lists = [
+            reservations[resource]
+            for resource in resources
+            if reservations.get(resource)
+        ]
+        if not sorted_lists:
+            return ()
+        if len(sorted_lists) == 1:
+            return sorted_lists[0]
+        # Each resource list is already sorted by reserve_intervals. Merge them
+        # in O(total reservations * log(resource count)) without sorting the
+        # growing combined list on every operation.
+        return merge(*sorted_lists, key=lambda item: item.start)
 
     def _availability_after_reservations(
         self,
@@ -249,9 +274,7 @@ class IntervalScheduler:
         reservations: Mapping[str, Sequence[WorkingInterval]],
     ) -> list[WorkingInterval]:
         available = self._base_availability(resources)
-        blocked = []
-        for resource in resources:
-            blocked.extend(reservations.get(resource, []))
+        blocked = self._merge_reservations(resources, reservations)
         return subtract_intervals(available, blocked) if blocked else available
 
     def _select_brigade(
@@ -261,6 +284,7 @@ class IntervalScheduler:
         reservations: Mapping[str, Sequence[WorkingInterval]],
         earliest: datetime,
         policy: str,
+        reservation_hours: Mapping[str, float],
     ) -> tuple[str | None, list[str], list[WorkingInterval]]:
         raw_candidates = task.get("brigade_candidates")
         if raw_candidates is not None and not isinstance(raw_candidates, (list, tuple, set)):
@@ -337,11 +361,44 @@ class IntervalScheduler:
             duration_hours=duration_hours,
             phases_hours=phases,
             preferred_brigade=preferred,
+            booked_hours_by_brigade=reservation_hours,
         )
         if selected is None:
+            candidate_details = []
+            for brigade_id, windows in availability_by_brigade.items():
+                usable = [
+                    max(0.0, (item.end - max(item.start, earliest)).total_seconds() / 3600)
+                    for item in windows if item.end > earliest
+                ]
+                longest_window = max(usable, default=0.0)
+                total_available = sum(usable)
+                candidate_details.append(
+                    f"{brigade_id}: максимум непрерывно {longest_window:.2f} ч, "
+                    f"всего доступно {total_available:.2f} ч"
+                )
+            details = "; ".join(candidate_details) or "нет календарей кандидатов"
+            if policy == "continuous":
+                recommendation = (
+                    "Правило «Непрерывная» требует разместить всю работу в одном рабочем интервале. "
+                    "Если технологически допустимо продолжение после окончания смены, задайте "
+                    "для операции правило «Прерываемая»; иначе проверьте длительность операции, "
+                    "графики смен и календарный горизонт."
+                )
+            elif policy == "phase_boundary":
+                recommendation = (
+                    "Проверьте длительности этапов: каждый этап должен целиком помещаться "
+                    "в отдельный доступный рабочий интервал."
+                )
+            else:
+                recommendation = (
+                    "Проверьте суммарное рабочее время кандидатов, зависимости, обслуживание "
+                    "ресурсов и календарный горизонт."
+                )
             raise IntervalSchedulingError(
-                f"Операция {task.get('id')}: ни одна из доступных бригад не может выполнить работу "
-                "в заданном календарном горизонте"
+                f"Операция {task.get('op_number') or task.get('id')}: ни одна из доступных бригад "
+                f"не может выполнить работу в заданном календарном горизонте. "
+                f"Требуется {duration_hours:.2f} ч; правило: {policy}. "
+                f"Доступность бригад: {details}. {recommendation}"
             )
         resources = [*common_resources, f"brigade:{selected}"]
         return selected, resources, availability_by_brigade[selected]
@@ -354,8 +411,20 @@ class IntervalScheduler:
             raise IntervalSchedulingError("start_at и календарь должны одинаково задавать часовой пояс")
         ordered = _topological_order(tasks)
         reservations: dict[str, list[WorkingInterval]] = {}
+        reservation_hours: dict[str, float] = {}
         finished: dict[str, datetime] = {}
         scheduled: list[dict[str, Any]] = []
+
+        def reserve_task_resources(
+            resource_keys: Sequence[str], intervals: Sequence[WorkingInterval]
+        ) -> None:
+            reserve_intervals(reservations, resource_keys, intervals)
+            booked = sum((item.end - item.start).total_seconds() / 3600 for item in intervals)
+            for resource_key in resource_keys:
+                if resource_key.startswith("brigade:"):
+                    brigade_id = resource_key.split(":", 1)[1]
+                    reservation_hours[brigade_id] = reservation_hours.get(brigade_id, 0.0) + booked
+
         task_ids = {str(task["id"]) for task in tasks}
 
         for task in ordered:
@@ -365,7 +434,7 @@ class IntervalScheduler:
             earliest = max(start, dependency_finish)
             if task.get("earliest_start"):
                 earliest = max(earliest, _parse_datetime(task["earliest_start"], f"{task_id}.earliest_start"))
-            policy = str(task.get("interruption_policy", "continuous")).strip().lower()
+            policy = str(task.get("interruption_policy", "interruptible")).strip().lower()
             if policy not in ("continuous", "interruptible", "phase_boundary"):
                 raise IntervalSchedulingError(
                     f"Операция {task_id}: неизвестная политика прерывания {policy!r}"
@@ -374,7 +443,7 @@ class IntervalScheduler:
             if self.allow_brigade_reassignment:
                 common_resources = self._resources_for(task, include_brigade=False)
                 selected_brigade, resources, available = self._select_brigade(
-                    task, common_resources, reservations, earliest, policy
+                    task, common_resources, reservations, earliest, policy, reservation_hours
                 )
                 if selected_brigade is not None:
                     task = {**dict(task), "brigade_id": selected_brigade}
@@ -386,11 +455,11 @@ class IntervalScheduler:
             if policy == "continuous":
                 duration = timedelta(hours=_task_duration(task, self.hours_per_day))
                 segments = [_allocate_contiguous(available, earliest, duration, task_id)]
-                reserve_intervals(reservations, resources, segments)
+                reserve_task_resources(resources, segments)
             elif policy == "interruptible":
                 duration = timedelta(hours=_task_duration(task, self.hours_per_day))
                 segments = _allocate_interruptible(available, earliest, duration, task_id)
-                reserve_intervals(reservations, resources, segments)
+                reserve_task_resources(resources, segments)
             elif policy == "phase_boundary":
                 phases = task.get("phases_hours")
                 if not isinstance(phases, list) or not phases:
@@ -427,15 +496,13 @@ class IntervalScheduler:
                     if hours <= 0 or hours != hours or hours == float("inf"):
                         raise IntervalSchedulingError(f"Операция {task_id}: некорректная длительность этапа {phase_index}")
                     current_available = self._base_availability(resources)
-                    current_blocked = []
-                    for resource in resources:
-                        current_blocked.extend(reservations.get(resource, []))
+                    current_blocked = self._merge_reservations(resources, reservations)
                     if current_blocked:
                         current_available = subtract_intervals(current_available, current_blocked)
                     segment = _allocate_contiguous(
                         current_available, phase_cursor, timedelta(hours=hours), f"{task_id} (этап {phase_index})"
                     )
-                    reserve_intervals(reservations, resources, [segment])
+                    reserve_task_resources(resources, [segment])
                     phase_segments.append(segment)
                     phase_cursor = segment.end
                 segments = phase_segments

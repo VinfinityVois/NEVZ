@@ -1,15 +1,32 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' http://127.0.0.1:8000 http://localhost:8000;">
+<link rel="stylesheet" href="../node_modules/@fontsource/inter/400.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/inter/500.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/inter/600.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/inter/700.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/inter/800.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/manrope/400.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/manrope/500.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/manrope/600.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/manrope/700.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/manrope/800.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/jetbrains-mono/400.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/jetbrains-mono/500.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/jetbrains-mono/600.css>
+
+
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; style-src-elem 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' http://127.0.0.1:8000 http://localhost:8000;">
 <title>NEVZ · Кабинет бригадира</title>
-<link rel="stylesheet" href="css/themes/light.css" id="theme-stylesheet">
+<link rel="stylesheet" href="css/themes/dark.css" id="theme-stylesheet">
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/worker.css">
 <link rel="stylesheet" href="css/brigadier.css">
 <link rel="stylesheet" href="css/animations.css">
+<link rel="stylesheet" href="css/nevz-unified-dark.css">
+<link rel="stylesheet" href="css/nevz-role-polish.css">
 <script src="js/libs/qrcode.min.js"></script>
 </head>
 <body>
@@ -540,6 +557,16 @@
               <div class="card">
                 <div class="card-header"><h2>Запрос администратору</h2></div>
                 <div class="card-body form-stack">
+                  <div class="form-group">
+                    <label for="reqTemplate">Шаблон обращения</label>
+                    <select class="input" id="reqTemplate">
+                      <option value="">— свой текст —</option>
+                      <option value="profile">Обновить профиль</option>
+                      <option value="password">Проблема с паролем</option>
+                      <option value="task">Вопрос по задаче</option>
+                      <option value="other">Другое</option>
+                    </select>
+                  </div>
                   <div class="form-group"><label>Тема</label><input class="input" id="bgSubject" placeholder="Изменить email / данные…"></div>
                   <div class="form-group"><label>Причина</label><textarea class="input textarea" id="rptBody" rows="4"></textarea></div>
                   <button type="button" class="btn btn-primary" id="bgSendReportBtn">Отправить</button>
@@ -570,6 +597,13 @@
                   <select class="input" id="settingsDashDensity">
                     <option value="comfortable">Обычная</option>
                     <option value="compact">Компактная</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="roleThemeSelect">Тема интерфейса</label>
+                  <select class="input" id="roleThemeSelect">
+                    <option value="dark">Тёмная</option>
+                    <option value="light">Светлая</option>
                   </select>
                 </div>
                 <div class="form-group check-row">
@@ -672,5 +706,6 @@
 <input type="hidden" id="chatPeerValue" value="">
 
 <script src="js/brigadier/brigadier-main.js"></script>
+<script src="js/admin/nevz-responsive-ui.js"></script>
 </body>
 </html>

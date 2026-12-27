@@ -32,7 +32,8 @@ class AdminPlanComparisonUiTests(unittest.TestCase):
         self.assertIn("const utilizationBar = value =>", self.admin_main)
 
     def test_unknown_values_are_rendered_as_unavailable(self):
-        self.assertIn("? '—' : Number(value).toFixed(2)", self.admin_main)
+        self.assertIn("value == null || !Number.isFinite(Number(value))", self.admin_main)
+        self.assertIn("Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 2 })", self.admin_main)
         self.assertIn("Неизвестные значения отображаются как «—»", self.admin_main)
 
 

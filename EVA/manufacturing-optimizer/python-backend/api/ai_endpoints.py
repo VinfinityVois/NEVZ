@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 from auth_api import require_admin
 from production.model import SixPostProductionModel, ProductionModelError, ProductionPost
+from production.time_units import hours_to_workdays, operation_duration_hours
 from production.calendar import ProductionCalendar, ProductionCalendarError, WorkingInterval
 from production.shift_manager import (CalendarException, ShiftBreak, ShiftCalendarError, ShiftTemplate, WeeklyShiftCalendar)
 from production.interval_scheduler import IntervalScheduler, IntervalSchedulingError
@@ -478,7 +479,7 @@ def save_production_calendar_config(req: ProductionCalendarConfigIn):
         for profile in profiles:
             _calendar_profile_to_intervals(profile, validation_start, validation_end)
         for operation_id, rule in req.operation_policies.items():
-            policy = rule.get("interruption_policy", "continuous")
+            policy = rule.get("interruption_policy", "interruptible")
             if policy not in ("continuous", "interruptible", "phase_boundary"):
                 raise ShiftCalendarError(f"Операция {operation_id}: неизвестная политика прерывания {policy}")
             if policy == "phase_boundary":
@@ -626,7 +627,7 @@ def build_interval_schedule(req: IntervalScheduleRequest):
             operation_id = str(task.get("id", ""))
             rule = req.operation_policies.get(operation_id)
             if rule:
-                task["interruption_policy"] = rule.get("interruption_policy", "continuous")
+                task["interruption_policy"] = rule.get("interruption_policy", "interruptible")
                 if task["interruption_policy"] == "phase_boundary":
                     task["phases_hours"] = rule.get("phases_hours", [])
             scheduled_tasks.append(task)
@@ -772,11 +773,41 @@ def preview_production_calendar(req: CalendarPreviewRequest):
 
 @router.get("/status")
 def ai_status():
-    """Текущий статус ИИ-движка"""
+    """Текущий статус ИИ-движка и подключённых подсистем."""
     engine = get_engine()
+    engine_status = engine.get_status()
+    modules = dict(engine_status.get("modules") or {})
+
+    try:
+        from ai.training_manager import MLTrainingManager as _MLTrainingManager
+        training_available = _MLTrainingManager is not None
+    except Exception:
+        training_available = False
+
+    try:
+        from ai.ml_monitoring import MLMonitoringStore as _MLMonitoringStore
+        feedback_available = _MLMonitoringStore is not None
+    except Exception:
+        feedback_available = False
+
+    modules.update({
+        "scenario_simulator": {
+            "available": bool(HAS_SIMULATOR),
+            "kind": "simulation",
+        },
+        "versioned_ml_training": {
+            "available": bool(training_available),
+            "kind": "training_lifecycle",
+        },
+        "ml_prediction_feedback": {
+            "available": bool(feedback_available and getattr(engine, "predictor", None) is not None),
+            "kind": "observability",
+        },
+    })
+    engine_status["modules"] = modules
     return {
         "status": "ok",
-        "engine": engine.get_status(),
+        "engine": engine_status,
         "timestamp": datetime.now().isoformat()
     }
 
@@ -995,10 +1026,10 @@ def train_delay_model(req: dict = Body(default=None)):
     historical = req.get("historical") or []
     if not historical:
         raise HTTPException(status_code=400, detail="historical пуст — передайте факты или используйте from-db")
-    if len(historical) < 20:
+    if len(historical) < 40:
         return {
             "success": False,
-            "message": f"Мало данных ({len(historical)}). Нужно ≥ 20.",
+            "message": f"Мало данных ({len(historical)}). Нужно ≥ 40 подтверждённых фактов.",
         }
     engine = get_engine()
     result = engine.predictor.train_delay_model(historical=historical, save=True)
@@ -1012,43 +1043,23 @@ def train_delay_model(req: dict = Body(default=None)):
 @router.post("/train/delay-model-from-db")
 def train_delay_model_from_db():
     """
-    1) Пересобрать samples из operations (факты)
-    2) Обучить GBR + IsolationForest
-    3) При N < 20 — честный отказ с analysis
+    Совместимый legacy route: перенаправляет обучение в versioned ML manager.
+    Не сохраняет demo-артефакты в общий production model_dir и не обходит holdout gate.
     """
-    path = get_db_path()
-    if load_operations_from_db is None:
-        return {
-            "success": False,
-            "status": "error",
-            "detail": "training_data_pipeline не установлен",
-        }
     try:
-        rows = load_operations_from_db(path)
-        samples, analysis = build_samples_from_rows(rows)
-        sync_samples_to_training_table(path, samples)
-
-        if len(samples) < 20:
-            return {
-                "success": False,
-                "status": "error",
-                "detail": analysis.get("message")
-                or f"Мало данных ({len(samples)}). Нужно ≥ 20 completed с actual_end.",
-                "analysis": analysis,
-            }
-
-        engine = get_engine()
-        result = engine.predictor.train_delay_model(historical=samples, save=True)
+        from ml_training_api import _manager
+        result = _manager().run(force=True)
         return {
-            "success": bool(result.get("success", True)),
             **result,
-            "analysis": analysis,
-            "samples": len(samples),
+            "success": bool(result.get("success")),
+            "samples": int(result.get("samples_total") or 0),
             "trained_at": datetime.now().isoformat(),
         }
-    except Exception as e:
-        logger.exception("train_delay_model_from_db")
-        return {"success": False, "status": "error", "detail": str(e)}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Managed delay-model training failed")
+        raise HTTPException(status_code=500, detail="Не удалось выполнить безопасный цикл обучения ML")
 
 
 @router.post("/training/feedback")
@@ -1095,23 +1106,41 @@ def training_feedback(payload: dict = Body(...)):
 
 @router.get("/models/status")
 def models_status():
-    """Статус загруженных ML-моделей"""
+    """Статус загруженных артефактов и доступности runtime — без ложных Active."""
     engine = get_engine()
     predictor = getattr(engine, "predictor", None)
+    try:
+        from ai.predictor import HAS_SKLEARN, SKLEARN_IMPORT_ERROR
+    except Exception as exc:
+        HAS_SKLEARN = False
+        SKLEARN_IMPORT_ERROR = f"{type(exc).__name__}: {exc}"
 
-    if predictor is None:
-        return {
-            "predictor_available": False,
-            "delay_model_loaded": False,
-            "anomaly_model_loaded": False
-        }
+    delay_loaded = bool(getattr(predictor, "delay_model", None)) if predictor is not None else False
+    anomaly_loaded = bool(getattr(predictor, "anomaly_model", None)) if predictor is not None else False
+    modules = engine.get_status().get("modules", {}) if engine is not None else {}
+    meta = getattr(predictor, "_delay_train_meta", {}) or {} if predictor is not None else {}
+    model_dir = Path(getattr(predictor, "model_dir", "")).expanduser() if predictor is not None else None
+    load_errors = getattr(predictor, "_model_load_errors", {}) or {} if predictor is not None else {}
 
     return {
-        "predictor_available": True,
-        "delay_model_loaded": predictor.delay_model is not None,
-        "anomaly_model_loaded": predictor.anomaly_model is not None,
-        "model_dir": str(getattr(predictor, "model_dir", "")),
-        "has_sklearn": getattr(predictor, "delay_model", None) is not None or True
+        "predictor_available": predictor is not None,
+        "ml_runtime_available": bool(HAS_SKLEARN),
+        "delay_model_loaded": delay_loaded,
+        "anomaly_model_loaded": anomaly_loaded,
+        "rule_anomaly_detector_available": getattr(engine, "anomaly_detector", None) is not None,
+        "delay_training_samples": int(meta.get("samples") or 0),
+        "delay_model_trained_at": meta.get("trained_at"),
+        "feature_count": len(getattr(predictor, "FEATURE_NAMES", [])) if predictor is not None else 0,
+        "model_dir": str(model_dir) if model_dir is not None else None,
+        "model_dir_exists": bool(model_dir and model_dir.is_dir()),
+        "delay_artifact_exists": bool(model_dir and (model_dir / "delay_model.joblib").is_file()),
+        "anomaly_artifact_exists": bool(model_dir and (model_dir / "anomaly_model.joblib").is_file()),
+        "delay_model_load_error": load_errors.get("delay_model"),
+        "anomaly_model_load_error": load_errors.get("anomaly_model"),
+        "delay_meta_load_error": getattr(predictor, "_delay_meta_load_error", None) if predictor is not None else None,
+        "ml_runtime_error": SKLEARN_IMPORT_ERROR,
+        "modules": modules,
+        "has_sklearn": bool(HAS_SKLEARN),
     }
 
 
@@ -1202,7 +1231,12 @@ def detect_anomalies():
         task_id = str(r["id"])
         tasks_actual.append({
             "id": task_id,
-            "duration_days": r.get("duration") or 1,
+            "duration_days": hours_to_workdays(operation_duration_hours(
+                legacy_duration=r.get("duration"),
+                labor_hours=r.get("labor_hours"),
+                people_count=r.get("people_count") or 1,
+                default=8.0,
+            )),
             "labor_hours": r.get("labor_hours") or 0,
             "people_count": r.get("people_count") or 1,
             "elapsed_days": elapsed_days
@@ -1275,9 +1309,14 @@ class RunScenarioRequest(BaseModel):
 
 class RunMultipleScenariosRequest(BaseModel):
     base_plan: Dict[str, Any]
-    scenarios: List[ScenarioRequest]
+    scenarios: List[ScenarioRequest] = Field(..., min_items=1, max_items=8)
     brigades: List[BrigadeIn] = []
     resources: List[ResourceIn] = []
+
+
+class RunMultipleScenariosFromDbRequest(BaseModel):
+    scenarios: List[ScenarioRequest] = Field(..., min_items=1, max_items=4)
+    horizon_days: int = Field(30, ge=1, le=90)
 
 
 @router.get("/scenarios/templates")
@@ -1369,6 +1408,122 @@ def run_scenario_from_db(scenario: ScenarioRequest):
     except Exception as e:
         logger.exception("Ошибка симуляции из БД")
         raise HTTPException(status_code=400, detail=str(e))
+
+def _build_active_scenario_plan(horizon_days: int, max_tasks: int = 600) -> Dict[str, Any]:
+    """Build a bounded what-if baseline from open operations only."""
+    if build_ai_plan_from_db is None:
+        raise HTTPException(status_code=503, detail="Загрузчик производственного плана недоступен")
+
+    base_plan = build_ai_plan_from_db(horizon_days=horizon_days)
+    tasks = [
+        task for task in (base_plan.get("tasks") or [])
+        if str(task.get("status") or "").lower() not in {"completed", "done", "finished", "cancelled"}
+    ]
+    total_open_tasks = len(tasks)
+    limited = total_open_tasks > max_tasks
+    tasks = tasks[:max_tasks]
+    active_ids = {str(task.get("id")) for task in tasks}
+
+    for task in tasks:
+        dependencies = task.get("dependencies") or []
+        task["dependencies"] = [
+            str(dependency) for dependency in dependencies
+            if str(dependency) in active_ids
+        ]
+
+    hours = sum(
+        max(0.0, float(task.get("duration_hours") or 0))
+        for task in tasks
+    )
+    # Build the baseline schedule with the same scheduler used for each scenario.
+    # Comparing a raw sum of operation durations to a leveled project duration
+    # would produce meaningless delay values.
+    from ai.scheduler import Scheduler
+
+    brigades = base_plan.get("brigades") or []
+    allocation = {
+        "task_to_brigade": {
+            str(task["id"]): task.get("brigade_id")
+            for task in tasks
+            if task.get("brigade_id") is not None
+        }
+    }
+    base_plan = Scheduler().build_schedule(
+        tasks=tasks,
+        allocation=allocation,
+        horizon="month" if horizon_days <= 30 else "quarter",
+        start_date=None,
+        brigades=brigades,
+        do_leveling=True,
+    )
+    base_plan["brigades"] = brigades
+    base_plan["resources"] = []
+    base_plan["task_count"] = len(tasks)
+    base_plan["total_duration_hours"] = round(hours, 3)
+    base_plan["scenario_window"] = {
+        "horizon_days": horizon_days,
+        "max_tasks": max_tasks,
+        "open_tasks_before_limit": total_open_tasks,
+        "task_count": len(tasks),
+        "limited": limited,
+        "excluded_completed": True,
+        "baseline_recomputed": True,
+    }
+    return base_plan
+
+
+@router.post("/scenarios/run-multiple-from-db")
+def run_multiple_scenarios_from_db(req: RunMultipleScenariosFromDbRequest):
+    """Сравнить до четырёх сценариев на одном ограниченном плане открытых операций."""
+    if not HAS_SIMULATOR:
+        raise HTTPException(status_code=503, detail="Модуль симуляции недоступен")
+
+    try:
+        base_plan = _build_active_scenario_plan(req.horizon_days)
+        if not base_plan.get("tasks"):
+            raise HTTPException(status_code=422, detail="Нет незавершённых операций в выбранном горизонте.")
+        simulator = ScenarioSimulator()
+        scenarios = [
+            {
+                "name": item.name,
+                "description": item.description,
+                "task_delays": item.task_delays,
+                "disabled_brigades": item.disabled_brigades,
+                "duration_multipliers": item.duration_multipliers,
+            }
+            for item in req.scenarios
+        ]
+        result = simulator.run_multiple_scenarios(
+            base_plan=base_plan,
+            scenarios=scenarios,
+            brigades=base_plan.get("brigades", []),
+            resources=[],
+        )
+
+        # Не отправляем в renderer несколько полных копий плана (до 600 задач
+        # на каждый вариант). Для UI достаточно сравнимых метрик и рекомендаций.
+        compact_results = []
+        for item in result.get("results", []):
+            full = item.pop("full_result", None) or {}
+            item["comparison"] = full.get("comparison") or {}
+            item["affected_tasks"] = full.get("affected_tasks") or []
+            item["reassigned_tasks"] = full.get("reassigned_tasks") or []
+            item["recommendations"] = full.get("recommendations") or []
+            item["new_plan_task_count"] = len((full.get("new_plan") or {}).get("tasks") or [])
+            compact_results.append(item)
+
+        return {
+            **result,
+            "source": "database",
+            "base_plan_task_count": len(base_plan.get("tasks") or []),
+            "scenario_window": base_plan.get("scenario_window"),
+            "results": compact_results,
+            "safety": "preview_only_no_database_writes",
+        }
+    except Exception as exc:
+        logger.exception("Ошибка пакетной симуляции сценариев из БД")
+        raise HTTPException(status_code=400, detail=str(exc))
+
 
 @router.post("/scenarios/run-multiple")
 def run_multiple_scenarios(req: RunMultipleScenariosRequest):
@@ -1807,12 +1962,14 @@ async def qwen_status():
     return {
         "configured": config["configured"],
         "reachable": connection.get("reachable", False),
+        "model_available": connection.get("model_available"),
         "connection_error": connection.get("error"),
         "provider": config["provider"],
         "model": config["model"],
         "base_url": config["base_url"] if config["provider"] == "ollama" else None,
         "setup_hint": (
-            "Локально: установите Ollama, выполните ollama pull qwen3.5:4b и запустите Ollama."
+            f"Локально: установите Ollama, запустите службу и выполните: ollama pull {config['model']}. "
+            f"Проверка API: {config['base_url']}/chat/completions."
             if config["provider"] == "ollama"
             else "Задайте NEVZ_QWEN_BASE_URL и NEVZ_QWEN_API_KEY для выбранного региона Alibaba Model Studio."
         ),
@@ -1846,7 +2003,8 @@ async def qwen_chat(payload: dict = Body(...)):
                     "status": task.get("status"),
                     "post": task.get("post"),
                     "brigade_id": task.get("brigade_id"),
-                    "duration_hours": task.get("duration_days"),
+                    "duration_hours": task.get("duration_hours"),
+                    "duration_workday_equivalent": task.get("duration_days"),
                     "dependencies": task.get("dependencies") or [],
                 }
                 for task in tasks[:100]

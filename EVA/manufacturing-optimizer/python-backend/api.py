@@ -18,6 +18,11 @@ from typing import List, Dict, Optional, Any
 from pathlib import Path
 from contextlib import asynccontextmanager
 
+# Load backend .env before importing authentication and application modules.
+from dotenv import load_dotenv
+_API_BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(dotenv_path=_API_BASE_DIR / '.env', override=False)
+
 
 _api_dir = str(Path(__file__).parent / "api")
 if _api_dir not in sys.path:
@@ -135,13 +140,27 @@ async def lifespan(app: FastAPI):
         seed_database()
     conn.close()
     ml_training_task = None
-    try:
-        from ml_training_api import daily_ml_training_loop
-        import asyncio
-        ml_training_task = asyncio.create_task(daily_ml_training_loop())
-        print("[OK] Daily ML training scheduler started (02:00 UTC)")
-    except Exception:
-        logging.getLogger("nevz.api").exception("Daily ML scheduler could not start")
+
+    demo_mode = os.getenv("NEVZ_DATA_MODE", "").strip().lower() == "demo"
+    disable_daily_training = os.getenv(
+        "NEVZ_DISABLE_DAILY_ML_TRAINING", ""
+    ).strip().lower() in {"1", "true", "yes", "on"}
+
+    if demo_mode or disable_daily_training:
+        print(
+            "[INFO] Daily ML training scheduler disabled "
+            "(demo mode or NEVZ_DISABLE_DAILY_ML_TRAINING)."
+        )
+    else:
+        try:
+            from ml_training_api import daily_ml_training_loop
+            import asyncio
+            ml_training_task = asyncio.create_task(daily_ml_training_loop())
+            print("[OK] Daily ML training scheduler started (02:00 UTC)")
+        except Exception:
+            logging.getLogger("nevz.api").exception(
+                "Daily ML scheduler could not start"
+            )
     print("[INFO] API running at: http://127.0.0.1:8000")
     print("[INFO] API docs at: http://127.0.0.1:8000/docs")
     print("=" * 60)
@@ -306,9 +325,9 @@ def parse_list(value):
     return []
 
 def calculate_cpm(operations):
-    """Расчёт критического пути"""
+    """Расчёт CPM в часах; operations.duration — legacy-поле продолжительности в часах."""
     if not operations:
-        return {"project_duration": 0, "critical_path": [], "critical_path_length": 0}
+        return {"project_duration": 0, "project_duration_hours": 0, "duration_unit": "hours", "critical_path": [], "critical_path_length": 0}
     
     graph = {}
     duration = {}
@@ -374,6 +393,8 @@ def calculate_cpm(operations):
     
     return {
         "project_duration": round(project_duration, 2),
+        "project_duration_hours": round(project_duration, 2),
+        "duration_unit": "hours",
         "critical_path": critical_path,
         "critical_path_length": len(critical_path),
         "total_operations": len(operations)
@@ -1225,6 +1246,8 @@ async def get_critical_path_analysis():
                 "op_number": op['op_number'],
                 "name": op['name'],
                 "duration": op.get('duration', 0),
+                "duration_hours": op.get('duration', 0),
+                "duration_unit": "hours",
                 "post": op.get('post'),
                 "brigade_id": op.get('brigade_id'),
                 "status": op.get('status', 'pending')
@@ -1232,6 +1255,8 @@ async def get_critical_path_analysis():
     
     return {
         "project_duration": cpm_data.get('project_duration', 0),
+        "project_duration_hours": cpm_data.get('project_duration_hours', cpm_data.get('project_duration', 0)),
+        "duration_unit": "hours",
         "critical_path_length": len(cpm_data.get('critical_path', [])),
         "total_operations": cpm_data.get('total_operations', 0),
         "critical_path_operations": critical_ops,
@@ -1259,6 +1284,8 @@ async def get_critical_path_detailed():
                     "op_number": op['op_number'],
                     "name": op['name'],
                     "duration": op.get('duration', 0),
+                    "duration_hours": op.get('duration', 0),
+                    "duration_unit": "hours",
                     "post": op.get('post'),
                     "brigade_id": op.get('brigade_id'),
                     "status": op.get('status', 'pending'),
@@ -1269,6 +1296,8 @@ async def get_critical_path_detailed():
     
     return {
         "project_duration": cpm_data.get('project_duration', 0),
+        "project_duration_hours": cpm_data.get('project_duration_hours', cpm_data.get('project_duration', 0)),
+        "duration_unit": "hours",
         "critical_path_length": len(critical_path_ops),
         "critical_path_operations": critical_path_ops,
         "total_operations": cpm_data.get('total_operations', 0)
@@ -1381,6 +1410,124 @@ async def get_operations(user: dict = Depends(get_current_user)):
 @app.get("/operations/all")
 async def get_all_operations(user: dict = Depends(get_current_user)):
     return await get_operations(user)
+
+
+@app.post("/operations/batch-status", dependencies=[Depends(require_admin)])
+async def update_operations_batch_status(payload: dict):
+    """Atomically update the status of an explicitly selected set of operations.
+
+    The admin UI uses pending as the available/ready-to-schedule state.
+    Requests are chunked to stay below SQLite's variable limit on older builds.
+    """
+    raw_ids = payload.get("ids")
+    if not isinstance(raw_ids, list) or not raw_ids:
+        raise HTTPException(status_code=422, detail="Передайте непустой список IDs операций")
+    if len(raw_ids) > 5000:
+        raise HTTPException(status_code=422, detail="За один запрос можно изменить не более 5000 операций")
+
+    operation_ids = []
+    seen_ids = set()
+    for value in raw_ids:
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise HTTPException(status_code=422, detail="Каждый ID должен быть положительным целым числом")
+        if value not in seen_ids:
+            seen_ids.add(value)
+            operation_ids.append(value)
+
+    target_status = str(payload.get("status") or "").strip().lower()
+    allowed_statuses = {"pending", "in_progress", "completed", "blocked"}
+    if target_status not in allowed_statuses:
+        raise HTTPException(status_code=422, detail="Недопустимый статус операции")
+
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.cursor()
+        chunk_size = 500
+        found_ids = set()
+
+        for offset in range(0, len(operation_ids), chunk_size):
+            chunk = operation_ids[offset:offset + chunk_size]
+            placeholders = ",".join("?" for _ in chunk)
+            rows = cursor.execute(
+                f"SELECT id FROM operations WHERE id IN ({placeholders})",
+                chunk,
+            ).fetchall()
+            found_ids.update(int(row["id"]) for row in rows)
+
+        missing_ids = [item for item in operation_ids if item not in found_ids]
+        if missing_ids:
+            raise HTTPException(
+                status_code=404,
+                detail={
+                    "message": "Некоторые операции не найдены; изменения не применены",
+                    "missing_ids": missing_ids[:100],
+                },
+            )
+
+        today = datetime.now().strftime("%Y-%m-%d")
+        for offset in range(0, len(operation_ids), chunk_size):
+            chunk = operation_ids[offset:offset + chunk_size]
+            placeholders = ",".join("?" for _ in chunk)
+
+            if target_status == "in_progress":
+                cursor.execute(
+                    f"""UPDATE operations
+                        SET status = ?,
+                            actual_start = COALESCE(actual_start, ?),
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE id IN ({placeholders})""",
+                    [target_status, today, *chunk],
+                )
+            elif target_status == "completed":
+                cursor.execute(
+                    f"""UPDATE operations
+                        SET status = ?,
+                            actual_start = COALESCE(actual_start, ?),
+                            actual_end = COALESCE(actual_end, ?),
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE id IN ({placeholders})""",
+                    [target_status, today, today, *chunk],
+                )
+            else:
+                cursor.execute(
+                    f"""UPDATE operations
+                        SET status = ?, updated_at = CURRENT_TIMESTAMP
+                        WHERE id IN ({placeholders})""",
+                    [target_status, *chunk],
+                )
+
+        updated_by_id = {}
+        for offset in range(0, len(operation_ids), chunk_size):
+            chunk = operation_ids[offset:offset + chunk_size]
+            placeholders = ",".join("?" for _ in chunk)
+            rows = cursor.execute(
+                f"SELECT * FROM operations WHERE id IN ({placeholders})",
+                chunk,
+            ).fetchall()
+            updated_by_id.update({
+                int(row["id"]): row_to_dict(row)
+                for row in rows
+            })
+
+        conn.commit()
+        updated_operations = [updated_by_id[item] for item in operation_ids]
+        return {
+            "success": True,
+            "updated": len(updated_operations),
+            "status": target_status,
+            "operations": updated_operations,
+        }
+    except HTTPException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 @app.get("/operations/{op_id}")

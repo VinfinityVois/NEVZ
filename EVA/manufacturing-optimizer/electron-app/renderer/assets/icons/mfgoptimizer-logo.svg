@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="g1" x1="60" y1="480" x2="340" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0A2F9E"/>
+      <stop offset="45%" stop-color="#1A4FE0"/>
+      <stop offset="100%" stop-color="#3B7CF6"/>
+    </linearGradient>
+    <linearGradient id="g2" x1="100" y1="360" x2="260" y2="80" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0E3FBF"/>
+      <stop offset="100%" stop-color="#1E5AE8"/>
+    </linearGradient>
+    <linearGradient id="g3" x1="160" y1="400" x2="470" y2="70" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00A8D8"/>
+      <stop offset="55%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#A5F3FC"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Gear ring -->
+  <path fill="url(#g1)" fill-rule="evenodd" d="
+    M256 48c14.5 0 25.8 10.3 28.6 24.1l5.6 26.6c6.8 2.3 13.3 5.4 19.4 9.1l23.8-12.8c12.4-6.6 27.6-2.3 34.6 9.6l19.4 33.4c7 11.9 3.3 27.1-8.4 34.3l-21.9 14.2c.9 6.8 1.4 13.8 1.4 20.9s-.5 14.1-1.4 20.9l21.9 14.2c11.7 7.2 15.4 22.4 8.4 34.3l-19.4 33.4c-7 11.9-22.2 16.2-34.6 9.6l-23.8-12.8c-6.1 3.7-12.6 6.8-19.4 9.1l-5.6 26.6C281.8 453.7 270.5 464 256 464s-25.8-10.3-28.6-24.1l-5.6-26.6c-6.8-2.3-13.3-5.4-19.4-9.1l-23.8 12.8c-12.4 6.6-27.6 2.3-34.6-9.6l-19.4-33.4c-7-11.9-3.3-27.1 8.4-34.3l21.9-14.2c-.9-6.8-1.4-13.8-1.4-20.9s.5-14.1 1.4-20.9l-21.9-14.2c-11.7-7.2-15.4-22.4-8.4-34.3l19.4-33.4c7-11.9 22.2-16.2 34.6-9.6l23.8 12.8c6.1-3.7 12.6-6.8 19.4-9.1l5.6-26.6C230.2 58.3 241.5 48 256 48z
+    M256 164c-50.8 0-92 41.2-92 92s41.2 92 92 92 92-41.2 92-92-41.2-92-92-92z
+  "/>
+
+  <!-- Factory -->
+  <g fill="url(#g2)">
+    <path d="M148 318V218l56-48h32v148H148z"/>
+    <path d="M228 318V202h72v116H228z"/>
+    <path d="M300 318V228h28l32 40v50H300z"/>
+    <rect x="168" y="128" width="14" height="56" rx="2"/>
+    <rect x="192" y="104" width="18" height="80" rx="2"/>
+    <rect x="220" y="118" width="14" height="66" rx="2"/>
+  </g>
+  <g fill="#0A3AB8" fill-opacity="0.55">
+    <rect x="164" y="250" width="22" height="28" rx="2"/>
+    <rect x="196" y="250" width="22" height="28" rx="2"/>
+    <rect x="244" y="236" width="20" height="22" rx="2"/>
+    <rect x="272" y="236" width="20" height="22" rx="2"/>
+    <rect x="244" y="268" width="20" height="22" rx="2"/>
+    <rect x="272" y="268" width="20" height="22" rx="2"/>
+  </g>
+
+  <!-- Growth path -->
+  <path d="M176 372 C210 330 250 280 292 250 C330 224 370 210 410 206 C430 204 448 210 460 222"
+        stroke="url(#g3)" stroke-width="14" stroke-linecap="round" fill="none"/>
+  <path d="M360 230 C390 200 420 170 448 150"
+        stroke="url(#g3)" stroke-width="12" stroke-linecap="round" fill="none"/>
+
+  <!-- Nodes -->
+  <circle cx="176" cy="372" r="16" fill="#00BFEA"/>
+  <circle cx="220" cy="328" r="15" fill="#12C8EE"/>
+  <circle cx="268" cy="278" r="15" fill="#22D3EE"/>
+  <circle cx="320" cy="240" r="16" fill="#38DCF5"/>
+  <circle cx="380" cy="214" r="17" fill="#5EE7F8"/>
+  <circle cx="448" cy="150" r="22" fill="#A5F3FC"/>
+</svg>

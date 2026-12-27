@@ -42,6 +42,38 @@ def _resource_names(task: Mapping[str, Any]) -> list[str]:
     return result
 
 
+
+def _overlap_seconds_by_window(
+    intervals: Sequence[WorkingInterval],
+    windows: Sequence[WorkingInterval],
+) -> list[float]:
+    """Aggregate interval overlap against ordered, non-overlapping windows.
+
+    A previous implementation scanned every booking for every shift bucket.
+    This two-pointer walk keeps the work close to O(intervals + windows).
+    """
+    ordered = list(intervals)
+    if any(left.start > right.start for left, right in zip(ordered, ordered[1:])):
+        ordered.sort(key=lambda item: item.start)
+
+    totals: list[float] = []
+    first_possible = 0
+    for window in windows:
+        while first_possible < len(ordered) and ordered[first_possible].end <= window.start:
+            first_possible += 1
+        cursor = first_possible
+        seconds = 0.0
+        while cursor < len(ordered) and ordered[cursor].start < window.end:
+            item = ordered[cursor]
+            left = max(window.start, item.start)
+            right = min(window.end, item.end)
+            if right > left:
+                seconds += (right - left).total_seconds()
+            cursor += 1
+        totals.append(seconds)
+    return totals
+
+
 def calculate_load_analytics(
     tasks: Sequence[Mapping[str, Any]],
     calendars: Mapping[str, Sequence[WorkingInterval]],
@@ -93,61 +125,48 @@ def calculate_load_analytics(
                     cursor += bucket_delta
         output.append((resource, calendar, booked))
 
-    bucket_rows = []
     if bucket_windows is not None:
-        for label, window in bucket_windows:
-            if not isinstance(window, WorkingInterval):
-                raise LoadAnalyticsError("Окна сменной аналитики должны быть WorkingInterval")
-            for resource, calendar, booked in output:
-                available_seconds = 0.0
-                for interval in calendar:
-                    left, right = max(window.start, interval.start), min(window.end, interval.end)
-                    if right > left:
-                        available_seconds += (right - left).total_seconds()
-                booked_seconds = 0.0
-                for interval in booked:
-                    left, right = max(window.start, interval.start), min(window.end, interval.end)
-                    if right > left:
-                        booked_seconds += (right - left).total_seconds()
-                available_hours = available_seconds / 3600
-                booked_hours = booked_seconds / 3600
-                utilization = (booked_hours / available_hours * 100) if available_hours else None
-                bucket_rows.append({
-                    "resource": resource,
-                    "bucket_label": str(label),
-                    "bucket_start": window.start.isoformat(),
-                    "bucket_end": window.end.isoformat(),
-                    "available_hours": round(available_hours, 4),
-                    "booked_hours": round(booked_hours, 4),
-                    "utilization_percent": round(utilization, 2) if utilization is not None else None,
-                    "overloaded": booked_hours > available_hours + 1e-8,
-                })
+        windows = [(str(label), window) for label, window in bucket_windows]
+        if any(not isinstance(window, WorkingInterval) for _, window in windows):
+            raise LoadAnalyticsError("Окна сменной аналитики должны быть WorkingInterval")
+        windows.sort(key=lambda item: item[1].start)
     else:
-        for bucket_start in sorted(all_buckets):
-            bucket_end = bucket_start + bucket_delta
-            for resource, calendar, booked in output:
-                available_seconds = 0.0
-                for interval in calendar:
-                    left, right = max(bucket_start, interval.start), min(bucket_end, interval.end)
-                    if right > left:
-                        available_seconds += (right - left).total_seconds()
-                booked_seconds = 0.0
-                for interval in booked:
-                    left, right = max(bucket_start, interval.start), min(bucket_end, interval.end)
-                    if right > left:
-                        booked_seconds += (right - left).total_seconds()
-                available_hours = available_seconds / 3600
-                booked_hours = booked_seconds / 3600
-                utilization = (booked_hours / available_hours * 100) if available_hours else None
-                bucket_rows.append({
-                    "resource": resource,
-                    "bucket_start": bucket_start.isoformat(),
-                    "bucket_end": bucket_end.isoformat(),
-                    "available_hours": round(available_hours, 4),
-                    "booked_hours": round(booked_hours, 4),
-                    "utilization_percent": round(utilization, 2) if utilization is not None else None,
-                    "overloaded": booked_hours > available_hours + 1e-8,
-                })
+        windows = [
+            (None, WorkingInterval(bucket_start, bucket_start + bucket_delta))
+            for bucket_start in sorted(all_buckets)
+        ]
+
+    # Calculate each resource's overlap arrays once. The result construction
+    # below only reads the precomputed values and no longer rescans all task
+    # segments for every (shift, resource) pair.
+    window_metrics = []
+    for resource, calendar, booked in output:
+        available_seconds = _overlap_seconds_by_window(
+            calendar, [window for _, window in windows]
+        )
+        booked_seconds = _overlap_seconds_by_window(
+            booked, [window for _, window in windows]
+        )
+        window_metrics.append((resource, available_seconds, booked_seconds))
+
+    bucket_rows = []
+    for index, (label, window) in enumerate(windows):
+        for resource, available_by_window, booked_by_window in window_metrics:
+            available_hours = available_by_window[index] / 3600
+            booked_hours = booked_by_window[index] / 3600
+            utilization = (booked_hours / available_hours * 100) if available_hours else None
+            row = {
+                "resource": resource,
+                "bucket_start": window.start.isoformat(),
+                "bucket_end": window.end.isoformat(),
+                "available_hours": round(available_hours, 4),
+                "booked_hours": round(booked_hours, 4),
+                "utilization_percent": round(utilization, 2) if utilization is not None else None,
+                "overloaded": booked_hours > available_hours + 1e-8,
+            }
+            if label is not None:
+                row["bucket_label"] = label
+            bucket_rows.append(row)
 
     totals = []
     for resource, calendar, booked in output:
@@ -171,7 +190,7 @@ def calculate_load_analytics(
         "resources": totals,
         "buckets": bucket_rows,
         "resource_count": len(resources),
-        "bucket_count": len(bucket_windows) if bucket_windows is not None else len(all_buckets),
+        "bucket_count": len(windows),
         "overloaded_resources": [item["resource"] for item in totals if item["overloaded"]],
         "calendar_aware": True,
     }

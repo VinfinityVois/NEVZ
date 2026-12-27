@@ -22,50 +22,55 @@ async function authFetch(url, options = {}) {
         throw new Error('Нет активной сессии. Выйдите и войдите в систему заново.');
     }
 
+    // Every diagnostic request must finish. A stalled local service must never
+    // leave the AI / ML workspace in a permanent loading state.
+    const requestOptions = { ...options };
+    const method = String(requestOptions.method || 'GET').toUpperCase();
+    // Read-only diagnostics get a short deadline. Training and other POST
+    // operations may legitimately take longer and receive a separate ceiling.
+    const defaultTimeout = method === 'GET' || method === 'HEAD' ? 10000 : 120000;
+    const timeoutMs = Math.max(1000, Number(requestOptions.timeout) || defaultTimeout);
+    delete requestOptions.timeout;
+    if (!requestOptions.signal && typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+        requestOptions.signal = AbortSignal.timeout(timeoutMs);
+    }
+
     return fetch(url, {
-        ...options,
+        ...requestOptions,
         headers: {
-            ...(options.headers || {}),
+            ...(requestOptions.headers || {}),
             Authorization: `Bearer ${auth.token}`
         }
     });
 }
 
-async function fetchWithRetry(url, options = {}, retries = 5, delayMs = 1000) {
-    const timeout = options.timeout || 5000;
+async function fetchWithRetry(url, options = {}, retries = 3, delayMs = 500) {
+    const timeout = Math.max(1000, Number(options.timeout) || 5000);
+    const retryableStatuses = new Set([408, 425, 429, 502, 503, 504]);
 
     for (let attempt = 1; attempt <= retries; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeout);
         try {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), timeout);
-
             const response = await authFetch(url, {
                 ...options,
                 signal: controller.signal
             });
-
-            clearTimeout(timer);
-
-            if (response.ok) return response;
-
-            // 404 на не-последней попытке = ждём перезапуска uvicorn
-            if (response.status === 404 && attempt < retries) {
-                await response.text(); // освобождаем body, закрываем соединение
-                console.warn(`[AI Panel] ${url} → 404 (попытка ${attempt}/${retries}), повтор через ${delayMs}мс...`);
-                await new Promise(r => setTimeout(r, delayMs));
-                continue;
+            if (response.ok || !retryableStatuses.has(response.status) || attempt === retries) {
+                // 401/403/404/422 — это ответ API, а не повод ждать перезапуска сервера.
+                return response;
             }
-
-            return response;
-
+            console.warn(`[AI Panel] ${url} → HTTP ${response.status}; повтор ${attempt}/${retries}`);
         } catch (error) {
             if (attempt === retries) throw error;
-            console.warn(`[AI Panel] ${url} → ошибка (попытка ${attempt}/${retries}): ${error.message}`);
-            await new Promise(r => setTimeout(r, delayMs));
+            console.warn(`[AI Panel] ${url} → ${error.name || 'network'}: ${error.message}; повтор ${attempt}/${retries}`);
+        } finally {
+            clearTimeout(timer);
         }
+        await new Promise(resolve => setTimeout(resolve, delayMs * attempt));
     }
 
-    throw new Error(`Не удалось получить ответ от ${url} после ${retries} попыток`);
+    throw new Error(`Не удалось получить ответ от ${url}`);
 }
 
 export class AIPanel {
@@ -79,9 +84,31 @@ export class AIPanel {
         this.lastComparison = null;
         this.lastBottlenecks = [];
         this.lastExplanation = null;   // ← NEW
+        this.scenarioTemplates = [];
+        this.scenarioQueue = [];
+        this.scenarioResults = null;
+        this.scenarioRunInProgress = false;
         this.API_BASE = 'http://127.0.0.1:8000';
-        // Load training lifecycle state as soon as the admin AI panel is created.
-        Promise.resolve().then(() => this.loadTrainingManager());
+        // ML workspace data is loaded on demand when its tab is opened.
+        // Do not start protected API requests during application bootstrap.
+        window.addEventListener('nevz:simulation-state', (event) => {
+            const active = Boolean(event.detail?.active);
+            ['aiMlRiskPanel', 'aiRecommendations'].forEach((id) => {
+                const host = document.getElementById(id);
+                if (!host) return;
+                const existing = host.querySelector('.nevz-ai-simulation-note');
+                if (!active) {
+                    existing?.remove();
+                    return;
+                }
+                if (existing || !host.childElementCount) return;
+                const note = document.createElement('p');
+                note.className = 'nevz-ai-simulation-note';
+                note.setAttribute('role', 'status');
+                note.textContent = 'Виртуальные статусы обновляются в реальном времени. ML-прогноз и AI-рекомендации остаются результатом последнего расчёта и не пересчитываются на каждом тике.';
+                host.appendChild(note);
+            });
+        });
     }
 
     
@@ -91,9 +118,17 @@ export class AIPanel {
             return { success: false, error: 'Оптимизация уже выполняется' };
         }
         this.optimizationInProgress = true;
-        
+        const reportProgress = (message) => {
+            if (typeof options.onProgress === 'function') {
+                try { options.onProgress(message); } catch (error) {
+                    console.warn('[AI] Не удалось обновить индикатор этапа:', error);
+                }
+            }
+        };
+
         try {
             const allOps = operations || [];
+            reportProgress('AI оптимизация: отбор операций по горизонту…');
             const horizonDays = Math.max(1, Math.min(365, Number(options.horizonDays) || 30));
             const cutoff = new Date();
             cutoff.setDate(cutoff.getDate() + horizonDays);
@@ -152,6 +187,13 @@ export class AIPanel {
             const workers = (typeof AdminState !== 'undefined' && Array.isArray(AdminState.workers))
               ? AdminState.workers
               : [];
+            reportProgress('AI оптимизация: подготовка ' + planOps.length.toLocaleString('ru-RU') + ' операций и ресурсов…');
+            const workersByBrigade = new Map();
+            for (const worker of workers) {
+                const brigadeId = String(worker.brigade_id);
+                if (!workersByBrigade.has(brigadeId)) workersByBrigade.set(brigadeId, []);
+                workersByBrigade.get(brigadeId).push(worker);
+            }
             const planData = {
                 tasks: planOps.map(op => {
                   const operationHours = op.status === 'completed'
@@ -185,7 +227,7 @@ export class AIPanel {
                   });
                 }),
                 brigades: (brigades || []).map(b => {
-                    const brigadeWorkers = workers.filter(w => String(w.brigade_id) === String(b.id));
+                    const brigadeWorkers = workersByBrigade.get(String(b.id)) || [];
                     const hasWorkerRoster = typeof AdminState !== 'undefined' && Array.isArray(AdminState.workers);
                     const workersCount = hasWorkerRoster
                       ? brigadeWorkers.length
@@ -218,6 +260,8 @@ export class AIPanel {
             };
 
             const optimizationStatus = document.getElementById('aiOptimizationStatus');
+            reportProgress('AI оптимизация: анализ графа зависимостей · ' +
+                planOps.length.toLocaleString('ru-RU') + ' операций · лимит ожидания 45 сек.');
             if (optimizationStatus) optimizationStatus.textContent = 'Расчёт ' + planOps.length + ' операций · лимит ожидания 45 сек.';
             console.log('📤 Отправка запроса на /ai/build-plan:', planData);
 
@@ -242,6 +286,7 @@ export class AIPanel {
             }
             
             const result = await response.json();
+            reportProgress('AI оптимизация: план построен. Анализ узких мест…');
             console.log('📥 Ответ от /ai/build-plan:', result);
 
             // API раньше отдавал plan «голым» — поддерживаем оба формата
@@ -288,6 +333,7 @@ export class AIPanel {
                 this.lastBottlenecks = [];
             }
             
+            reportProgress('AI оптимизация: завершён анализ узких мест. Формирование рекомендаций…');
             if (optimizationStatus) optimizationStatus.textContent = 'План рассчитан · анализ узких мест...';
             let recommendations = result.recommendations || [];
 
@@ -335,7 +381,8 @@ export class AIPanel {
                       task_name: t.name || `#${id}`,
                       task_id: id,
                       op_number: id,
-                      duration: t.duration_days ?? t.duration ?? null,
+                      duration_hours: t.duration_hours
+                        ?? ((t.duration_days ?? t.duration) != null ? Number(t.duration_days ?? t.duration) * 8 : null),
                       message: `Критический путь: ${t.name || "#" + id}`,
                       suggestion:
                         "Контроль сроков — нет резерва времени",
@@ -411,6 +458,7 @@ export class AIPanel {
                     summary: { totalOperations: (operations || []).length, projectDuration: 0, criticalPath: [], degraded: true }
                 };
             }
+            reportProgress('AI оптимизация: основной API недоступен. Проверка резервного режима…');
             console.error('AI Engine недоступен, пробуем fallback:', error);
             
             try {
@@ -500,80 +548,231 @@ export class AIPanel {
     renderMlRisk(containerId, risk) {
         const container = document.getElementById(containerId);
         if (!container) return;
-
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const format = (value, digits = 1) => {
+            if (value == null || value === '') return '—';
+            const numeric = Number(value);
+            return Number.isFinite(numeric) ? numeric.toLocaleString('ru-RU', { maximumFractionDigits: digits }) : '—';
+        };
         if (!risk || risk.success === false) {
-            container.innerHTML = `<p style="color:#6b7280;">${risk?.message || 'Прогноз риска недоступен'}</p>`;
+            container.innerHTML = `<div class="nevz-ai-empty-state is-warning" role="status">${escapeHtml(risk?.message || 'Прогноз риска недоступен')}</div>`;
             return;
         }
-
-        const colors = {
-            high: { bg: '#fef2f2', fg: '#ef4444' },
-            medium: { bg: '#fffbeb', fg: '#f59e0b' },
-            low: { bg: '#f0fdf4', fg: '#22c55e' }
-        };
-        const c = colors[risk.level] || colors.low;
-
+        const level = ['high', 'medium', 'low'].includes(String(risk.level || '').toLowerCase())
+            ? String(risk.level).toLowerCase() : 'unknown';
+        const levelLabels = { high: 'Высокий риск', medium: 'Средний риск', low: 'Низкий риск', unknown: 'Уровень не определён' };
+        const score = Number(risk.risk_score);
+        const scoreWidth = Number.isFinite(score) ? Math.max(0, Math.min(100, score <= 1 ? score * 100 : score)) : 0;
+        container.classList.add('nevz-ai-risk-panel');
         container.innerHTML = `
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-            <div style="flex:1;min-width:120px;background:${c.bg};border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:${c.fg};">${risk.message || risk.level}</div>
-              <div style="font-size:11px;color:#6b7280;">риск-скор: ${risk.risk_score ?? '—'}</div>
+            <div class="nevz-ai-risk-overview">
+                <article class="nevz-ai-risk-card is-${level}">
+                    <span class="nevz-ai-risk-label">Оценка риска</span>
+                    <strong>${escapeHtml(risk.message || levelLabels[level])}</strong>
+                    <span class="nevz-ai-risk-subtitle">${levelLabels[level]}</span>
+                    <div class="nevz-ai-risk-track" role="progressbar" aria-label="Риск срыва срока"
+                        aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(scoreWidth)}">
+                        <span style="width:${scoreWidth.toFixed(1)}%"></span>
+                    </div>
+                    <small>Риск-скор: ${format(risk.risk_score, 2)}</small>
+                </article>
+                <article class="nevz-ai-risk-metric"><span>Критических работ</span><strong>${format(risk.critical_tasks_count, 0)}</strong><small>По текущему расчёту CPM</small></article>
+                <article class="nevz-ai-risk-metric"><span>Ожидаемая задержка</span><strong>${format(risk.expected_total_delay_days, 2)} календарных дн.</strong><small>Целевая метрика по разнице плановой и фактической даты</small></article>
             </div>
-            <div style="flex:1;min-width:100px;background:#f8fafc;border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:#374151;">${risk.critical_tasks_count ?? 0}</div>
-              <div style="font-size:11px;color:#6b7280;">крит. работ</div>
-            </div>
-            <div style="flex:1;min-width:100px;background:#f8fafc;border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:#374151;">${risk.expected_total_delay_days ?? 0} дн</div>
-              <div style="font-size:11px;color:#6b7280;">ожид. суммарная задержка</div>
-            </div>
-          </div>
-          <div style="font-size:11px;color:#94a3b8;margin-bottom:10px;">
-            Прогноз построен по критическим работам моделью прогноза задержек
-            (обучается через кнопку «Обучить модель» на реальных завершённых операциях).
-          </div>
-          ${this._renderTopRiskDriver(risk.top_risk_driver)}
+            <p class="nevz-ai-risk-disclaimer">Прогноз строится по критическим работам моделью задержек. Если обученная модель недоступна, backend может использовать резервную эвристику.</p>
+            ${this._renderTopRiskDriver(risk.top_risk_driver)}
         `;
     }
 
-    /**
-     * Показывает, ПОЧЕМУ модель считает проект рискованным — конкретная
-     * работа с наибольшим прогнозным сроком опоздания плюс факторы,
-     * на которые модель опиралась (feature_importances_ обученной
-     * GradientBoostingRegressor, а не выдуманное текстовое объяснение).
-     */
     _renderTopRiskDriver(driver) {
-        if (!driver || !driver.explanation || !driver.explanation.top_factors || driver.explanation.top_factors.length === 0) {
-            return '';
+        if (!driver || !driver.explanation || !Array.isArray(driver.explanation.top_factors)
+            || driver.explanation.top_factors.length === 0) return '';
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const factorsHtml = driver.explanation.top_factors.slice(0, 8).map((factor) => {
+            const importance = Number(factor.importance);
+            const share = Number.isFinite(importance) ? Math.max(0, Math.min(100, importance * 100)) : 0;
+            return `
+                <div class="nevz-ai-risk-factor">
+                    <div class="nevz-ai-risk-factor-line">
+                        <span>${escapeHtml(factor.label)}</span>
+                        <span>Значение: <b>${escapeHtml(factor.value)}</b> · Вес: <b>${share.toFixed(0)}%</b></span>
+                    </div>
+                    <div class="nevz-ai-risk-factor-track" role="progressbar" aria-label="Важность признака"
+                        aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(share)}">
+                        <span style="width:${share.toFixed(1)}%"></span>
+                    </div>
+                </div>`;
+        }).join('');
+        const expectedDelay = driver.expected_delay_days == null ? '—' : escapeHtml(driver.expected_delay_days);
+        return `
+            <section class="nevz-ai-risk-driver">
+                <div class="nevz-ai-risk-driver-heading">
+                    <div><span>ГЛАВНЫЙ ФАКТОР</span><strong>${escapeHtml(driver.name)}</strong></div>
+                    <b>Прогноз задержки: ${expectedDelay} календарных дн.</b>
+                </div>
+                <div class="nevz-ai-risk-factors">${factorsHtml}</div>
+                <p>Показана глобальная важность признаков обученной модели применительно к этой задаче. Это ориентир, а не точная SHAP-атрибуция.</p>
+            </section>`;
+    }
+
+    renderAnomalies(containerId, data) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const formatScore = (value) => {
+            if (value == null || value === '') return '—';
+            const numeric = Number(value);
+            return Number.isFinite(numeric) ? numeric.toFixed(2) : '—';
+        };
+        if (!data || data.success === false) {
+            container.innerHTML = `<div class="nevz-ai-empty-state is-warning" role="status">${escapeHtml(data?.message || 'Проверка аномалий недоступна')}</div>`;
+            return;
+        }
+        const anomalies = Array.isArray(data.anomalies) ? data.anomalies : [];
+        if (anomalies.length === 0) {
+            container.innerHTML = `
+                <div class="nevz-ai-anomaly-empty">
+                    <strong>Аномалий не найдено</strong>
+                    <span>${escapeHtml(data.message || 'Проверенные данные не содержат отмеченных отклонений.')}</span>
+                </div>`;
+            return;
+        }
+        const rows = anomalies.map((item) => `
+            <article class="nevz-ai-anomaly-item">
+                <div class="nevz-ai-anomaly-copy">
+                    <strong>Операция №${escapeHtml(item.op_number ?? item.task_id ?? '—')}${item.name ? ' · ' + escapeHtml(item.name) : ''}</strong>
+                    <span>${escapeHtml(item.message || 'Описание аномалии отсутствует')}</span>
+                </div>
+                <span class="nevz-ai-anomaly-score">Score ${formatScore(item.anomaly_score)}</span>
+            </article>`).join('');
+        container.innerHTML = `
+            <div class="nevz-ai-anomaly-list">${rows}</div>
+            ${data.message ? `<p class="nevz-ai-anomaly-footer">${escapeHtml(data.message)}</p>` : ''}
+        `;
+    }
+
+    async detectAndReplan(currentPlan, operations, brigades = [], resources = []) {
+        const planTasks = Array.isArray(currentPlan?.tasks) ? currentPlan.tasks : [];
+        if (!planTasks.length) {
+            return { success: false, status: 'unavailable', message: 'Нет построенного плана для сопоставления с фактом.' };
         }
 
-        const factorsHtml = driver.explanation.top_factors.map(f => `
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #f1f5f9;">
-            <span style="font-size:12px;color:#374151;">${f.label}</span>
-            <span style="font-size:12px;color:#6b7280;">
-              значение: <b>${f.value}</b>
-              &nbsp;·&nbsp;
-              вес модели: <b>${(f.importance * 100).toFixed(0)}%</b>
-            </span>
-          </div>
-        `).join('');
+        const normalizeId = (value) => String(value ?? '').replace(/^T/i, '').trim();
+        const byNumber = new Map((operations || []).map((operation) => [
+            normalizeId(operation.op_number ?? operation.id),
+            operation
+        ]));
+        const actualTasks = [];
+        for (const planned of planTasks) {
+            const operation = byNumber.get(normalizeId(planned.id ?? planned.op_number));
+            if (!operation) continue;
+            const sourceStatus = String(operation.status || 'pending').toLowerCase();
+            const status = ['completed', 'in_progress', 'blocked', 'delayed'].includes(sourceStatus)
+                ? sourceStatus
+                : 'planned';
+            actualTasks.push({
+                id: String(planned.id ?? planned.op_number),
+                status,
+                progress: status === 'completed'
+                    ? 1
+                    : Math.min(1, Math.max(0, Number(operation.progress) || (status === 'in_progress' ? 0.25 : 0))),
+                actual_start: operation.actual_start || null,
+                actual_end: operation.actual_end || null,
+                reported_at: operation.updated_at || new Date().toISOString(),
+                delay_reason: operation.delay_reason || operation.block_reason || null,
+                blocked_by: operation.blocked_by == null ? null : String(operation.blocked_by)
+            });
+        }
 
-        return `
-          <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:12px;">
-            <div style="font-weight:600;font-size:13px;color:#9a3412;margin-bottom:4px;">
-              🎯 Главный фактор риска: ${driver.name}
-            </div>
-            <div style="font-size:12px;color:#9a3412;margin-bottom:8px;">
-              Прогнозная задержка: ${driver.expected_delay_days} дн — на эту работу модель обращает больше всего внимания
-            </div>
-            ${factorsHtml}
-            <div style="font-size:10px;color:#c2410c;margin-top:8px;">
-              Веса — это глобальная важность признаков обученной модели (feature_importances_),
-              применённая к значениям именно этой задачи. Это не точная SHAP-атрибуция,
-              а честная приближённая оценка "на что модель смотрит сильнее всего".
-            </div>
-          </div>
-        `;
+        if (!actualTasks.length) {
+            return {
+                success: true,
+                status: 'ok',
+                message: 'В плане нет операций с сопоставленными фактическими записями.',
+                anomalies: { details: [], summary: {} },
+                matched_operations: 0
+            };
+        }
+
+        try {
+            const response = await authFetch(`${this.API_BASE}/ai/detect-and-replan`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    current_plan: currentPlan,
+                    actual_tasks: actualTasks,
+                    brigades: (brigades || []).map((brigade) => ({
+                        id: String(brigade.id),
+                        name: String(brigade.name || ('Бригада ' + brigade.id)),
+                        skills: Array.isArray(brigade.skills) ? brigade.skills : [],
+                        capacity: Math.max(0, Number(brigade.capacity ?? brigade.max_capacity) || 0)
+                    })),
+                    resources: (resources || []).map((resource) => ({
+                        id: String(resource.id),
+                        name: String(resource.name || resource.id),
+                        type: String(resource.type || 'equipment'),
+                        capacity: Math.max(0, Number(resource.capacity) || 1)
+                    })),
+                    timestamp: new Date().toISOString()
+                })
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                throw new Error(payload.detail || `Rule anomaly engine HTTP ${response.status}`);
+            }
+            return { ...payload, matched_operations: actualTasks.length };
+        } catch (error) {
+            console.warn('detectAndReplan failed:', error);
+            return { success: false, status: 'error', message: error.message, matched_operations: actualTasks.length };
+        }
+    }
+
+    renderRuleAnomalies(containerId, result) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        if (!result || result.success === false) {
+            container.innerHTML = `<div class="nevz-ai-empty-state is-warning" role="status">${escapeHtml(result?.message || 'Rule-based anomaly engine недоступен')}</div>`;
+            return;
+        }
+        const anomalySet = result.anomalies || {};
+        const details = Array.isArray(anomalySet.details) ? anomalySet.details : [];
+        const status = String(result.status || anomalySet.status || 'ok');
+        const statusLabel = status === 'replanned' ? 'Подготовлено перепланирование'
+            : status === 'critical' ? 'Критические отклонения'
+            : status === 'warning' ? 'Есть предупреждения'
+            : 'Критических отклонений не найдено';
+        const rows = details.slice(0, 30).map((item) => `
+            <article class="nevz-ai-anomaly-item">
+                <div class="nevz-ai-anomaly-copy">
+                    <strong>Операция ${escapeHtml(item.task_id || '—')} · ${escapeHtml(item.type || 'Отклонение')}</strong>
+                    <span>${escapeHtml(item.reason || item.message || 'Требуется проверка')}</span>
+                    ${item.suggestion ? `<small>${escapeHtml(item.suggestion)}</small>` : ''}
+                </div>
+                <span class="nevz-ai-anomaly-score">${escapeHtml(item.severity || 'info')}</span>
+            </article>`).join('');
+        const summary = anomalySet.summary || {};
+        const summaryText = [
+            Number(summary.delayed) ? 'задержки: ' + summary.delayed : '',
+            Number(summary.blocked) ? 'блокировки: ' + summary.blocked : '',
+            Number(summary.stalled) ? 'застои: ' + summary.stalled : '',
+            Number(summary.overdue_critical) ? 'критические сроки: ' + summary.overdue_critical : ''
+        ].filter(Boolean).join(' · ');
+        container.innerHTML = `
+            <div class="nevz-ai-rule-anomaly-result is-${escapeHtml(status)}">
+                <strong>${escapeHtml(result.message || anomalySet.message || statusLabel)}</strong>
+                <span>Сопоставлено операций: ${Number(result.matched_operations) || 0} · ${escapeHtml(summaryText || statusLabel)}</span>
+                ${rows ? `<div class="nevz-ai-anomaly-list">${rows}</div>` : '<p class="nevz-ai-anomaly-footer">Все сопоставленные операции находятся в пределах контрольных правил.</p>'}
+                ${result.new_plan ? '<p class="nevz-ai-anomaly-footer">Сформирован вариант нового плана. Он не сохранён в производственную БД.</p>' : ''}
+            </div>`;
     }
 
     async detectAnomalies() {
@@ -591,44 +790,6 @@ export class AIPanel {
             console.warn('detectAnomalies failed:', error);
             return { success: false, message: error.message, anomalies: [] };
         }
-    }
-
-    renderAnomalies(containerId, data) {
-        const container = document.getElementById(containerId);
-        if (!container) return;
-
-        if (!data || data.success === false) {
-            container.innerHTML = `<p style="color:#6b7280;">${data?.message || 'Проверка аномалий недоступна'}</p>`;
-            return;
-        }
-
-        const anomalies = data.anomalies || [];
-        if (anomalies.length === 0) {
-            container.innerHTML = `
-              <p style="color:#22c55e;font-weight:600;">✓ Аномалий не найдено</p>
-              <p style="font-size:11px;color:#94a3b8;">${data.message || ''}</p>
-            `;
-            return;
-        }
-
-        const rows = anomalies.map(a => `
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:8px;background:#fef2f2;margin-bottom:6px;">
-            <div>
-              <div style="font-weight:600;color:#991b1b;font-size:13px;">
-                Операция №${a.op_number ?? a.task_id}${a.name ? ' — ' + a.name : ''}
-              </div>
-              <div style="font-size:12px;color:#7f1d1d;margin-top:2px;">${a.message}</div>
-            </div>
-            <div style="font-size:11px;color:#991b1b;white-space:nowrap;margin-left:10px;">
-              score: ${a.anomaly_score.toFixed(2)}
-            </div>
-          </div>
-        `).join('');
-
-        container.innerHTML = `
-          ${rows}
-          <div style="font-size:11px;color:#94a3b8;margin-top:6px;">${data.message || ''}</div>
-        `;
     }
 
     async fallbackOptimize() {
@@ -672,70 +833,101 @@ export class AIPanel {
     async loadMLObservability(period = 'month') {
         const host = document.getElementById('mlObservabilityPanel');
         if (!host) return null;
-        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, ch => ({
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
             '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-        }[ch]));
-        host.innerHTML = '<div style="padding:10px;color:#64748b;font-size:12px;">Загрузка исторической аналитики ML…</div>';
+        }[char]));
+        const formatMetric = (value, digits = 2) => {
+            if (value == null || value === '') return '—';
+            const numeric = Number(value);
+            return Number.isFinite(numeric) ? numeric.toFixed(digits) : '—';
+        };
+        const safePeriod = ['day', 'week', 'month'].includes(period) ? period : 'month';
+        const periods = [{ value: 'day', label: 'Дни' }, { value: 'week', label: 'Недели' }, { value: 'month', label: 'Месяцы' }];
+        host.innerHTML = '<div class="nevz-ml-loading" role="status">Загрузка исторической аналитики ML…</div>';
         try {
             const [analyticsResponse, compareResponse] = await Promise.all([
-                authFetch(`${this.API_BASE}/ai/ml-training/analytics?period=${encodeURIComponent(period)}&limit=24`),
+                authFetch(`${this.API_BASE}/ai/ml-training/analytics?period=${encodeURIComponent(safePeriod)}&limit=24`),
                 authFetch(`${this.API_BASE}/ai/ml-training/compare-versions?limit=20`)
             ]);
             const analytics = analyticsResponse.ok ? await analyticsResponse.json() : null;
             const comparison = compareResponse.ok ? await compareResponse.json() : null;
             if (!analyticsResponse.ok) throw new Error('Историческая аналитика API недоступна');
-            const trend = analytics.trend || [];
-            const maxMae = Math.max(0.001, ...trend.map(item => Number(item.mae) || 0));
-            const trendHtml = trend.length ? trend.map(item => `
-                <div style="display:grid;grid-template-columns:76px minmax(70px,1fr) 65px 65px;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid #e2e8f0;font-size:11px;">
-                    <span>${escapeHtml(item.period)}</span>
-                    <div style="height:7px;background:#e2e8f0;border-radius:8px;overflow:hidden;">
-                        <div style="height:100%;width:${Math.max(1, Math.min(100, Number(item.mae) / maxMae * 100))}%;background:#0ea5e9;border-radius:8px;"></div>
-                    </div>
-                    <b>MAE ${Number(item.mae).toFixed(2)}</b>
-                    <span>RMSE ${Number(item.rmse).toFixed(2)}</span>
-                </div>`).join('') : '<div style="padding:10px 0;color:#64748b;font-size:12px;">Пока нет пар «сохранённый прогноз + фактическое завершение». История начнёт накапливаться автоматически.</div>';
-            const dims = analytics.dimensions || {};
-            const dimLabels = { post: 'Посты', shift: 'Смены', brigade_id: 'Бригады', operation_type: 'Типы операций' };
-            const dimensionsHtml = Object.keys(dimLabels).map(key => {
-                const values = dims[key] || [];
+
+            const trend = Array.isArray(analytics.trend) ? analytics.trend : [];
+            const maxMae = Math.max(0.001, ...trend.map((item) => Number(item.mae) || 0));
+            const trendHtml = trend.length ? trend.map((item) => {
+                const mae = Number(item.mae);
+                const width = Number.isFinite(mae) ? Math.max(0, Math.min(100, mae / maxMae * 100)) : 0;
                 return `
-                    <div style="min-width:190px;flex:1;padding:9px;border:1px solid #e2e8f0;border-radius:8px;">
-                        <div style="font-weight:700;font-size:12px;margin-bottom:6px;">${dimLabels[key]}</div>
-                        ${values.length ? values.slice(0, 8).map(item => `
-                            <div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;padding:4px 0;">
-                                <span>${escapeHtml(item.key)}</span><b>MAE ${Number(item.mae).toFixed(2)} · n=${item.samples}</b>
-                            </div>`).join('') : '<div style="font-size:11px;color:#94a3b8;">Нет сохранённых значений измерения</div>'}
+                    <div class="nevz-ml-trend-row">
+                        <time class="nevz-ml-trend-period">${escapeHtml(item.period)}</time>
+                        <div class="nevz-ml-trend-track" role="progressbar" aria-label="Относительная ошибка MAE"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(width)}">
+                            <span style="width:${width.toFixed(1)}%"></span>
+                        </div>
+                        <b class="nevz-ml-trend-mae">MAE ${formatMetric(item.mae)}</b>
+                        <span class="nevz-ml-trend-rmse">RMSE ${formatMetric(item.rmse)}</span>
                     </div>`;
+            }).join('') : '<div class="nevz-ml-empty">Пока нет пар «сохранённый прогноз + фактическое завершение». История начнёт накапливаться автоматически.</div>';
+
+            const dimensions = analytics.dimensions || {};
+            const labels = { post: 'Посты', shift: 'Смены', brigade_id: 'Бригады', operation_type: 'Типы операций' };
+            const dimensionsHtml = Object.entries(labels).map(([key, label]) => {
+                const values = Array.isArray(dimensions[key]) ? dimensions[key] : [];
+                const rows = values.slice(0, 8).map((item) => `
+                    <div class="nevz-ml-dimension-row">
+                        <span>${escapeHtml(item.key)}</span>
+                        <b>MAE ${formatMetric(item.mae)} · n=${Number(item.samples) || 0}</b>
+                    </div>`).join('');
+                return `<section class="nevz-ml-dimension-card"><h5>${label}</h5>${rows || '<p class="nevz-ml-empty-inline">Нет сохранённых значений измерения</p>'}</section>`;
             }).join('');
-            const versions = comparison?.versions || [];
-            const versionsHtml = versions.length ? versions.map(item => `
-                <div style="display:grid;grid-template-columns:minmax(120px,1fr) 70px 70px 70px;gap:8px;padding:7px 0;border-bottom:1px solid #e2e8f0;font-size:11px;">
-                    <span><b>${escapeHtml(item.version)}</b> · ${escapeHtml(item.status)}</span>
-                    <b>${item.available ? Number(item.mae).toFixed(3) : '—'} MAE</b>
-                    <span>${item.available ? Number(item.rmse).toFixed(3) : '—'} RMSE</span>
-                    <span>n=${item.samples || '—'}</span>
-                </div>`).join('') : '<div style="font-size:12px;color:#64748b;padding:8px 0;">Нет доступных production-артефактов для сравнения.</div>';
+
+            const versions = Array.isArray(comparison?.versions) ? comparison.versions : [];
+            const versionsHtml = versions.length ? versions.map((item) => `
+                <div class="nevz-ml-version-compare-row">
+                    <div class="nevz-ml-version-name"><b>${escapeHtml(item.version)}</b><span>${escapeHtml(item.status)}</span></div>
+                    <b>${item.available ? formatMetric(item.mae, 3) : '—'} <small>MAE</small></b>
+                    <span>${item.available ? formatMetric(item.rmse, 3) : '—'} <small>RMSE</small></span>
+                    <span>n=${Number(item.samples) || '—'}</span>
+                </div>`).join('') : '<div class="nevz-ml-empty">Нет доступных production-артефактов для сравнения.</div>';
+
+            const buttons = periods.map((item) => `
+                <button class="nevz-ml-period ${safePeriod === item.value ? 'is-active' : ''}" type="button"
+                    aria-pressed="${safePeriod === item.value ? 'true' : 'false'}"
+                    onclick="window.aiPanel&&window.aiPanel.loadMLObservability('${item.value}')">${item.label}</button>`).join('');
+            const matched = Number(analytics.matched_prediction_samples) || 0;
+            const unmatched = Number(analytics.unmatched_feedback_records) || 0;
             host.innerHTML = `
-                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px;">
-                    <div style="font-size:12px;color:#475569;">Фактические пары прогноз/результат: <b>${analytics.matched_prediction_samples || 0}</b> · Факты без прогноза: <b>${analytics.unmatched_feedback_records || 0}</b></div>
-                    <div style="display:flex;gap:5px;">
-                        ${[['day','Дни'],['week','Недели'],['month','Месяцы']].map(([value,label]) => `<button class="btn btn-ghost btn-sm" type="button" onclick="window.aiPanel&&window.aiPanel.loadMLObservability('${value}')" style="${period===value?'background:#e0f2fe;color:#075985;':''}">${label}</button>`).join('')}
+                <div class="nevz-ml-observability">
+                    <div class="nevz-ml-observability-head">
+                        <div class="nevz-ml-observability-summary">
+                            <span>Прогнозы с подтверждённым результатом</span>
+                            <strong>${matched.toLocaleString('ru-RU')}</strong>
+                            <small>Фактов без прогноза: ${unmatched.toLocaleString('ru-RU')}</small>
+                        </div>
+                        <div class="nevz-ml-period-switch" role="group" aria-label="Период аналитики">${buttons}</div>
                     </div>
-                </div>
-                <div style="font-size:12px;font-weight:700;margin:8px 0;">Динамика ошибок прогноза</div>
-                ${trendHtml}
-                <div style="font-size:11px;color:#64748b;margin-top:6px;">MAE — средняя абсолютная ошибка; RMSE сильнее учитывает крупные промахи. Знак bias показывает систематическое завышение или занижение прогноза.</div>
-                <div style="font-size:12px;font-weight:700;margin:14px 0 7px;">Ошибки по производственным разрезам</div>
-                <div style="display:flex;flex-wrap:wrap;gap:8px;">${dimensionsHtml}</div>
-                <div style="font-size:12px;font-weight:700;margin:14px 0 7px;">Сравнение версий на одном holdout</div>
-                <div style="font-size:11px;color:#64748b;margin-bottom:6px;">${comparison?.holdout_samples || 0} одинаковых последних хронологических примеров · ${escapeHtml(comparison?.holdout_from || '—')} — ${escapeHtml(comparison?.holdout_to || '—')}</div>
-                ${versionsHtml}
-                <div style="font-size:11px;color:#64748b;margin-top:8px;">${escapeHtml(analytics.note || '')}</div>
-            `;
+                    <section class="nevz-ml-observability-section">
+                        <div class="nevz-ml-section-heading">
+                            <div><h4>Динамика ошибок прогноза</h4><p>Чем ниже MAE и RMSE, тем точнее прогноз на накопленных фактах.</p></div>
+                            <span class="nevz-ml-section-tag">${trend.length} период(ов)</span>
+                        </div>
+                        <div class="nevz-ml-trend-list">${trendHtml}</div>
+                        <p class="nevz-ml-footnote">MAE — средняя абсолютная ошибка; RMSE сильнее учитывает крупные промахи. Знак bias показывает систематическое завышение или занижение прогноза.</p>
+                    </section>
+                    <section class="nevz-ml-observability-section">
+                        <div class="nevz-ml-section-heading"><div><h4>Ошибки по производственным разрезам</h4><p>Разбивка помогает находить посты, смены и типы операций с большим отклонением.</p></div></div>
+                        <div class="nevz-ml-dimensions">${dimensionsHtml}</div>
+                    </section>
+                    <section class="nevz-ml-observability-section">
+                        <div class="nevz-ml-section-heading"><div><h4>Сравнение версий на одном holdout</h4><p>${Number(comparison?.holdout_samples) || 0} одинаковых последних примеров · ${escapeHtml(comparison?.holdout_from || '—')} — ${escapeHtml(comparison?.holdout_to || '—')}</p></div></div>
+                        <div class="nevz-ml-version-compare">${versionsHtml}</div>
+                    </section>
+                    ${analytics.note ? `<p class="nevz-ml-footnote">${escapeHtml(analytics.note)}</p>` : ''}
+                </div>`;
             return { analytics, comparison };
         } catch (error) {
-            host.innerHTML = `<div style="color:#b45309;font-size:12px;padding:8px 0;">Не удалось загрузить ML-аналитику: ${escapeHtml(error.message || error)}</div>`;
+            host.innerHTML = `<div class="nevz-ml-empty is-error" role="alert">Не удалось загрузить ML-аналитику: ${escapeHtml(error.message || error)}</div>`;
             return null;
         }
     }
@@ -743,62 +935,130 @@ export class AIPanel {
     async loadTrainingManager() {
         const host = document.getElementById('mlTrainingManagerPanel');
         if (!host) return null;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const formatMetric = (value, digits = 3) => {
+            if (value == null || value === '') return '—';
+            const numeric = Number(value);
+            return Number.isFinite(numeric) ? numeric.toFixed(digits) : '—';
+        };
+        const formatDate = (value) => escapeHtml(value ? String(value).replace('T', ' ').slice(0, 16) : '—');
+        const statusClass = (status) => ({
+            success: 'is-success', completed: 'is-success', failed: 'is-danger',
+            error: 'is-danger', running: 'is-info', skipped: 'is-muted'
+        }[String(status || '').toLowerCase()] || 'is-muted');
+
+        host.innerHTML = '<div class="nevz-ml-loading" role="status">Загрузка состояния менеджера обучения…</div>';
         try {
             const response = await authFetch(`${this.API_BASE}/ai/ml-training/status`);
             const data = await response.json();
             if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
-            const latest = data.latest_run || {};
             const historyResponse = await authFetch(`${this.API_BASE}/ai/ml-training/history?limit=10`);
             const historyPayload = historyResponse.ok ? await historyResponse.json() : { runs: [] };
-            const history = (historyPayload.runs || []).map(run =>
-                `<div style="display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:10px;padding:7px 0;border-bottom:1px solid #e5e7eb;font-size:12px;align-items:center;">
-                    <span>${String(run.started_at || '').replace('T',' ').slice(0,16)}</span>
-                    <span>${String(run.message || run.status)}</span>
-                    <b>${String(run.status || '—')}</b>
-                 </div>`
-            ).join('');
-            const versions = (data.versions || []).map(v => {
-                let metrics = {};
-                try { metrics = JSON.parse(v.metrics_json || '{}'); } catch (_) {}
-                const anomaly = metrics.anomaly_detection || {};
-                const anomalySummary = anomaly.available
-                    ? `Аномалии на holdout: ${anomaly.anomaly_count}/${anomaly.validation_samples} (${(Number(anomaly.anomaly_rate || 0) * 100).toFixed(1)}%). Это диагностика без размеченных меток, не accuracy.`
-                    : 'Диагностика аномалий недоступна';
+            const latest = data.latest_run || {};
+
+            const history = (Array.isArray(historyPayload.runs) ? historyPayload.runs : []).map((run) => {
+                const runStatus = String(run.status || '—');
                 return `
-                  <div style="padding:9px 0;border-bottom:1px solid #e5e7eb;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
-                      <span><b>${String(v.version)}</b> · ${String(v.status)}</span>
-                      <span>${v.validation_mae == null ? '—' : Number(v.validation_mae).toFixed(3)} MAE
-                        ${v.dataset_kind === 'production' && v.status !== 'active' ? `<button type="button" class="btn btn-ghost btn-sm" onclick="window.aiPanel&&window.aiPanel.rollbackModelVersion('${String(v.version)}')">Восстановить</button>` : ''}
-                      </span>
-                    </div>
-                    <div style="font-size:11px;color:#64748b;margin-top:5px;line-height:1.5;">
-                      Baseline MAE: ${metrics.baseline_mae == null ? '—' : Number(metrics.baseline_mae).toFixed(3)}
-                      · RMSE: ${metrics.candidate_rmse == null ? '—' : Number(metrics.candidate_rmse).toFixed(3)}
-                      · Выборка: ${metrics.train_samples || '—'} / ${metrics.validation_samples || '—'}
-                      · Train/validation MAE: ${metrics.train_mae == null ? '—' : Number(metrics.train_mae).toFixed(3)} / ${metrics.validation_mae == null ? '—' : Number(metrics.validation_mae).toFixed(3)}
-                      · Overfit: ${metrics.overfit_warning ? 'возможен' : 'не выявлен'} (Δ ${metrics.overfit_gap_mae == null ? '—' : Number(metrics.overfit_gap_mae).toFixed(3)})
-                      <br>${anomalySummary}
-                    </div>
-                  </div>`;
+                    <div class="nevz-ml-history-row">
+                        <time>${formatDate(run.started_at)}</time>
+                        <span class="nevz-ml-history-message">${escapeHtml(run.message || runStatus)}</span>
+                        <span class="nevz-ml-run-status ${statusClass(runStatus)}">${escapeHtml(runStatus)}</span>
+                    </div>`;
             }).join('');
+
+            const versions = (Array.isArray(data.versions) ? data.versions : []).map((version) => {
+                let metrics = {};
+                try {
+                    metrics = typeof version.metrics_json === 'string'
+                        ? JSON.parse(version.metrics_json || '{}')
+                        : (version.metrics_json || {});
+                } catch (_) { metrics = {}; }
+                const anomaly = metrics.anomaly_detection || {};
+                const anomalyRate = Number(anomaly.anomaly_rate);
+                const anomalyText = anomaly.available
+                    ? `Аномалии на holdout: ${Number(anomaly.anomaly_count) || 0}/${Number(anomaly.validation_samples) || 0} (${Number.isFinite(anomalyRate) ? (anomalyRate * 100).toFixed(1) : '—'}%). Это диагностика без размеченных меток, не accuracy.`
+                    : 'Диагностика аномалий недоступна';
+                const versionId = String(version.version || '—');
+                const safeVersion = escapeHtml(versionId);
+                const versionStatus = String(version.status || '—');
+                const isActive = versionStatus === 'active';
+                const canRollback = version.dataset_kind === 'production' && !isActive
+                    && /^[a-zA-Z0-9T:_-]+$/.test(versionId);
+
+                return `
+                    <article class="nevz-ml-training-version">
+                        <div class="nevz-ml-training-version-head">
+                            <div class="nevz-ml-training-version-name">
+                                <b>${safeVersion}</b>
+                                <span class="nevz-ml-version-status ${isActive ? 'is-active' : 'is-idle'}">${escapeHtml(versionStatus)}</span>
+                            </div>
+                            <div class="nevz-ml-training-version-actions">
+                                <span class="nevz-ml-primary-metric">${formatMetric(version.validation_mae)} <small>MAE</small></span>
+                                ${canRollback ? `<button type="button" class="btn btn-ghost btn-sm" data-ml-rollback="${safeVersion}">Восстановить</button>` : ''}
+                            </div>
+                        </div>
+                        <div class="nevz-ml-training-metrics">
+                            <span>Baseline MAE: <b>${formatMetric(metrics.baseline_mae)}</b></span>
+                            <span>RMSE: <b>${formatMetric(metrics.candidate_rmse)}</b></span>
+                            <span>Выборка: <b>${Number(metrics.train_samples) || '—'} / ${Number(metrics.validation_samples) || '—'}</b></span>
+                            <span>Train / validation MAE: <b>${formatMetric(metrics.train_mae)} / ${formatMetric(metrics.validation_mae)}</b></span>
+                            <span>Overfit: <b>${metrics.overfit_warning ? 'возможен' : 'не выявлен'}</b> · Δ ${formatMetric(metrics.overfit_gap_mae)}</span>
+                        </div>
+                        <p class="nevz-ml-anomaly-note">${escapeHtml(anomalyText)}</p>
+                    </article>`;
+            }).join('');
+
+            const activeVersion = escapeHtml(data.active_version || 'Не опубликована');
+            const datasetKind = data.dataset_kind === 'synthetic_demo' ? 'Демо / синтетика' : 'Производственные данные';
+            const datasetSummary = document.getElementById('mlDatasetSummary');
+            if (datasetSummary) {
+                datasetSummary.dataset.datasetKind = datasetKind;
+                const sampleCount = datasetSummary.dataset.sampleCount;
+                datasetSummary.textContent = [datasetKind, sampleCount ? sampleCount + ' образцов' : ''].filter(Boolean).join(' · ');
+                datasetSummary.dataset.state = datasetSummary.dataset.qualityState || 'info';
+            }
+            const latestStatus = String(latest.status || 'Нет запусков');
+            const minSamples = Number(data.min_samples) || 40;
+            const activeVersionRecord = (Array.isArray(data.versions) ? data.versions : [])
+                .find((version) => String(version.status || '').toLowerCase() === 'active')
+                || (Array.isArray(data.versions) ? data.versions[0] : null);
+            let activeMetrics = {};
+            try {
+                const rawMetrics = activeVersionRecord?.metrics_json;
+                activeMetrics = typeof rawMetrics === 'string' ? JSON.parse(rawMetrics || '{}') : (rawMetrics || {});
+            } catch (_) { activeMetrics = {}; }
+            const validationMae = activeVersionRecord?.validation_mae ?? activeMetrics.validation_mae;
+            const validationRmse = activeMetrics.candidate_rmse ?? activeMetrics.validation_rmse;
+            const activeVersionLabel = activeVersionRecord?.version || data.active_version || 'Не опубликована';
+
             host.innerHTML = `
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px;">
-                <div class="card" style="padding:12px;"><small>Активная версия</small><div style="font-size:18px;font-weight:700;">${data.active_version || 'Не опубликована'}</div></div>
-                <div class="card" style="padding:12px;"><small>Тип данных</small><div style="font-size:16px;font-weight:700;">${data.dataset_kind === 'synthetic_demo' ? 'Демо / синтетика' : 'Производственные'}</div></div>
-                <div class="card" style="padding:12px;"><small>Последний запуск</small><div style="font-size:13px;font-weight:700;">${data.last_run_at || 'Ещё не запускалось'}</div></div>
-              </div>
-              <div style="font-size:13px;color:#475569;margin-bottom:10px;">Расписание: ежедневно в 02:00 UTC · следующий запуск: ${data.next_run_at || "—"}. Минимум ${data.min_samples || 40} подтверждённых фактов. Без новых фактов обучение пропускается; демо-версии не заменяют производственную модель.</div>
-              <div style="font-size:13px;margin-bottom:8px;"><b>Последний результат:</b> ${latest.message || 'Нет запусков'}</div>
-              <div style="font-size:13px;margin:12px 0 4px;"><b>История запусков</b></div>
-              ${history || '<div style="color:#64748b;font-size:13px;padding:8px 0;">Запусков пока нет</div>'}
-              <div style="font-size:13px;margin-top:12px;"><b>Версии моделей</b></div>
-              ${versions || '<div style="color:#64748b;font-size:13px;padding:8px 0;">История пока пуста</div>'}
-            `;
+                <div class="nevz-ml-training">
+                    <div class="nevz-ml-training-kpis nv-ml-training-dashboard-kpis">
+                        <article class="nevz-ml-training-kpi"><span class="nevz-ml-kpi-label">Последний запуск</span><strong>${formatDate(data.last_run_at)}</strong><small><span class="nevz-ml-run-status ${statusClass(latestStatus)}">${escapeHtml(latestStatus)}</span></small></article>
+                        <article class="nevz-ml-training-kpi"><span class="nevz-ml-kpi-label">MAE · валидация</span><strong>${formatMetric(validationMae)}</strong><small>Активная версия модели</small></article>
+                        <article class="nevz-ml-training-kpi"><span class="nevz-ml-kpi-label">RMSE · валидация</span><strong>${formatMetric(validationRmse)}</strong><small>Активная версия модели</small></article>
+                        <article class="nevz-ml-training-kpi"><span class="nevz-ml-kpi-label">Production версия</span><strong>${escapeHtml(activeVersionLabel)}</strong><small>${data.active_version ? 'Опубликована' : 'Нет активного production-артефакта'}</small></article>
+                    </div>
+                    <div class="nevz-ml-training-note"><span class="nevz-ml-note-icon" aria-hidden="true">i</span><p>Плановый цикл: ежедневно в 02:00 UTC. Для допуска к обучению требуется минимум ${minSamples} подтверждённых фактов. Если новых фактов недостаточно, запуск пропускается; демо-версии не заменяют производственную модель. Источник: ${escapeHtml(datasetKind)}.</p></div>
+                    <details class="nevz-ml-training-details">
+                        <summary>История запусков и версии моделей <span>До 10 запусков · метрики · откат production</span></summary>
+                        <section class="nevz-ml-training-block">
+                            <div class="nevz-ml-section-heading"><div><h4>Последний результат</h4><p>Состояние и итог последней проверки.</p></div><span class="nevz-ml-run-status ${statusClass(latestStatus)}">${escapeHtml(latestStatus)}</span></div>
+                            <div class="nevz-ml-latest-message">${escapeHtml(latest.message || 'Обучение ещё не запускалось.')}</div>
+                        </section>
+                        <section class="nevz-ml-training-block"><div class="nevz-ml-section-heading"><div><h4>История запусков</h4><p>Последние десять попыток проверки и обучения.</p></div></div><div class="nevz-ml-history">${history || '<div class="nevz-ml-empty">Запусков пока нет.</div>'}</div></section>
+                        <section class="nevz-ml-training-block"><div class="nevz-ml-section-heading"><div><h4>Версии моделей</h4><p>Метрики качества и возможность возврата к предыдущей production-версии.</p></div></div><div class="nevz-ml-training-versions">${versions || '<div class="nevz-ml-empty">История версий пока пуста.</div>'}</div></section>
+                    </details>
+                </div>`;
+            host.querySelectorAll('[data-ml-rollback]').forEach((button) => {
+                button.addEventListener('click', () => this.rollbackModelVersion(button.dataset.mlRollback));
+            });
             this.loadMLObservability('month');
             return data;
         } catch (error) {
-            host.innerHTML = `<div style="color:#b45309;font-size:13px;padding:10px;">Менеджер обучения недоступен: ${String(error.message || error)}</div>`;
+            host.innerHTML = `<div class="nevz-ml-empty is-error" role="alert">Менеджер обучения недоступен: ${escapeHtml(error.message || error)}</div>`;
             return null;
         }
     }
@@ -837,125 +1097,126 @@ export class AIPanel {
             }
             await this.loadTrainingManager();
             await this.checkDataQuality();
+            const modelStatus = await this.getModelStatus();
+            this.renderModelStatus('aiModelStatus', modelStatus);
+            await this.loadFeatureImportance();
             return data;
         } catch (error) {
             if (typeof showNotification === 'function') showNotification('ML Training Manager', error.message || String(error), 'error');
             return { success: false, error: String(error) };
         } finally {
-            if (button) { button.disabled = false; button.textContent = 'Запустить проверку и обучение'; }
+            if (button) { button.disabled = false; button.textContent = 'Проверить и обучить'; }
         }
     }
 
     async checkDataQuality() {
+        const button = document.getElementById('mlDataQualityRefreshBtn');
+        if (button) {
+            button.disabled = true;
+            button.textContent = 'Проверка…';
+        }
         try {
             const res = await authFetch(`${this.API_BASE}/ai/data/quality`);
-            const data = await res.json();
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
             this.lastDataQuality = data;
             this.renderDataQuality('aiDataQualityPanel', data);
-            this.loadTrainingManager();
             return data;
         } catch (e) {
             console.error('data quality', e);
+            this.renderDataQuality('aiDataQualityPanel', {
+                status: 'error',
+                message: e.message || 'Не удалось получить качество данных'
+            });
             if (typeof showNotification === 'function') {
                 showNotification('Данные ML', e.message || String(e), 'error');
             }
             return null;
+        } finally {
+            if (button) {
+                button.disabled = false;
+                button.textContent = 'Проверить данные';
+            }
         }
     }
 
     renderDataQuality(containerId, data) {
         const el = document.getElementById(containerId);
         if (!el) return;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const numeric = (value, digits = 0) => {
+            if (value == null || value === '') return '—';
+            const number = Number(value);
+            return Number.isFinite(number) ? number.toLocaleString('ru-RU', { maximumFractionDigits: digits }) : '—';
+        };
         if (!data || data.status === 'error') {
-            el.innerHTML = `<div style="padding:12px;color:#b91c1c;font-size:13px;">
-                ${data?.message || data?.detail || 'Нет данных'}</div>`;
+            const datasetSummary = document.getElementById('mlDatasetSummary');
+            if (datasetSummary) {
+                datasetSummary.dataset.qualityState = 'error';
+                const parts = [
+                    datasetSummary.dataset.datasetKind || '',
+                    datasetSummary.dataset.sampleCount ? datasetSummary.dataset.sampleCount + ' образцов' : '',
+                    'качество недоступно'
+                ].filter(Boolean);
+                datasetSummary.textContent = parts.join(' · ') || 'Недоступно';
+                datasetSummary.dataset.state = 'error';
+            }
+            el.innerHTML = `<div class="nevz-ai-empty-state is-error" role="alert">${escapeHtml(data?.message || data?.detail || 'Нет данных')}</div>`;
             return;
         }
-        const ready = data.ready_to_train;
-        const color = ready ? '#16a34a' : '#b45309';
+        const ready = data.ready_to_train === true;
+        const datasetSummary = document.getElementById('mlDatasetSummary');
+        if (datasetSummary) {
+            const sampleCount = Number(data.trainable_samples) || 0;
+            datasetSummary.dataset.sampleCount = sampleCount.toLocaleString('ru-RU');
+            datasetSummary.dataset.qualityState = ready ? 'success' : 'warning';
+            const parts = [
+                datasetSummary.dataset.datasetKind || '',
+                datasetSummary.dataset.sampleCount + ' образцов'
+            ].filter(Boolean);
+            datasetSummary.textContent = parts.join(' · ');
+            datasetSummary.dataset.state = ready ? 'success' : 'warning';
+        }
         const skipped = data.skipped || {};
-        const ds = data.delay_stats || {};
+        const delayStats = data.delay_stats || {};
+        const skippedHtml = Object.entries(skipped).map(([key, value]) => `
+            <span class="nevz-ai-quality-skip"><b>${escapeHtml(key)}</b><span>${numeric(value)}</span></span>`).join('');
+        const hasDelayStats = delayStats.mean != null || delayStats.median != null;
         el.innerHTML = `
-          <div style="padding:12px 14px;font-size:13px;line-height:1.45;">
-            <div style="font-weight:600;margin-bottom:8px;color:${color}">
-              ${ready ? '✓ Можно обучать модель' : '⚠ Мало фактов для обучения'}
-            </div>
-            <div>Всего операций: <b>${data.total_operations ?? '—'}</b></div>
-            <div>Completed: <b>${data.completed ?? '—'}</b>
-                · с actual_end: <b>${data.completed_with_actual_end ?? '—'}</b></div>
-            <div>Образцов для ML: <b>${data.trainable_samples ?? 0}</b>
-                (нужно ≥ ${data.min_samples_recommended ?? 20})</div>
-            ${ds.mean != null ? `<div>Задержка: mean=${ds.mean} · median=${ds.median}
-                · &gt;0: ${ds.positive_delay_count} · ≤0: ${ds.zero_or_early_count}</div>` : ''}
-            <div style="margin-top:6px;color:#64748b;font-size:12px;">
-              Пропуски: ${Object.entries(skipped).map(([k,v]) => k+'='+v).join(', ') || '—'}
-            </div>
-            <div style="margin-top:8px;color:#475569;font-size:12px;">${data.message || ''}</div>
-          </div>`;
+            <div class="nevz-ai-quality-panel ${ready ? 'is-ready' : 'is-not-ready'}">
+                <div class="nevz-ai-quality-heading">
+                    <div><span class="nevz-ai-quality-eyebrow">ПРОВЕРКА ДАННЫХ</span>
+                        <strong>${ready ? 'Можно обучать модель' : 'Недостаточно подтверждённых фактов'}</strong></div>
+                    <span class="nevz-ai-quality-state">${ready ? 'Готово' : 'Ожидание данных'}</span>
+                </div>
+                <div class="nevz-ai-quality-grid">
+                    <article><span>Всего операций</span><strong>${numeric(data.total_operations)}</strong></article>
+                    <article><span>Завершено</span><strong>${numeric(data.completed)}</strong></article>
+                    <article><span>С actual_end</span><strong>${numeric(data.completed_with_actual_end)}</strong></article>
+                    <article><span>Образцов для ML</span><strong>${numeric(data.trainable_samples)}</strong><small>Нужно ≥ ${numeric(data.min_samples_recommended ?? 20)}</small></article>
+                </div>
+                ${hasDelayStats ? `
+                    <div class="nevz-ai-quality-delay">
+                        <span>Задержка: mean <b>${numeric(delayStats.mean, 2)}</b></span>
+                        <span>median <b>${numeric(delayStats.median, 2)}</b></span>
+                        <span>Позже срока <b>${numeric(delayStats.positive_delay_count)}</b></span>
+                        <span>В срок / раньше <b>${numeric(delayStats.zero_or_early_count)}</b></span>
+                    </div>` : ''}
+                <div class="nevz-ai-quality-skipped">
+                    <span class="nevz-ai-quality-caption">Причины исключения записей</span>
+                    <div>${skippedHtml || '<span class="nevz-ai-quality-skip">Пропусков нет</span>'}</div>
+                </div>
+                ${data.message ? `<p class="nevz-ai-quality-message">${escapeHtml(data.message)}</p>` : ''}
+                ${data.db_path ? `<div class="nevz-ai-quality-source"><span>База данных</span><code>${escapeHtml(data.db_path)}</code></div>` : ''}
+            </div>`;
     }
 
-
     async trainDelayModel() {
-        if (this.trainingInProgress) {
-            console.warn('Обучение уже выполняется');
-            return { success: false, error: 'busy' };
-        }
-        this.trainingInProgress = true;
-        try {
-            if (typeof showLoading === 'function') showLoading('Синхронизация фактов и обучение...');
-
-            const q = await this.checkDataQuality();
-            if (q && q.ready_to_train === false) {
-                if (typeof showNotification === 'function') {
-                    showNotification(
-                        'Обучение',
-                        q.message || `Мало данных (${q.trainable_samples || 0}). Нужно ≥ 20 completed с actual_end.`,
-                        'warning'
-                    );
-                }
-                return { success: false, analysis: q };
-            }
-
-            await authFetch(`${this.API_BASE}/ai/sync-training-data`, { method: 'POST' });
-
-            const res = await authFetch(`${this.API_BASE}/ai/train/delay-model-from-db`, { method: 'POST' });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok || data.success === false) {
-                const msg = data.detail || data.message || data.error || `HTTP ${res.status}`;
-                if (typeof showNotification === 'function') showNotification('Обучение', msg, 'error');
-                if (data.analysis) this.renderDataQuality('aiDataQualityPanel', data.analysis);
-                return { success: false, ...data };
-            }
-
-            if (typeof showNotification === 'function') {
-                showNotification(
-                    'Обучение',
-                    `Модель обучена на ${data.samples || data.analysis?.trainable_samples || 'N'} фактах`,
-                    'success'
-                );
-            }
-
-            try {
-                const ex = await authFetch(`${this.API_BASE}/ai/explain/feature-importance`);
-                if (ex.ok) {
-                    this.lastExplanation = await ex.json();
-                    if (typeof this.renderFeatureImportance === 'function') {
-                        this.renderFeatureImportance('aiExplainPanel', this.lastExplanation);
-                    }
-                }
-            } catch (_) {}
-
-            return { success: true, ...data };
-        } catch (e) {
-            console.error(e);
-            if (typeof showNotification === 'function') {
-                showNotification('Обучение', e.message || String(e), 'error');
-            }
-            return { success: false, error: String(e) };
-        } finally {
-            this.trainingInProgress = false;
-            if (typeof hideLoading === 'function') hideLoading();
-        }
+        // Один безопасный путь обучения для всех кнопок:
+        // versioned manager, chronological holdout, dataset_kind и отдельные артефакты demo.
+        return this.runManagedTraining();
     }
 
     /**
@@ -965,19 +1226,30 @@ export class AIPanel {
         try {
             const response = await fetchWithRetry(
                 `${this.API_BASE}/ai/models/status`,
-                { timeout: 5000 },
-                5,
-                1200
+                { timeout: 6000 },
+                1,
+                0
             );
-            if (!response.ok) return this.getDefaultModelStatus();
-            return await response.json();
+            if (!response.ok) {
+                const detail = await response.text().catch(() => '');
+                return {
+                    ...this.getDefaultModelStatus(),
+                    status_available: false,
+                    status_error: `API ${response.status}${detail ? ': ' + detail.slice(0, 400) : ''}`
+                };
+            }
+            return { ...(await response.json()), status_available: true };
         } catch (error) {
-            console.warn('[AI Panel] Статус моделей недоступен, fallback:', error.message);
-            return this.getDefaultModelStatus();
+            console.warn('[AI Panel] Статус моделей недоступен:', error.message);
+            return {
+                ...this.getDefaultModelStatus(),
+                status_available: false,
+                status_error: error.message || 'Не удалось получить статус моделей'
+            };
         }
     }
 
-        /**
+    /**
      * Ожидание готовности сервера перед первым запросом
      */
         async waitForServer(maxWaitMs = 15000) {
@@ -1001,9 +1273,12 @@ export class AIPanel {
 
     getDefaultModelStatus() {
         return {
+            status_available: false,
+            ml_runtime_available: false,
             predictor_available: false,
             delay_model_loaded: false,
-            anomaly_model_loaded: false
+            anomaly_model_loaded: false,
+            rule_anomaly_detector_available: false
         };
     }
 
@@ -1014,9 +1289,9 @@ export class AIPanel {
         try {
             const response = await fetchWithRetry(
                 `${this.API_BASE}/ai/status`,
-                { timeout: 5000 },
-                5,
-                1200
+                { timeout: 6000 },
+                1,
+                0
             );
             if (!response.ok) return null;
             return await response.json();
@@ -1031,382 +1306,533 @@ export class AIPanel {
     renderSystemStatus(containerId, engineStatus, modelStatus) {
         const container = document.getElementById(containerId);
         if (!container) return;
-
-        const engineOk = engineStatus?.status === 'ok';
-        const engineColor = engineOk ? '#22c55e' : '#ef4444';
-        const predictorOk = modelStatus?.predictor_available;
-        const predictorColor = predictorOk ? '#22c55e' : '#f59e0b';
-        const planDays = engineStatus?.engine?.project_duration_days;
-
+        const engineReady = engineStatus?.status === 'ok';
+        const predictorReady = modelStatus?.predictor_available === true;
+        const planDuration = engineStatus?.engine?.project_duration_days;
+        const planHours = planDuration == null || !Number.isFinite(Number(planDuration))
+            ? null : Number(planDuration) * 8;
+        const formattedDuration = planHours == null
+            ? null : planHours.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
+        const formattedShifts = planHours == null
+            ? null : (planHours / 8).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+        const moduleLabels = {
+            scheduler: 'Планировщик',
+            resource_optimizer: 'Оптимизатор ресурсов',
+            rule_anomaly_detector: 'Контроль отклонений',
+            bottleneck_analyzer: 'Узкие места',
+            dependency_gap_detector: 'Поиск разрывов',
+            dependency_gap_bridger: 'Связывание цепочек',
+            critical_path_finder: 'Критический путь',
+            gantt_consistency_analyzer: 'Проверка Ганта',
+            ml_predictor: 'ML Predictor',
+            ml_delay_model: 'Модель задержек',
+            ml_anomaly_model: 'Isolation Forest',
+            scenario_simulator: 'Симулятор «что если»',
+            versioned_ml_training: 'Версионное ML-обучение',
+            ml_prediction_feedback: 'Журнал прогнозов и фактов'
+        };
+        const modules = engineStatus?.engine?.modules || {};
+        const moduleEntries = Object.entries(modules);
+        const moduleHtml = moduleEntries.length ? `
+            <section class="nevz-ai-engine-modules" aria-label="Подключённые модули AI Engine">
+                <div class="nevz-ai-engine-modules-head"><strong>Компоненты AI Engine</strong><span>${moduleEntries.filter(([, item]) => item?.available).length}/${moduleEntries.length} готовы</span></div>
+                <div class="nevz-ai-engine-module-grid">
+                    ${moduleEntries.map(([key, item]) => {
+                        const available = item?.available === true;
+                        return `<span class="nevz-ai-engine-module ${available ? 'is-ready' : 'is-missing'}"><i aria-hidden="true"></i>${moduleLabels[key] || key}</span>`;
+                    }).join('')}
+                </div>
+            </section>` : '';
         container.innerHTML = `
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <div style="flex:1;min-width:100px;background:${engineColor}08;border:1px solid ${engineColor}30;border-radius:8px;padding:8px 10px;text-align:center;">
-                    <div style="font-size:11px;color:#64748b;margin-bottom:2px;">🤖 AI Engine</div>
-                    <div style="font-size:13px;font-weight:700;color:${engineColor};">${engineOk ? 'Работает' : 'Нет'}</div>
-                </div>
-                <div style="flex:1;min-width:100px;background:${predictorColor}08;border:1px solid ${predictorColor}30;border-radius:8px;padding:8px 10px;text-align:center;">
-                    <div style="font-size:11px;color:#64748b;margin-bottom:2px;">🧠 ML</div>
-                    <div style="font-size:13px;font-weight:700;color:${predictorColor};">${predictorOk ? 'Готовы' : 'Нет'}</div>
-                </div>
-                ${planDays != null ? `
-                <div style="flex:1;min-width:100px;background:#eff6ff;border:1px solid #0961f630;border-radius:8px;padding:8px 10px;text-align:center;">
-                    <div style="font-size:11px;color:#64748b;margin-bottom:2px;">📅 План</div>
-                    <div style="font-size:13px;font-weight:700;color:#0961f6;">${planDays.toFixed(1)} дн</div>
-                </div>
-                ` : ''}
+            <div class="nevz-ai-system-status">
+                <article class="nevz-ai-system-status-card ${engineReady ? 'is-online' : 'is-offline'}">
+                    <span class="nevz-ai-system-status-icon" aria-hidden="true">◉</span>
+                    <div><span>AI Engine</span><strong>${engineReady ? 'Работает' : 'Недоступен'}</strong></div>
+                </article>
+                <article class="nevz-ai-system-status-card ${predictorReady ? 'is-online' : 'is-idle'}">
+                    <span class="nevz-ai-system-status-icon" aria-hidden="true">◎</span>
+                    <div><span>ML Predictor</span><strong>${predictorReady ? 'Готов к прогнозу' : 'Runtime недоступен'}</strong></div>
+                </article>
+                ${formattedDuration != null ? `
+                    <article class="nevz-ai-system-status-card is-plan">
+                        <span class="nevz-ai-system-status-icon" aria-hidden="true">◷</span>
+                        <div><span>Плановая длительность CPM</span><strong>${formattedDuration} ч</strong><small>${formattedShifts} смены по 8 ч</small></div>
+                    </article>` : ''}
             </div>
-        `;
+            ${moduleHtml}`;
     }
 
     renderCriticalPathChart(containerId, plan) {
         const container = document.getElementById(containerId);
         if (!container) return;
-    
-        const ids = plan?.critical_path_ids || [];
-        const tasks = plan?.tasks || [];
-        const byId = Object.fromEntries(tasks.map(t => [t.id, t]));
-    
+
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const ids = Array.isArray(plan?.critical_path_ids) ? plan.critical_path_ids : [];
+        const tasks = Array.isArray(plan?.tasks) ? plan.tasks : [];
+        const byId = new Map(tasks.map((task) => [String(task.id), task]));
+
         if (!ids.length) {
-            container.innerHTML = `
-                <div style="padding:16px;color:#6b7280;font-size:13px;text-align:center;">
-                    Запустите AI для построения критического пути
-                </div>`;
+            container.innerHTML = '<div class="nevz-ai-empty-state">Запустите AI для построения критического пути.</div>';
             return;
         }
-    
+
         const top = ids.slice(0, 15);
         const rest = ids.slice(15);
-        let duration = plan.total_duration_days ?? plan.project_duration_days ?? '—';
-        if (typeof duration === 'number' && !isNaN(duration)) {
-            duration = Math.round(duration * 100) / 100; // 7.49, не 7.48749...
-        }
-    
-        const row = (id) => {
-            const t = byId[id] || {};
-            const name = t.name || id;
-            const dur = t.duration_days ?? t.duration ?? '—';
-            const opNum = String(id).replace(/^T/i, '');
+        const hoursPerShift = Number(plan?.hours_per_workday || plan?.hours_per_shift) > 0
+            ? Number(plan.hours_per_workday || plan.hours_per_shift) : 8;
+        const rawDurationHours = plan?.total_duration_hours
+            ?? ((plan?.total_duration_days ?? plan?.project_duration_days) != null
+                ? Number(plan.total_duration_days ?? plan.project_duration_days) * hoursPerShift
+                : null);
+        const duration = rawDurationHours == null || !Number.isFinite(Number(rawDurationHours))
+            ? '—' : Number(rawDurationHours).toLocaleString('ru-RU', { maximumFractionDigits: 1 });
+        const formatOperation = (id) => {
+            const task = byId.get(String(id)) || {};
+            const name = task.name || id;
+            const durationHours = task.duration_hours != null
+                ? Number(task.duration_hours)
+                : Number(task.duration_days ?? task.duration ?? NaN) * hoursPerShift;
+            const durationLabel = Number.isFinite(durationHours) && durationHours >= 0
+                ? `${durationHours.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ч · ${(durationHours / hoursPerShift).toLocaleString('ru-RU', { maximumFractionDigits: 2 })} см.`
+                : '—';
+            const operationNumber = String(id).replace(/^T/i, '');
             return `
-                <div style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid #fecaca;cursor:pointer;background:#fff;"
-                     onmouseover="this.style.background='#fef2f2'"
-                     onmouseout="this.style.background='#fff'"
-                     onclick="window.goToOperation && window.goToOperation('${opNum}')">
-                    <span style="font-weight:700;color:#dc2626;min-width:48px;font-size:12px;">${id}</span>
-                    <span style="flex:1;font-size:12px;color:#111827;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${name}</span>
-                    <span style="font-size:11px;color:#64748b;">${typeof dur === 'number' ? dur.toFixed(2) : dur} дн</span>
-                </div>`;
+                <button type="button" class="nevz-ai-critical-row" data-operation-number="${escapeHtml(operationNumber)}">
+                    <span class="nevz-ai-critical-id">#${escapeHtml(id)}</span>
+                    <span class="nevz-ai-critical-name">${escapeHtml(name)}</span>
+                    <span class="nevz-ai-critical-duration">${durationLabel}</span>
+                    <span class="nevz-ai-critical-arrow" aria-hidden="true">→</span>
+                </button>`;
         };
-    
         container.innerHTML = `
-            <div style="font-size:12px;color:#64748b;margin-bottom:8px;">
-                <b>${ids.length}</b> крит. · <b>${duration}</b> дн.
-                <span style="color:#94a3b8;margin-left:6px;">клик → Операции</span>
+            <div class="nevz-ai-critical-summary">
+                <div><strong>${ids.length.toLocaleString('ru-RU')}</strong><span>критических операций</span></div>
+                <div><strong>${duration} ч</strong><span>рабочих часов · 8-часовая смена</span></div>
+                <span class="nevz-ai-critical-hint">Сменный эквивалент рассчитан по норме 8 ч; фактические интервалы проверяются по календарю смен</span>
             </div>
-            <div style="max-height:300px;overflow-y:auto;border:1px solid #fecaca;border-radius:8px;">
-                ${top.map(row).join('')}
+            <div class="nevz-ai-critical-list">
+                ${top.map(formatOperation).join('')}
                 ${rest.length ? `
-                    <details>
-                        <summary style="padding:8px 10px;cursor:pointer;font-size:12px;color:#64748b;background:#fef2f2;">
-                            Ещё ${rest.length}…
-                        </summary>
-                        ${rest.map(row).join('')}
+                    <details class="nevz-ai-critical-more">
+                        <summary>Показать ещё ${rest.length.toLocaleString('ru-RU')} операций</summary>
+                        <div class="nevz-ai-critical-rest">${rest.map(formatOperation).join('')}</div>
                     </details>` : ''}
             </div>`;
+        container.querySelectorAll('.nevz-ai-critical-row').forEach((button) => {
+            button.addEventListener('click', () => {
+                if (typeof window.goToOperation === 'function') {
+                    window.goToOperation(button.dataset.operationNumber);
+                }
+            });
+        });
     }
 
-    /**
-     * Рендер анализа узких мест
-     */
     renderBottleneckAnalysis(containerId, bottlenecks) {
         const container = document.getElementById(containerId);
         if (!container) return;
-    
-        if (!bottlenecks || !bottlenecks.length) {
-            container.innerHTML = `<div style="text-align:center;padding:24px;color:#6b7280;">Узких мест не обнаружено</div>`;
+
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        if (!Array.isArray(bottlenecks) || !bottlenecks.length) {
+            container.innerHTML = '<div class="nevz-ai-empty-state">Узких мест не обнаружено.</div>';
             return;
         }
-    
+
         const severityOrder = { critical: 0, high: 1, medium: 2, low: 3 };
-        const severityColors = { critical: '#dc2626', high: '#ef4444', medium: '#f59e0b', low: '#0961f6' };
         const severityLabels = { critical: 'Критический', high: 'Высокий', medium: 'Средний', low: 'Низкий' };
-    
-        const sorted = [...bottlenecks].sort(
-            (a, b) => (severityOrder[a.severity] ?? 9) - (severityOrder[b.severity] ?? 9)
+        const sorted = [...bottlenecks].sort((a, b) =>
+            (severityOrder[String(a.severity || 'medium').toLowerCase()] ?? 9)
+            - (severityOrder[String(b.severity || 'medium').toLowerCase()] ?? 9)
         );
-    
-        const counts = {};
-        sorted.forEach(b => {
-            const s = b.severity || 'medium';
-            counts[s] = (counts[s] || 0) + 1;
+        const counts = { critical: 0, high: 0, medium: 0, low: 0 };
+        sorted.forEach((item) => {
+            const severity = String(item.severity || 'medium').toLowerCase();
+            if (Object.prototype.hasOwnProperty.call(counts, severity)) counts[severity] += 1;
         });
-    
-        const rows = sorted.map((bn, i) => {
-            const sev = bn.severity || 'medium';
-            const color = severityColors[sev] || '#6b7280';
-            const label = severityLabels[sev] || sev;
-            const name = bn.task_name || bn.brigade_name || bn.task_id || `Пункт ${i + 1}`;
-            const msg = (bn.message || bn.reason || '—').replace(/"/g, '&quot;');
-            const sug = (bn.suggestion || '—').replace(/"/g, '&quot;');
+
+        const rows = sorted.map((item, index) => {
+            const rawSeverity = String(item.severity || 'medium').toLowerCase();
+            const severity = Object.prototype.hasOwnProperty.call(severityLabels, rawSeverity) ? rawSeverity : 'medium';
             const payload = encodeURIComponent(JSON.stringify({
-                severity: sev,
-                name: name,
-                message: bn.message || bn.reason || '',
-                suggestion: bn.suggestion || '',
-                task_id: bn.task_id || '',
-                type: bn.type || '',
-                brigade_id: bn.brigade_id || ''
+                severity,
+                name: item.task_name || item.brigade_name || item.task_id || `Пункт ${index + 1}`,
+                message: item.message || item.reason || '',
+                suggestion: item.suggestion || '',
+                task_id: item.task_id || '',
+                type: item.type || '',
+                brigade_id: item.brigade_id || ''
             }));
-    
             return `
-                <tr data-sev="${sev}" style="border-bottom:1px solid #e5e7eb;cursor:pointer;"
-                    onclick="window.showBottleneckDetail && window.showBottleneckDetail(decodeURIComponent('${payload}'))">
-                    <td style="padding:8px 10px;white-space:nowrap;">
-                        <span style="background:${color};color:#fff;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">${label}</span>
-                    </td>
-                    <td style="padding:8px 10px;font-weight:600;max-width:160px;">${name}</td>
-                    <td style="padding:8px 10px;color:#4b5563;font-size:12px;">${msg}</td>
-                    <td style="padding:8px 10px;color:#0961f6;font-size:12px;">${sug}</td>
+                <tr class="nevz-ai-bottleneck-row" data-severity="${severity}"
+                    data-bottleneck="${escapeHtml(payload)}" tabindex="0" role="button"
+                    aria-label="Открыть подробности: ${escapeHtml(item.task_name || item.brigade_name || item.task_id || `Пункт ${index + 1}`)}">
+                    <td><span class="nevz-ai-severity is-${severity}">${severityLabels[severity]}</span></td>
+                    <td class="nevz-ai-bottleneck-name">${escapeHtml(item.task_name || item.brigade_name || item.task_id || `Пункт ${index + 1}`)}</td>
+                    <td class="nevz-ai-bottleneck-message">${escapeHtml(item.message || item.reason || '—')}</td>
+                    <td class="nevz-ai-bottleneck-suggestion">${escapeHtml(item.suggestion || '—')}</td>
                 </tr>`;
         }).join('');
-    
+
+        const filters = ['all', 'critical', 'high', 'medium', 'low']
+            .filter((severity) => severity === 'all' || counts[severity] > 0)
+            .map((severity) => {
+                const label = severity === 'all' ? 'Все' : severityLabels[severity];
+                const count = severity === 'all' ? sorted.length : counts[severity];
+                return `
+                    <button type="button" class="nevz-ai-bottleneck-filter ${severity === 'all' ? 'is-active' : ''}"
+                        data-severity-filter="${severity}" aria-pressed="${severity === 'all' ? 'true' : 'false'}">
+                        ${label} <span>${count}</span>
+                    </button>`;
+            }).join('');
+
         container.innerHTML = `
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-                <button data-sev="all" class="bn-filter"
-                    style="padding:4px 10px;border-radius:12px;border:1px solid #e5e7eb;background:#111827;color:#fff;font-size:11px;cursor:pointer;">
-                    Все (${sorted.length})
-                </button>
-                ${['critical','high','medium','low'].filter(s => counts[s]).map(s => `
-                    <button data-sev="${s}" class="bn-filter"
-                        style="padding:4px 10px;border-radius:12px;border:1px solid #e5e7eb;background:#fff;font-size:11px;cursor:pointer;">
-                        ${severityLabels[s]} (${counts[s]})
-                    </button>`).join('')}
+            <div class="nevz-ai-bottleneck-toolbar">
+                <div><strong>${sorted.length.toLocaleString('ru-RU')}</strong><span>выявленных узких мест</span></div>
+                <div class="nevz-ai-bottleneck-filters" role="group" aria-label="Фильтр по уровню критичности">${filters}</div>
             </div>
-            <div style="overflow:auto;max-height:360px;">
-                <table style="width:100%;border-collapse:collapse;font-size:13px;">
-                    <thead>
-                        <tr style="background:#f8fafc;text-align:left;position:sticky;top:0;">
-                            <th style="padding:8px 10px;color:#64748b;">Уровень</th>
-                            <th style="padding:8px 10px;color:#64748b;">Объект</th>
-                            <th style="padding:8px 10px;color:#64748b;">Проблема</th>
-                            <th style="padding:8px 10px;color:#64748b;">Рекомендация</th>
-                        </tr>
-                    </thead>
+            <div class="nevz-ai-bottleneck-table-wrap">
+                <table class="nevz-ai-bottleneck-table">
+                    <thead><tr><th>Уровень</th><th>Объект</th><th>Проблема</th><th>Рекомендация</th></tr></thead>
                     <tbody>${rows}</tbody>
                 </table>
             </div>`;
-    
-        container.querySelectorAll('.bn-filter').forEach(btn => {
-            btn.onclick = (e) => {
-                e.stopPropagation();
-                const sev = btn.dataset.sev;
-                container.querySelectorAll('.bn-filter').forEach(b => {
-                    b.style.background = b === btn ? '#111827' : '#fff';
-                    b.style.color = b === btn ? '#fff' : '#111';
+
+        container.querySelectorAll('[data-severity-filter]').forEach((button) => {
+            button.addEventListener('click', () => {
+                const selected = button.dataset.severityFilter;
+                container.querySelectorAll('[data-severity-filter]').forEach((filter) => {
+                    const active = filter === button;
+                    filter.classList.toggle('is-active', active);
+                    filter.setAttribute('aria-pressed', active ? 'true' : 'false');
                 });
-                container.querySelectorAll('tbody tr').forEach(tr => {
-                    tr.style.display = (sev === 'all' || tr.dataset.sev === sev) ? '' : 'none';
+                container.querySelectorAll('.nevz-ai-bottleneck-row').forEach((row) => {
+                    row.hidden = selected !== 'all' && row.dataset.severity !== selected;
                 });
-            };
+            });
+        });
+
+        const openDetails = (row) => {
+            try {
+                const payload = decodeURIComponent(row.dataset.bottleneck || '');
+                if (typeof window.showBottleneckDetail === 'function') {
+                    window.showBottleneckDetail(payload);
+                }
+            } catch (error) {
+                console.warn('Не удалось открыть сведения об узком месте:', error);
+            }
+        };
+        container.querySelectorAll('.nevz-ai-bottleneck-row').forEach((row) => {
+            row.addEventListener('click', () => openDetails(row));
+            row.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    openDetails(row);
+                }
+            });
         });
     }
+
     renderGaps(containerId, gapsReport, bridge) {
-        const el = document.getElementById(containerId);
-        if (!el) return;
-        const gaps = gapsReport?.gaps || [];
-        const proposals = bridge?.proposals || [];
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const gaps = Array.isArray(gapsReport?.gaps) ? gapsReport.gaps : [];
+        const proposals = Array.isArray(bridge?.proposals) ? bridge.proposals : [];
+        const autoApply = Array.isArray(bridge?.auto_apply) ? bridge.auto_apply : [];
+
         if (!gaps.length && !proposals.length) {
-          el.innerHTML = `<div style="padding:16px;color:#16a34a;font-size:13px;">Разрывов не найдено</div>`;
-          return;
+            container.innerHTML = '<div class="nevz-ai-empty-state is-success">Разрывов цепочки не найдено.</div>';
+            return;
         }
-        const gapRows = gaps.slice(0, 40).map(g => `
-          <div style="padding:8px 10px;border-bottom:1px solid #fee2e2;font-size:12px;cursor:pointer;"
-               onclick="window.goToOperation&&window.goToOperation('${g.op_number||''}')">
-            <b style="color:#dc2626;">${g.type}</b> · #${g.op_number||'—'} ${g.name||''}
-            <div style="color:#64748b;">${g.message||''}</div>
-          </div>`).join('');
-          const propRows = proposals.slice(0, 40).map((p, idx) => {
-            const payload = encodeURIComponent(JSON.stringify(p));
+
+        const gapRows = gaps.slice(0, 40).map((gap, index) => {
+            const operationNumber = String(gap.op_number ?? '').trim();
+            const hasOperation = operationNumber.length > 0;
             return `
-            <div class="bridge-proposal-card" style="padding:8px;border-bottom:1px solid #e2e8f0;font-size:12px;">
-              <div style="display:flex;gap:8px;align-items:flex-start;">
-                <input type="checkbox" class="bridge-check"
-                  data-from="${p.from}" data-to="${p.to}"
-                  style="margin-top:3px;">
-                <div style="flex:1;">
-                  <div style="font-weight:600;">#${p.from} → #${p.to}
-                    <span style="color:#0961f6;">${Math.round((p.confidence||0)*100)}%</span>
-                  </div>
-                  <div style="color:#64748b;">${(p.reasons||[]).join(' · ')}</div>
-                  <button type="button"
-                    style="margin-top:4px;font-size:11px;padding:4px 8px;border-radius:6px;border:1px solid #0961f6;background:#eff6ff;cursor:pointer;"
-                    onclick='event.stopPropagation();window.applyBridgeLink&&window.applyBridgeLink(JSON.parse(decodeURIComponent("${payload}")))'>
-                    Применить
-                  </button>
-                </div>
-              </div>
+                <article class="nevz-ai-gap-item">
+                    <div class="nevz-ai-gap-item-copy">
+                        <strong>${escapeHtml(gap.type || 'Разрыв зависимости')}</strong>
+                        <span>${hasOperation ? '#' + escapeHtml(operationNumber) : 'Операция не определена'}</span>
+                    </div>
+                    <div class="nevz-ai-gap-name">${escapeHtml(gap.name || `Пункт ${index + 1}`)}</div>
+                    <p>${escapeHtml(gap.message || 'Описание отсутствует')}</p>
+                    ${hasOperation ? `<button type="button" class="nevz-ai-gap-open" data-operation-number="${escapeHtml(operationNumber)}">Открыть операцию</button>` : ''}
+                </article>`;
+        }).join('');
+
+        const proposalRows = proposals.slice(0, 40).map((proposal) => {
+            const from = String(proposal.from ?? '');
+            const to = String(proposal.to ?? '');
+            const confidenceValue = Number(proposal.confidence);
+            const confidence = Number.isFinite(confidenceValue)
+                ? Math.max(0, Math.min(100, Math.round(confidenceValue * 100))) : 0;
+            const reasons = Array.isArray(proposal.reasons) ? proposal.reasons : [];
+            const payload = encodeURIComponent(JSON.stringify(proposal));
+            return `
+                <article class="nevz-ai-proposal-card">
+                    <label class="nevz-ai-proposal-select">
+                        <input type="checkbox" class="bridge-check" data-from="${escapeHtml(from)}" data-to="${escapeHtml(to)}">
+                        <span class="nevz-ai-proposal-route">#${escapeHtml(from)} <span aria-hidden="true">→</span> #${escapeHtml(to)}</span>
+                        <span class="nevz-ai-proposal-confidence">${confidence}%</span>
+                    </label>
+                    <p>${escapeHtml(reasons.join(' · ') || 'Причины связи не указаны')}</p>
+                    <button type="button" class="btn btn-outline btn-sm nevz-ai-proposal-apply"
+                        data-proposal-payload="${escapeHtml(payload)}">Применить связь</button>
+                </article>`;
+        }).join('');
+
+        const gapTotal = Number(gapsReport?.total);
+        const displayedGapTotal = Number.isFinite(gapTotal) ? gapTotal : gaps.length;
+        container.innerHTML = `
+            <div class="nevz-ai-gaps-summary">
+                <span>Разрывов: <strong>${displayedGapTotal.toLocaleString('ru-RU')}</strong></span>
+                <span>Предложений: <strong>${proposals.length.toLocaleString('ru-RU')}</strong></span>
+                <span>Автоприменено: <strong>${autoApply.length.toLocaleString('ru-RU')}</strong></span>
+            </div>
+            <div class="nevz-ai-gaps-grid">
+                <section class="nevz-ai-gaps-column is-gaps">
+                    <header><div><h4>Разрывы цепочки</h4><p>Операции с неполной связностью графа</p></div></header>
+                    <div class="nevz-ai-gaps-list">${gapRows || '<div class="nevz-ai-empty-state">Разрывов нет.</div>'}</div>
+                </section>
+                <section class="nevz-ai-gaps-column is-proposals">
+                    <header>
+                        <div><h4>Предложенные связи</h4><p>Проверьте пары операций перед применением</p></div>
+                        <span class="nevz-ai-proposal-count">${proposals.length}</span>
+                    </header>
+                    <div class="nevz-ai-proposals-toolbar">
+                        <button type="button" class="btn btn-ghost btn-sm" data-bridge-action="select-all">Выбрать все</button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-bridge-action="clear">Снять выбор</button>
+                        <button type="button" class="btn btn-outline btn-sm" data-bridge-action="apply-selected">Применить выбранные</button>
+                        <button type="button" class="btn btn-primary btn-sm" data-bridge-action="apply-all">Применить все</button>
+                    </div>
+                    <div class="nevz-ai-proposals-list">${proposalRows || '<div class="nevz-ai-empty-state">Предложений нет.</div>'}</div>
+                </section>
             </div>`;
-          }).join('');
-        el.innerHTML = `
-          <div style="font-size:12px;color:#64748b;margin-bottom:8px;">
-            Разрывов: <b>${gapsReport?.total ?? gaps.length}</b> · предложений: <b>${proposals.length}</b>
-            · авто: <b>${(bridge?.auto_apply||[]).length}</b>
-          </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-            <div style="border:1px solid #fecaca;border-radius:8px;max-height:280px;overflow:auto;">
-              <div style="padding:8px;background:#fef2f2;font-weight:600;font-size:12px;">Разрывы</div>
-              ${gapRows || '—'}
-            </div>
-            <div style="border:1px solid #bfdbfe;border-radius:8px;max-height:280px;overflow:auto;">
-              <div style="padding:8px;background:#eff6ff;font-weight:600;font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;">
-                <span>Предложенные связи</span>
-                <span style="display:flex;flex-wrap:wrap;gap:6px;">
-                    <button type="button" class="btn btn-outline btn-sm"
-                    onclick="window.selectAllBridgeChecks(true)">Выбрать все</button>
-                    <button type="button" class="btn btn-outline btn-sm"
-                    onclick="window.selectAllBridgeChecks(false)">Снять</button>
-                    <button type="button" class="btn btn-primary btn-sm"
-                    onclick="window.applySelectedBridgeLinks&&window.applySelectedBridgeLinks()">Применить выбранные</button>
-                    <button type="button" class="btn btn-primary btn-sm"
-                    onclick="window.applyAllBridgeLinks&&window.applyAllBridgeLinks()">Применить все</button>
-                </span>
-                </div>
-                ${propRows || '—'}
-            </div>
-          </div>`;
-      }
-      
-    /**
-     * Рендер сводки плана
-     */
+
+        container.querySelectorAll('.nevz-ai-gap-open').forEach((button) => {
+            button.addEventListener('click', () => {
+                if (typeof window.goToOperation === 'function') {
+                    window.goToOperation(button.dataset.operationNumber);
+                }
+            });
+        });
+        container.querySelectorAll('.nevz-ai-proposal-apply').forEach((button) => {
+            button.addEventListener('click', () => {
+                try {
+                    const proposal = JSON.parse(decodeURIComponent(button.dataset.proposalPayload || ''));
+                    if (typeof window.applyBridgeLink === 'function') window.applyBridgeLink(proposal);
+                } catch (error) {
+                    console.warn('Не удалось применить предложенную связь:', error);
+                }
+            });
+        });
+        container.querySelectorAll('[data-bridge-action]').forEach((button) => {
+            button.addEventListener('click', () => {
+                const action = button.dataset.bridgeAction;
+                if (action === 'select-all' && typeof window.selectAllBridgeChecks === 'function') {
+                    window.selectAllBridgeChecks(true);
+                } else if (action === 'clear' && typeof window.selectAllBridgeChecks === 'function') {
+                    window.selectAllBridgeChecks(false);
+                } else if (action === 'apply-selected' && typeof window.applySelectedBridgeLinks === 'function') {
+                    window.applySelectedBridgeLinks();
+                } else if (action === 'apply-all' && typeof window.applyAllBridgeLinks === 'function') {
+                    window.applyAllBridgeLinks();
+                }
+            });
+        });
+    }
+
     renderPlanSummary(containerId, summary) {
         const container = document.getElementById(containerId);
         if (!container) return;
-        
-        const pd = parseFloat(summary.projectDuration);
-        const hasDuration = !isNaN(pd) && pd > 0;
-        const loaded = summary.loadedOperations ?? summary.totalOperations ?? 0;
-        const inPlan = summary.totalOperations ?? 0;
-        const skipped = summary.skippedOperations ?? Math.max(0, loaded - inPlan);
-        const fr = summary.filterReport?.reasons || {};
-        const postConflicts = Array.isArray(summary.postConflicts) ? summary.postConflicts : [];
-        const brigadeConflicts = Array.isArray(summary.brigadeConflicts) ? summary.brigadeConflicts : [];
-        const resourceConflicts = postConflicts.length + brigadeConflicts.length;
-        const postLeveling = summary.postLeveling || {};
-        const postShifted = Number(postLeveling.shifted_tasks_count || 0);
-        const postExtension = Number(postLeveling.extension_days || 0);
-        const comparison = summary.optimizationComparison;
-        const hasComparison = comparison?.available === true
-          && Number.isFinite(Number(comparison.baseline_duration_hours))
-          && Number.isFinite(Number(comparison.optimized_duration_hours));
+
+        const source = summary || {};
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const asCount = (value) => {
+            const numeric = Number(value);
+            return Number.isFinite(numeric) ? Math.max(0, Math.round(numeric)) : 0;
+        };
+        const formatCount = (value) => asCount(value).toLocaleString('ru-RU');
         const formatHours = (value) => {
-          const hours = Number(value);
-          if (!Number.isFinite(hours)) return '—';
-          return `${hours.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} календарных ч`;
+            const hours = Number(value);
+            return Number.isFinite(hours)
+                ? `${hours.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ч`
+                : '—';
         };
         const formatDateTime = (value) => {
-          if (!value) return '—';
-          const date = new Date(value);
-          return Number.isNaN(date.getTime())
-            ? '—'
-            : date.toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
+            if (!value) return '—';
+            const date = new Date(value);
+            return Number.isNaN(date.getTime())
+                ? '—'
+                : date.toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
         };
-        const savedHours = hasComparison ? Number(comparison.saved_duration_hours) : NaN;
-        const savedPercent = hasComparison ? Number(comparison.saved_percent) : NaN;
+
+        const loaded = asCount(source.loadedOperations ?? source.totalOperations ?? 0);
+        const inPlan = asCount(source.totalOperations ?? 0);
+        const skipped = asCount(source.skippedOperations ?? Math.max(0, loaded - inPlan));
+        const reasons = source.filterReport?.reasons || {};
+        const criticalCount = Array.isArray(source.criticalPath) ? source.criticalPath.length : 0;
+        const postConflicts = Array.isArray(source.postConflicts) ? source.postConflicts : [];
+        const brigadeConflicts = Array.isArray(source.brigadeConflicts) ? source.brigadeConflicts : [];
+        const resourceConflicts = postConflicts.length + brigadeConflicts.length;
+        const postLeveling = source.postLeveling || {};
+        const shiftedOperations = asCount(postLeveling.shifted_tasks_count);
+        const postExtensionDays = Number(postLeveling.extension_days || 0);
+        const postExtensionHours = Number.isFinite(postExtensionDays) ? postExtensionDays * 8 : 0;
+        const comparison = source.optimizationComparison || null;
+        const baselineHours = comparison?.baseline_duration_hours == null || comparison.baseline_duration_hours === ''
+            ? NaN : Number(comparison.baseline_duration_hours);
+        const optimizedHours = comparison?.optimized_duration_hours == null || comparison.optimized_duration_hours === ''
+            ? NaN : Number(comparison.optimized_duration_hours);
+        const hasComparison = comparison?.available === true
+            && Number.isFinite(baselineHours) && baselineHours > 0
+            && Number.isFinite(optimizedHours) && optimizedHours >= 0;
+
+        const projectDurationDays = Number(source.projectDuration);
+        const hasProjectDuration = Number.isFinite(projectDurationDays) && projectDurationDays > 0;
+        // The legacy CPM summary exposes duration_days. The backend fallback path
+        // converts operation-hours to 8-hour working days, so display the
+        // equivalent hours explicitly rather than labelling the value as days.
+        const projectHours = hasComparison
+            ? optimizedHours
+            : (hasProjectDuration ? projectDurationDays * 8 : NaN);
+        const projectHoursCaption = hasComparison
+            ? 'по ресурсному расписанию'
+            : (hasProjectDuration ? 'эквивалент CPM · 8 ч на рабочий день' : 'расчётная длительность недоступна');
+
+        const savedHoursValue = comparison?.saved_duration_hours == null || comparison.saved_duration_hours === ''
+            ? NaN : Number(comparison.saved_duration_hours);
+        const savedHours = hasComparison
+            ? (Number.isFinite(savedHoursValue) ? savedHoursValue : baselineHours - optimizedHours)
+            : NaN;
+        const savedPercentValue = comparison?.saved_percent == null || comparison.saved_percent === ''
+            ? NaN : Number(comparison.saved_percent);
+        const savedPercent = hasComparison
+            ? (Number.isFinite(savedPercentValue) ? savedPercentValue : (savedHours / baselineHours) * 100)
+            : NaN;
+        const ratio = hasComparison
+            ? Math.max(0, Math.min(100, (optimizedHours / baselineHours) * 100))
+            : 0;
+
         const comparisonHtml = hasComparison ? `
-          <section class="optimization-result-overview" aria-label="Сравнение длительности производственного графа">
-            <div class="optimization-result-heading">
-              <div>
-                <div class="optimization-result-eyebrow">Исток → сток</div>
-                <h3>Срок завершения всего производственного графа</h3>
-                <p>Одна и та же выборка из ${Number(comparison.tasks_compared || inPlan)} операций.</p>
-              </div>
-              <div class="optimization-result-saving ${savedHours >= 0 ? 'is-saving' : 'is-extension'}">
-                <strong>${Number.isFinite(savedHours) ? (savedHours > 0 ? '−' : savedHours < 0 ? '+' : '') + formatHours(Math.abs(savedHours)) : '—'}</strong>
-                <span>${Number.isFinite(savedPercent) ? (savedPercent > 0 ? 'сокращение' : savedPercent < 0 ? 'увеличение' : 'без изменения') + ' · ' + Math.abs(savedPercent).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%' : 'сравнение'}</span>
-              </div>
-            </div>
-            <div class="optimization-result-flow">
-              <div class="optimization-flow-node">
-                <span>ИСТОК</span>
-                <strong>${formatDateTime(comparison.source_at)}</strong>
-              </div>
-              <div class="optimization-flow-track"><i></i><i></i><i></i></div>
-              <div class="optimization-flow-node">
-                <span>СТОК ДО</span>
-                <strong>${formatDateTime(comparison.sink_before_at)}</strong>
-                <small>${formatHours(comparison.baseline_duration_hours)}</small>
-              </div>
-              <div class="optimization-flow-track"><i></i><i></i><i></i></div>
-              <div class="optimization-flow-node is-optimized">
-                <span>СТОК ПОСЛЕ</span>
-                <strong>${formatDateTime(comparison.sink_after_at)}</strong>
-                <small>${formatHours(comparison.optimized_duration_hours)}</small>
-              </div>
-            </div>
-            <div class="optimization-result-bars">
-              <div class="optimization-result-bar-row">
-                <span>${comparison.baseline_label || 'До выравнивания ресурсов'}</span>
-                <strong>${formatHours(comparison.baseline_duration_hours)}</strong>
-                <div class="optimization-result-bar"><i class="is-before" style="width:100%"></i></div>
-              </div>
-              <div class="optimization-result-bar-row">
-                <span>${comparison.optimized_label || 'После выравнивания ресурсов'}</span>
-                <strong>${formatHours(comparison.optimized_duration_hours)}</strong>
-                <div class="optimization-result-bar"><i class="is-after" style="width:${Math.max(0, Math.min(100, Number(comparison.optimized_duration_hours) / Math.max(1, Number(comparison.baseline_duration_hours)) * 100))}%"></i></div>
-              </div>
-            </div>
-            <p class="optimization-result-note">Сравнение: CPM до выравнивания ресурсов и расписание после учёта ресурсов. Это расчётная база, а не исторический план до запуска оптимизатора.</p>
-          </section>
+            <section class="optimization-result-overview" aria-label="Сравнение длительности производственного графа">
+                <div class="optimization-result-heading">
+                    <div class="optimization-result-heading-copy">
+                        <span class="optimization-result-eyebrow">ПРОИЗВОДСТВЕННЫЙ ГРАФ · ИСТОК → СТОК</span>
+                        <h3>Срок завершения всего графа</h3>
+                        <p>Одна и та же выборка из ${formatCount(comparison.tasks_compared || inPlan)} операций. Сравнение исходного CPM и расписания после учёта ресурсов.</p>
+                    </div>
+                    <div class="optimization-result-saving ${savedHours >= 0 ? 'is-saving' : 'is-extension'}">
+                        <strong>${Number.isFinite(savedHours) ? (savedHours > 0 ? '−' : savedHours < 0 ? '+' : '') + formatHours(Math.abs(savedHours)) : '—'}</strong>
+                        <span>${Number.isFinite(savedPercent) ? (savedPercent > 0 ? 'сокращение' : savedPercent < 0 ? 'увеличение' : 'без изменения') + ' · ' + Math.abs(savedPercent).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%' : 'сравнение'}</span>
+                    </div>
+                </div>
+                <div class="optimization-result-flow">
+                    <div class="optimization-flow-node">
+                        <span>ИСТОК</span>
+                        <strong>${escapeHtml(formatDateTime(comparison.source_at))}</strong>
+                        <small>Начало графа</small>
+                    </div>
+                    <div class="optimization-flow-track" aria-hidden="true"><i></i><i></i><i></i></div>
+                    <div class="optimization-flow-node">
+                        <span>СТОК ДО</span>
+                        <strong>${escapeHtml(formatDateTime(comparison.sink_before_at))}</strong>
+                        <small>${formatHours(baselineHours)}</small>
+                    </div>
+                    <div class="optimization-flow-track" aria-hidden="true"><i></i><i></i><i></i></div>
+                    <div class="optimization-flow-node is-optimized">
+                        <span>СТОК ПОСЛЕ</span>
+                        <strong>${escapeHtml(formatDateTime(comparison.sink_after_at))}</strong>
+                        <small>${formatHours(optimizedHours)}</small>
+                    </div>
+                </div>
+                <div class="optimization-result-bars" aria-label="Сравнение длительности до и после оптимизации">
+                    <div class="optimization-result-bar-row">
+                        <span>${escapeHtml(comparison.baseline_label || 'До выравнивания ресурсов')}</span>
+                        <strong>${formatHours(baselineHours)}</strong>
+                        <div class="optimization-result-bar"><i class="is-before" style="width:100%"></i></div>
+                    </div>
+                    <div class="optimization-result-bar-row">
+                        <span>${escapeHtml(comparison.optimized_label || 'После выравнивания ресурсов')}</span>
+                        <strong>${formatHours(optimizedHours)}</strong>
+                        <div class="optimization-result-bar"><i class="is-after" style="width:${ratio.toFixed(1)}%"></i></div>
+                    </div>
+                </div>
+                <p class="optimization-result-note">Показаны календарные часы графа. Это расчётное сравнение до/после выравнивания ресурсов, а не сопоставление с историческим планом до запуска оптимизатора.</p>
+            </section>
         ` : `
-          <section class="optimization-result-overview is-unavailable">
-            <strong>Сравнение «до / после» пока недоступно</strong>
-            <p>${summary.optimizationComparison ? 'Для этого результата недостаточно данных CPM.' : 'Сервер не вернул исходную длительность CPM. Срок стока не подменяется оценочным значением.'}</p>
-          </section>
+            <section class="optimization-result-overview is-unavailable">
+                <div class="optimization-result-unavailable-icon" aria-hidden="true">i</div>
+                <div>
+                    <strong>Сравнение «до / после» пока недоступно</strong>
+                    <p>${source.optimizationComparison ? 'Для этого результата недостаточно данных CPM.' : 'Сервер не вернул исходную длительность CPM. Не подменяем её оценочным значением.'}</p>
+                </div>
+            </section>
         `;
-        
+
+        const metricCards = [
+            { tone: 'info', label: 'Операций в плане', value: formatCount(inPlan), detail: `Загружено: ${formatCount(loaded)}` },
+            { tone: 'danger', label: 'Критических операций', value: formatCount(criticalCount), detail: 'Работы на критическом пути' },
+            { tone: 'success', label: 'Срок проекта', value: formatHours(projectHours), detail: projectHoursCaption },
+            { tone: source.leveled ? 'success' : 'muted', label: 'Выравнивание ресурсов', value: source.leveled ? 'Выполнено' : 'Не применено', detail: 'Посты и бригады' },
+            { tone: resourceConflicts ? 'danger' : 'success', label: 'Ресурсные конфликты', value: formatCount(resourceConflicts), detail: 'Пересечения постов / бригад' },
+            { tone: 'info', label: 'Сдвинуто операций', value: formatCount(shiftedOperations), detail: 'Постовое выравнивание' }
+        ];
+        const metricsHtml = metricCards.map((item) => `
+            <article class="nevz-ai-summary-kpi is-${item.tone}">
+                <span class="nevz-ai-summary-kpi-label">${item.label}</span>
+                <strong>${item.value}</strong>
+                <small>${item.detail}</small>
+            </article>`).join('');
+
+        const coverageHtml = `
+            <section class="nevz-ai-plan-coverage" aria-label="Охват исходных операций">
+                <div><span>Загружено</span><strong>${formatCount(loaded)}</strong></div>
+                <span class="nevz-ai-coverage-arrow" aria-hidden="true">→</span>
+                <div><span>В плане</span><strong>${formatCount(inPlan)}</strong></div>
+                ${skipped ? `<div class="nevz-ai-coverage-skipped"><span>Исключено из плана</span><strong>${formatCount(skipped)}</strong></div>` : ''}
+            </section>
+            ${skipped ? `
+                <div class="nevz-ai-exclusion-note">
+                    <span>Завершено: <b>${formatCount(reasons.completed)}</b></span>
+                    <span>Без номера: <b>${formatCount(reasons.noNumber)}</b></span>
+                    <span>Без длительности: <b>${formatCount(reasons.noDuration)}</b></span>
+                </div>` : ''}
+        `;
+
+        const criticalityText = source.criticalPathBasis === 'dependencies_posts_brigades_actual_schedule'
+            ? 'Критический путь рассчитан с учётом зависимостей, постов и бригад.'
+            : 'Критический путь определён по исходному CPM / резервному расчёту.';
+        const resourceNotice = resourceConflicts
+            ? `<div class="nevz-ai-resource-alert is-danger" role="alert">
+                    <strong>Обнаружено пересечений: ${formatCount(resourceConflicts)}</strong>
+                    <span>После расчёта остались конфликты по постам или бригадам. Проверьте расписание перед утверждением плана.</span>
+               </div>`
+            : `<div class="nevz-ai-resource-alert is-success" role="status">
+                    <strong>Ресурсных конфликтов не обнаружено</strong>
+                    <span>По постам и бригадам пересечений не выявлено.</span>
+               </div>`;
+        const postLevelingNote = shiftedOperations
+            ? `<div class="nevz-ai-leveling-note">Постовое выравнивание сдвинуло ${formatCount(shiftedOperations)} операций. Увеличение срока — ${formatHours(postExtensionHours)} <small>(эквивалент 8 ч на рабочий день)</small>.</div>`
+            : '';
+
         container.innerHTML = `
-          ${comparisonHtml}
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-            <div style="flex:1;min-width:80px;background:#f0f9ff;border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:#0961f6;">${inPlan}</div>
-              <div style="font-size:11px;color:#6b7280;">В плане</div>
-            </div>
-            <div style="flex:1;min-width:80px;background:#fef2f2;border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:#ef4444;">${summary.criticalPath?.length || 0}</div>
-              <div style="font-size:11px;color:#6b7280;">Критических</div>
-            </div>
-            <div style="flex:1;min-width:80px;background:#f0fdf4;border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:#22c55e;">${hasDuration ? pd.toFixed(1) : '—'}</div>
-              <div style="font-size:11px;color:#6b7280;">Дней проект</div>
-            </div>
-            <div style="width:100%;font-size:10px;color:#64748b;margin-top:6px;">Критичность: ${summary.criticalPathBasis === 'dependencies_posts_brigades_actual_schedule' ? 'с учётом зависимостей, постов и бригад' : 'по исходному CPM / fallback'}</div>
-            <div style="flex:1;min-width:80px;background:#fffbeb;border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:#f59e0b;">${summary.leveled ? 'Да' : 'Нет'}</div>
-              <div style="font-size:11px;color:#6b7280;">Leveling</div>
-            </div>
-            <div style="flex:1;min-width:80px;background:${resourceConflicts ? '#fef2f2' : '#f0fdf4'};border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:${resourceConflicts ? '#dc2626' : '#16a34a'};">${resourceConflicts}</div>
-              <div style="font-size:11px;color:#6b7280;">Ресурсных конфликтов</div>
-            </div>
-            <div style="flex:1;min-width:80px;background:#eff6ff;border-radius:8px;padding:10px;text-align:center;">
-              <div style="font-size:18px;font-weight:700;color:#1d4ed8;">${postShifted}</div>
-              <div style="font-size:11px;color:#6b7280;">Сдвинуто операций</div>
-            </div>
-          </div>
-          <div style="font-size:12px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;line-height:1.45;">
-            <b>Загружено:</b> ${loaded} → <b>в плане:</b> ${inPlan}
-            ${skipped ? ` → <b>не в плане:</b> ${skipped}` : ''}
-            ${skipped ? `<div style="margin-top:4px;color:#64748b;">
-              завершено: ${fr.completed ?? '—'} · без номера: ${fr.noNumber ?? '—'} · без длительности: ${fr.noDuration ?? '—'}
-            </div>` : ''}
-          </div>
-          ${resourceConflicts ? '<div style="margin-top:10px;padding:10px 12px;border:1px solid #fecaca;background:#fff7f7;border-radius:8px;color:#991b1b;font-size:12px;">После расчёта остались пересечения по постам или бригадам. Требуется проверка расписания.</div>' : '<div style="margin-top:8px;font-size:11px;color:#64748b;">Пересечений по постам и бригадам не обнаружено.</div>'}
-          ${postShifted ? `<div style="margin-top:6px;font-size:11px;color:#475569;">Постовое выравнивание: сдвинуто ${postShifted} операций; увеличение срока: ${postExtension.toFixed(2)} дн.</div>` : ''}
-        `;
+            <div class="nevz-ai-plan-result">
+                ${comparisonHtml}
+                <div class="nevz-ai-plan-metrics">${metricsHtml}</div>
+                ${coverageHtml}
+                <div class="nevz-ai-criticality-note">${criticalityText}</div>
+                ${resourceNotice}
+                ${postLevelingNote}
+            </div>`;
     }
-    /**
-     * Локальная генерация рекомендаций (fallback)
-     */
     generateLocalRecommendations(operations, brigades) {
         const recs = [];
         const ops = operations || [];
@@ -1454,151 +1880,762 @@ export class AIPanel {
  */
     formatRecommendation(rec) {
         if (!rec) return '';
-        if (rec.message || rec.suggestion) {
-            let html = '';
-            if (rec.message) html += `<div style="font-weight:600;margin-bottom:2px;">${rec.message}</div>`;
-            if (rec.suggestion) html += `<div style="color:#64748b;">💡 ${rec.suggestion}</div>`;
-            if (rec.task_id || rec.op_number) html += `<div style="font-size:11px;color:#94a3b8;">Задача: ${rec.task_id || rec.op_number}</div>`;
-            return html;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const message = rec.message || rec.reason || '';
+        const suggestion = rec.suggestion || '';
+        const taskId = rec.task_id || rec.op_number || '';
+        const taskName = rec.task_name || rec.operation_name || rec.brigade_name || taskId || 'Задача';
+        const durationHours = rec.duration_hours == null || rec.duration_hours === ''
+            ? null : Number(rec.duration_hours);
+        const duration = durationHours == null || !Number.isFinite(durationHours)
+            ? '' : ` · ${durationHours.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ч`;
+
+        if (message || suggestion) {
+            return `
+                <div class="nevz-ai-rec-copy">
+                    ${message ? `<div class="nevz-ai-rec-message">${escapeHtml(message)}</div>` : ''}
+                    ${suggestion ? `<div class="nevz-ai-rec-suggestion">${escapeHtml(suggestion)}</div>` : ''}
+                    ${taskId ? `<div class="nevz-ai-rec-meta">Операция: ${escapeHtml(taskId)}</div>` : ''}
+                </div>`;
         }
+
         switch (rec.type) {
             case 'critical_path_task':
-                return `<strong>🔥 ${rec.task_name || rec.op_number || rec.task_id || 'Задача'}</strong>
-                        <div style="color:#64748b;">Критический путь${rec.duration != null ? ' · ' + Number(rec.duration).toFixed(2) + ' дн.' : ''}</div>`;
+                return `
+                    <div class="nevz-ai-rec-copy">
+                        <strong>${escapeHtml(taskName)}</strong>
+                        <span class="nevz-ai-rec-meta">Критический путь${duration}</span>
+                    </div>`;
             case 'assign_operation':
-                return `<strong>🎯 ${rec.operation_name || rec.op_number || ''}</strong>
-                        <div>Назначить: <b>${rec.to_brigade_name || rec.to_brigade_id}</b></div>`;
+                return `
+                    <div class="nevz-ai-rec-copy">
+                        <strong>${escapeHtml(rec.operation_name || rec.op_number || 'Операция')}</strong>
+                        <span>Назначить: <b>${escapeHtml(rec.to_brigade_name || rec.to_brigade_id || 'бригаду')}</b></span>
+                    </div>`;
             default:
-                return `<strong>${rec.task_name || rec.brigade_name || rec.task_id || 'Пункт'}</strong>
-                        <div>${rec.message || rec.reason || ''}</div>
-                        ${rec.suggestion ? `<div style="color:#0961f6;">💡 ${rec.suggestion}</div>` : ''}`;
+                return `
+                    <div class="nevz-ai-rec-copy">
+                        <strong>${escapeHtml(taskName)}</strong>
+                        <span>${escapeHtml(message || 'Подробности рекомендации доступны по нажатию.')}</span>
+                        ${suggestion ? `<span class="nevz-ai-rec-suggestion">${escapeHtml(suggestion)}</span>` : ''}
+                    </div>`;
         }
     }
 
-    /**
-     * Рендер рекомендаций
-     */
     renderRecommendations(containerId, recommendations) {
         const container = document.getElementById(containerId);
         if (!container) return;
-    
-        if (!recommendations || recommendations.length === 0) {
-            container.innerHTML = `
-                <div style="text-align:center;padding:24px;color:#6b7280;font-size:13px;">
-                    <p>Нет рекомендаций. Запустите оптимизацию.</p>
-                </div>`;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        if (!Array.isArray(recommendations) || recommendations.length === 0) {
+            container.innerHTML = '<div class="nevz-ai-empty-state">Нет рекомендаций. Запустите оптимизацию, чтобы получить предложения.</div>';
             return;
         }
-    
+
         const typeConfig = {
-            assign_operation: { color: '#0961f6', icon: '🎯', label: 'Назначения' },
-            critical_path_task: { color: '#dc2626', icon: '🔥', label: 'Критический путь' },
-            bottleneck: { color: '#ef4444', icon: '⚠️', label: 'Узкие места' },
-            dependency_bottleneck: { color: '#f97316', icon: '🔗', label: 'Зависимости' },
-            near_critical: { color: '#f59e0b', icon: '⚡', label: 'Почти критические' },
-            brigade_overload: { color: '#ea580c', icon: '👥', label: 'Перегрузка бригад' },
-            overload: { color: '#ea580c', icon: '👥', label: 'Перегрузка' },
-            reorder: { color: '#f59e0b', icon: '🔄', label: 'Изменение порядка' },
-            parallelize: { color: '#06b6d4', icon: '⚡', label: 'Параллелизация' },
-            delay_risk: { color: '#f97316', icon: '⚠️', label: 'Риски задержки' }
+            assign_operation: { tone: 'info', icon: '🎯', label: 'Назначения' },
+            critical_path_task: { tone: 'danger', icon: '🔥', label: 'Критический путь' },
+            bottleneck: { tone: 'danger', icon: '⚠️', label: 'Узкие места' },
+            dependency_bottleneck: { tone: 'warning', icon: '🔗', label: 'Зависимости' },
+            near_critical: { tone: 'warning', icon: '⚡', label: 'Почти критические' },
+            brigade_overload: { tone: 'warning', icon: '👥', label: 'Перегрузка бригад' },
+            overload: { tone: 'warning', icon: '👥', label: 'Перегрузка' },
+            reorder: { tone: 'info', icon: '🔄', label: 'Изменение порядка' },
+            parallelize: { tone: 'info', icon: '⚡', label: 'Параллелизация' },
+            delay_risk: { tone: 'warning', icon: '⚠️', label: 'Риски задержки' }
         };
-    
-        const groups = {};
-        recommendations.forEach(rec => {
-            const type = rec.type || 'recommendation';
-            if (!groups[type]) groups[type] = [];
-            groups[type].push(rec);
+        const groups = new Map();
+        recommendations.forEach((recommendation) => {
+            const type = String(recommendation?.type || 'recommendation').slice(0, 100);
+            if (!groups.has(type)) groups.set(type, []);
+            groups.get(type).push(recommendation);
         });
-    
-        container.innerHTML = Object.keys(groups).map((type, gi) => {
-            const cfg = typeConfig[type] || { color: '#0961f6', icon: '📌', label: type.replace(/_/g, ' ') };
-            const items = groups[type];
-            const groupId = `rec-group-${containerId}-${type}-${gi}`;
-    
-            const itemsHtml = items.map((rec, i) => {
-                const formatted = this.formatRecommendation(rec);
-                const payload = encodeURIComponent(JSON.stringify(rec));
+        const safeContainerId = String(containerId).replace(/[^a-zA-Z0-9_-]/g, '-');
+
+        const groupsHtml = Array.from(groups.entries()).map(([type, items], groupIndex) => {
+            const config = typeConfig[type] || { tone: 'muted', icon: '📌', label: type.replace(/_/g, ' ') };
+            const groupId = `nevz-ai-rec-${safeContainerId}-${groupIndex}`;
+            const itemsHtml = items.map((recommendation) => {
+                const payload = escapeHtml(encodeURIComponent(JSON.stringify(recommendation)));
+                const formatted = this.formatRecommendation(recommendation);
+                const title = recommendation?.message || recommendation?.suggestion
+                    || recommendation?.task_name || recommendation?.operation_name || config.label;
                 return `
-                    <div class="rec-item"
-                         data-payload="${payload}"
-                         style="padding:8px 10px;background:#f8f9fa;border-radius:6px;margin-bottom:5px;border-left:3px solid ${cfg.color};font-size:12px;line-height:1.4;cursor:pointer;"
-                         title="Нажмите для подробностей">
-                        ${formatted}
-                    </div>`;
+                    <div class="rec-item nevz-ai-rec-item" data-payload="${payload}"
+                        role="button" tabindex="0" aria-label="Открыть рекомендацию: ${escapeHtml(title)}"
+                        title="Открыть подробности">${formatted}</div>`;
             }).join('');
-    
+
             return `
-                <div style="margin-bottom:8px;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
-                    <div class="rec-group-header"
-                         data-group="${groupId}"
-                         style="padding:8px 12px;background:#f8fafc;cursor:pointer;display:flex;align-items:center;gap:8px;user-select:none;">
-                        <span style="font-size:14px;">${cfg.icon}</span>
-                        <span style="font-weight:600;font-size:12px;color:#374151;flex:1;">${cfg.label}</span>
-                        <span style="background:${cfg.color}15;color:${cfg.color};padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600;">${items.length}</span>
-                        <svg class="rec-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" style="transition:transform 0.2s;">
-                            <polyline points="6 9 12 15 18 9"/>
+                <section class="nevz-ai-rec-group is-${config.tone}">
+                    <button type="button" class="rec-group-header nevz-ai-rec-group-header"
+                        data-rec-group-toggle="${groupIndex}" aria-expanded="true" aria-controls="${groupId}">
+                        <span class="nevz-ai-rec-group-icon" aria-hidden="true">${config.icon}</span>
+                        <span class="nevz-ai-rec-group-title">${escapeHtml(config.label)}</span>
+                        <span class="nevz-ai-rec-group-count">${items.length.toLocaleString('ru-RU')}</span>
+                        <svg class="rec-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="m6 9 6 6 6-6"/>
                         </svg>
-                    </div>
-                    <div id="${groupId}" class="rec-group-body" style="padding:8px;display:block;">
-                        ${itemsHtml}
-                    </div>
-                </div>`;
+                    </button>
+                    <div id="${groupId}" class="rec-group-body nevz-ai-rec-group-body"
+                        data-rec-group-panel="${groupIndex}">${itemsHtml}</div>
+                </section>`;
         }).join('');
-    
-        // Свернуть / развернуть группу
-        container.querySelectorAll('.rec-group-header').forEach(header => {
-            header.addEventListener('click', () => {
-                const id = header.getAttribute('data-group');
-                const body = document.getElementById(id);
-                const chevron = header.querySelector('.rec-chevron');
-                if (!body) return;
-                const open = body.style.display !== 'none';
-                body.style.display = open ? 'none' : 'block';
-                if (chevron) chevron.style.transform = open ? 'rotate(-90deg)' : 'rotate(0deg)';
+
+        container.innerHTML = `
+            <div class="nevz-ai-recommendations">
+                <div class="nevz-ai-recommendations-summary">
+                    <strong>${recommendations.length.toLocaleString('ru-RU')}</strong>
+                    <span>рекомендаций в ${groups.size.toLocaleString('ru-RU')} группах</span>
+                </div>
+                <div class="nevz-ai-recommendations-groups">${groupsHtml}</div>
+            </div>`;
+
+        container.querySelectorAll('[data-rec-group-toggle]').forEach((button) => {
+            button.addEventListener('click', () => {
+                const index = button.dataset.recGroupToggle;
+                const panel = Array.from(container.querySelectorAll('[data-rec-group-panel]'))
+                    .find((element) => element.dataset.recGroupPanel === index);
+                if (!panel) return;
+                const expanded = button.getAttribute('aria-expanded') === 'true';
+                button.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+                panel.hidden = expanded;
             });
         });
-    
-        // Клик по рекомендации → модалка
-        container.querySelectorAll('.rec-item').forEach(el => {
-            el.addEventListener('click', (e) => {
-                e.stopPropagation();
-                try {
-                    const raw = decodeURIComponent(el.getAttribute('data-payload') || '{}');
-                    const rec = JSON.parse(raw);
-                    if (window.showRecommendationDetail) {
-                        window.showRecommendationDetail(rec);
-                    }
-                } catch (err) {
-                    console.warn('rec detail', err);
+
+        const openRecommendation = (element) => {
+            try {
+                const payload = decodeURIComponent(element.getAttribute('data-payload') || '');
+                const recommendation = JSON.parse(payload);
+                if (typeof window.showRecommendationDetail === 'function') {
+                    window.showRecommendationDetail(recommendation);
+                }
+            } catch (error) {
+                console.warn('Не удалось открыть рекомендацию:', error);
+            }
+        };
+        container.querySelectorAll('.nevz-ai-rec-item').forEach((element) => {
+            element.addEventListener('click', () => openRecommendation(element));
+            element.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    openRecommendation(element);
                 }
             });
         });
     }
 
-    /**
-     * Рендер статуса моделей
-     */
     renderModelStatus(containerId, status) {
         const container = document.getElementById(containerId);
         if (!container) return;
-        
+
+        const safeText = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
         const items = [
-            { key: 'predictor_available', label: 'Предиктор длительности', icon: '📊' },
-            { key: 'delay_model_loaded', label: 'Модель задержек', icon: '⏱️' },
-            { key: 'anomaly_model_loaded', label: 'Детектор аномалий', icon: '🔍' }
+            {
+                key: 'ml_runtime_available',
+                errorKey: 'ml_runtime_error',
+                label: 'ML Runtime · scikit-learn',
+                group: 'Вычислительная среда',
+                description: 'Python runtime и библиотеки для обучения и инференса.',
+                activeDescription: 'Scikit-learn доступен для обучения и прогнозирования.',
+                diagnostics: () => [
+                    ['Модуль', status?.has_sklearn === true ? 'scikit-learn доступен' : 'scikit-learn не подтверждён'],
+                    ['Состояние Predictor', status?.predictor_available ? 'инициализирован' : 'не инициализирован'],
+                    ['Причина', status?.ml_runtime_error || '—']
+                ]
+            },
+            {
+                key: 'predictor_available',
+                label: 'ML Predictor',
+                group: 'Вычислительная среда',
+                description: 'Общий модуль подготовки признаков и выполнения ML-прогнозов.',
+                activeDescription: 'Predictor инициализирован в текущем AI Engine.',
+                diagnostics: () => [
+                    ['Число признаков', status?.feature_count ?? '—'],
+                    ['Каталог моделей', status?.model_dir || '—'],
+                    ['Каталог существует', status?.model_dir_exists == null ? '—' : (status.model_dir_exists ? 'да' : 'нет')]
+                ]
+            },
+            {
+                key: 'delay_model_loaded',
+                errorKey: 'delay_model_load_error',
+                artifactKey: 'delay_artifact_exists',
+                label: 'Модель задержек',
+                group: 'Модели прогнозирования',
+                description: 'Gradient Boosting · оценивает ожидаемое отклонение длительности от плана.',
+                activeDescription: 'Артефакт модели задержек загружен и готов к инференсу.',
+                diagnostics: () => [
+                    ['Артефакт', status?.delay_artifact_exists == null ? '—' : (status.delay_artifact_exists ? 'найден' : 'не найден')],
+                    ['Путь', status?.model_dir ? status.model_dir + '/delay_model.joblib' : '—'],
+                    ['Обучающих образцов', status?.delay_training_samples ?? '—'],
+                    ['Обучена', status?.delay_model_trained_at || '—'],
+                    ['Ошибка загрузки', status?.delay_model_load_error || '—'],
+                    ['Ошибка метаданных', status?.delay_meta_load_error || '—']
+                ]
+            },
+            {
+                key: 'anomaly_model_loaded',
+                errorKey: 'anomaly_model_load_error',
+                artifactKey: 'anomaly_artifact_exists',
+                label: 'Isolation Forest',
+                group: 'Модели обнаружения',
+                description: 'Поиск статистически нетипичных сочетаний срока, трудозатрат и состава бригады.',
+                activeDescription: 'Обученный артефакт Isolation Forest загружен.',
+                diagnostics: () => [
+                    ['Артефакт', status?.anomaly_artifact_exists == null ? '—' : (status.anomaly_artifact_exists ? 'найден' : 'не найден')],
+                    ['Путь', status?.model_dir ? status.model_dir + '/anomaly_model.joblib' : '—'],
+                    ['Ошибка загрузки', status?.anomaly_model_load_error || '—']
+                ]
+            },
+            {
+                key: 'rule_anomaly_detector_available',
+                label: 'Rule Anomaly Detector',
+                group: 'Контрольные механизмы',
+                description: 'Детерминированные правила отклонений, независимые от ML-артефактов.',
+                activeDescription: 'Контроль отклонений по правилам доступен.',
+                diagnostics: () => [
+                    ['Тип', 'Правила и эвристики'],
+                    ['Независимость', 'Не требует обученного ML-артефакта']
+                ]
+            }
         ];
-        
-        container.innerHTML = items.map(item => {
-            const active = status?.[item.key] || false;
+
+        if (status?.status_available === false) {
+            const reason = safeText(status?.status_error || 'Нет достоверного ответа от /ai/models/status');
+            container.innerHTML = `
+                <div class="nv-ml-status-unavailable" role="alert">
+                    <strong>Не удалось получить реестр моделей</strong>
+                    <p>${reason}</p>
+                    <small>Ни один компонент не помечен как «не загружен»: backend не вернул статус.</small>
+                </div>`;
+            const runtimeSummary = document.getElementById('mlRuntimeSummary');
+            const modelSummary = document.getElementById('mlModelReadySummary');
+            if (runtimeSummary) runtimeSummary.textContent = 'Нет ответа';
+            if (modelSummary) modelSummary.textContent = '— / —';
+            return;
+        }
+
+        const activeCount = items.filter(item => status?.[item.key] === true).length;
+        const percent = Math.round((activeCount / items.length) * 100);
+        const runtimeSummary = document.getElementById('mlRuntimeSummary');
+        const modelSummary = document.getElementById('mlModelReadySummary');
+        if (runtimeSummary) {
+            runtimeSummary.textContent = status?.ml_runtime_available
+                ? (status?.predictor_available ? 'Доступен' : 'Runtime без Predictor')
+                : 'Недоступен';
+        }
+        if (modelSummary) modelSummary.textContent = `${activeCount} / ${items.length}`;
+
+        const cards = items.map((item) => {
+            const active = status?.[item.key] === true;
+            const loadError = item.errorKey ? String(status?.[item.errorKey] || '').trim() : '';
+            const artifactExists = item.artifactKey ? status?.[item.artifactKey] : null;
+            let stateLabel = active ? 'РАБОТАЕТ' : 'НЕ ГОТОВА';
+            let stateClass = active ? 'is-active' : 'is-idle';
+            let description = active ? item.activeDescription : item.description;
+
+            if (!active && artifactExists === false) {
+                stateLabel = 'НЕТ ФАЙЛА';
+                stateClass = 'is-error';
+                description = 'Артефакт модели отсутствует в ожидаемом каталоге.';
+            } else if (!active && loadError) {
+                stateLabel = 'ОШИБКА ЗАГРУЗКИ';
+                stateClass = 'is-error';
+                description = `Ошибка чтения артефакта: ${loadError.slice(0, 220)}`;
+            } else if (!active && item.key === 'ml_runtime_available' && status?.ml_runtime_error) {
+                stateLabel = 'RUNTIME ERROR';
+                stateClass = 'is-error';
+                description = 'Среда ML не готова. Причина приведена в диагностике.';
+            } else if (!active && item.key === 'predictor_available') {
+                stateLabel = 'PREDICTOR OFFLINE';
+                stateClass = 'is-warning';
+                description = 'Общий Predictor не инициализирован.';
+            } else if (!active && (item.key === 'delay_model_loaded' || item.key === 'anomaly_model_loaded') && artifactExists === true) {
+                stateLabel = 'НЕ ЗАГРУЖЕНА';
+                stateClass = 'is-warning';
+                description = 'Файл найден, но модель не загружена в память.';
+            }
+
+            const diagnosticRows = item.diagnostics().map(([label, value]) => `
+                <div class="nv-ml-diagnostic-row"><dt>${safeText(label)}</dt><dd>${safeText(value)}</dd></div>`
+            ).join('');
+            const iconPaths = {
+                ml_runtime_available: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 9h8M8 13h5M9 2v3M15 2v3M9 19v3M15 19v3"/>',
+                predictor_available: '<path d="M12 3a7 7 0 0 0-4 12.75V19h8v-3.25A7 7 0 0 0 12 3Z"/><path d="M9 22h6M9 11l2 2 4-4"/>',
+                delay_model_loaded: '<path d="M4 19V5M4 19h16"/><path d="m7 15 3-4 3 2 5-7"/><circle cx="18" cy="6" r="1"/>',
+                anomaly_model_loaded: '<path d="M12 3 20 6v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6l8-3Z"/><path d="m9 12 2 2 4-4"/>',
+                rule_anomaly_detector_available: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="m3 6 1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2"/>'
+            };
+            const iconSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[item.key] || '<circle cx="12" cy="12" r="8"/>'}</svg>`;
+            const iconState = active ? 'is-active' : stateClass;
             return `
-                <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #e5e7eb;">
-                    <span style="font-size:13px;color:#374151;">${item.icon} ${item.label}</span>
-                    <span style="font-size:12px;font-weight:600;padding:2px 8px;border-radius:12px;${active ? 'background:#dcfce7;color:#166534;' : 'background:#f3f4f6;color:#6b7280;'}">
-                        ${active ? 'Активна' : 'Не загружена'}
-                    </span>
-                </div>
-            `;
+                <article class="nv-ml-model-card ${stateClass}">
+                    <div class="nv-ml-model-card-top">
+                        <span class="nv-ml-model-icon ${iconState}">${iconSvg}</span>
+                        <div class="nv-ml-model-card-heading">
+                            <span class="nv-ml-model-family">${safeText(item.group)}</span>
+                            <span class="nv-ml-model-state ${stateClass}"><i></i>${safeText(stateLabel)}</span>
+                        </div>
+                    </div>
+                    <h4>${safeText(item.label)}</h4>
+                    <p>${safeText(description)}</p>
+                    <div class="nv-ml-model-card-bottom">
+                        <code>${safeText(item.key)}</code>
+                        <details class="nv-ml-model-details">
+                            <summary>Техническая диагностика</summary>
+                            <dl>${diagnosticRows}</dl>
+                        </details>
+                    </div>
+                </article>`;
         }).join('');
+
+        container.innerHTML = `
+            <div class="nv-ml-registry-summary">
+                <div><span class="nv-ml-registry-label">ЗАГРУЖЕНО КОМПОНЕНТОВ</span><strong>${activeCount}<small> / ${items.length}</small></strong></div>
+                <div class="nv-ml-registry-progress" role="progressbar" aria-label="Готовность ML-компонентов"
+                    aria-valuemin="0" aria-valuemax="${items.length}" aria-valuenow="${activeCount}">
+                    <span style="width:${percent}%"></span>
+                </div>
+                <span>${activeCount === items.length ? 'Все компоненты готовы' : 'Недостающие компоненты показаны с диагностикой'}</span>
+            </div>
+            <div class="nv-ml-model-grid">${cards}</div>
+            <div class="nv-ml-runtime-footnote">
+                <span>Каталог артефактов</span><code>${safeText(status?.model_dir || 'Backend не сообщил путь')}</code>
+                <span>ML Runtime</span><code>${status?.ml_runtime_available ? 'available' : 'unavailable'}</code>
+            </div>`;
+    }
+
+    async getQwenStatus() {
+        try {
+            const response = await fetchWithRetry(`${this.API_BASE}/ai/qwen/status`, { timeout: 6000 }, 1, 0);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            return await response.json();
+        } catch (error) {
+            return { reachable: false, model_available: false, connection_error: error.message || String(error) };
+        }
+    }
+
+    renderQwenWorkspaceStatus(status) {
+        const state = document.getElementById('mlQwenStatus');
+        const model = document.getElementById('mlQwenModel');
+        if (!state || !model) return;
+        const connected = status?.reachable === true && status?.model_available === true;
+        const modelMissing = status?.reachable === true && status?.model_available === false;
+        const providerStatusUnknown = status?.reachable === true && status?.model_available == null;
+        state.textContent = connected ? 'Подключено · готово к работе'
+            : modelMissing ? 'Служба доступна · модель не найдена'
+            : providerStatusUnknown ? 'Служба доступна · модель не проверяется провайдером'
+            : status?.configured === false ? 'Не настроено' : 'Нет подключения';
+        state.dataset.state = connected ? 'success' : (modelMissing || providerStatusUnknown) ? 'warning' : 'error';
+        const provider = status?.provider || 'provider';
+        const modelName = status?.model || 'модель не указана';
+        model.textContent = `${provider} · ${modelName}`;
+        model.title = status?.connection_error || status?.setup_hint || '';
+    }
+
+    async refreshMLWorkspace() {
+        const button = document.getElementById('mlWorkspaceRefreshBtn');
+        const engineTile = document.getElementById('mlEngineHealth');
+        const updated = document.getElementById('mlWorkspaceUpdated');
+        if (button) {
+            button.disabled = true;
+            button.textContent = 'Обновление…';
+        }
+        if (engineTile) engineTile.textContent = 'Проверка…';
+
+        try {
+            const [engineResult, modelResult, qwenResult] = await Promise.allSettled([
+                this.getEngineStatus(),
+                this.getModelStatus(),
+                this.getQwenStatus()
+            ]);
+            const engineStatus = engineResult.status === 'fulfilled' ? engineResult.value : null;
+            const modelStatus = modelResult.status === 'fulfilled'
+                ? modelResult.value
+                : { ...this.getDefaultModelStatus(), status_available: false, status_error: String(modelResult.reason || 'Ошибка запроса') };
+            const qwenStatus = qwenResult.status === 'fulfilled'
+                ? qwenResult.value
+                : { reachable: false, configured: false, connection_error: String(qwenResult.reason || 'Ошибка запроса') };
+            this.renderQwenWorkspaceStatus(qwenStatus);
+
+            if (engineTile) {
+                engineTile.textContent = engineStatus?.status === 'ok' ? 'Доступно' : 'Нет ответа';
+                engineTile.dataset.state = engineStatus?.status === 'ok' ? 'success' : 'error';
+            }
+            this.renderModelStatus('aiModelStatus', modelStatus);
+
+            const sections = await Promise.allSettled([
+                this.loadTrainingManager(),
+                this.checkDataQuality(),
+                this.loadFeatureImportance()
+            ]);
+            if (updated) {
+                const time = new Date();
+                updated.textContent = 'Обновлено: ' + time.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                updated.dataset.state = 'success';
+            }
+            return { engineStatus, modelStatus, sections };
+        } finally {
+            if (button) {
+                button.disabled = false;
+                button.textContent = 'Обновить диагностику';
+            }
+        }
+    }
+
+    async runAnomalyDiagnostics() {
+        const host = document.getElementById('mlAnomalyDiagnostics');
+        const button = document.getElementById('mlAnomalyScanBtn');
+        if (!host) return null;
+        const safeText = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        if (button) {
+            button.disabled = true;
+            button.textContent = 'Проверка…';
+        }
+        host.innerHTML = '<div class="nv-ml-loading-state">Анализируются активные операции…</div>';
+        try {
+            const response = await authFetch(`${this.API_BASE}/ai/anomalies/detect`, { method: 'POST' });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
+            const anomalies = Array.isArray(payload.anomalies) ? payload.anomalies : [];
+            const checked = Number(payload.checked) || 0;
+            const rows = anomalies.map((item) => `
+                <article class="nv-ml-anomaly-row">
+                    <div><strong>${safeText(item.op_number || item.task_id)}</strong><span>${safeText(item.name || 'Операция без названия')}</span></div>
+                    <p>${safeText(item.message || 'Нетипичное сочетание признаков')}</p>
+                    <small>Schedule ratio: ${safeText(item.schedule_ratio)} · Labor intensity: ${safeText(item.labor_intensity)} · Score: ${safeText(item.anomaly_score)}</small>
+                </article>`
+            ).join('');
+            host.innerHTML = `
+                <div class="nv-ml-anomaly-summary">
+                    <div><span>Проверено</span><strong>${checked.toLocaleString('ru-RU')}</strong></div>
+                    <div><span>Аномалий</span><strong>${anomalies.length.toLocaleString('ru-RU')}</strong></div>
+                    <p>${safeText(payload.message || 'Проверка завершена.')}${checked > 0 && checked < 10 ? ' Малая выборка: результат предварительный.' : ''}</p>
+                </div>
+                <div class="nv-ml-anomaly-list">${rows || '<div class="nv-ml-empty-state">Аномалии не обнаружены в проверенной выборке.</div>'}</div>
+                <small class="nv-ml-disclaimer">Isolation Forest не является классификатором с размеченными целями: список выбросов требует проверки специалистом и сам по себе не доказывает ошибку операции.</small>`;
+            return payload;
+        } catch (error) {
+            host.innerHTML = `<div class="nv-ml-status-unavailable" role="alert"><strong>Диагностика не выполнена</strong><p>${safeText(error.message || error)}</p></div>`;
+            return { success: false, error: error.message || String(error) };
+        } finally {
+            if (button) {
+                button.disabled = false;
+                button.textContent = 'Проверить операции';
+            }
+        }
+    }
+
+    setAiConfigStatus(element, message, state = 'idle') {
+        if (!element) return;
+        element.textContent = String(message ?? '');
+        element.dataset.state = ['idle', 'loading', 'success', 'warning', 'error'].includes(state) ? state : 'idle';
+    }
+
+    async initScenarioWorkspace() {
+        const panel = document.getElementById('ai-scenario');
+        if (!panel || panel.dataset.initialized === 'true') return;
+        panel.dataset.initialized = 'true';
+
+        const brigadeSelect = document.getElementById('aiScenarioBrigade');
+        if (brigadeSelect) {
+            const brigades = (typeof AdminState !== 'undefined' && Array.isArray(AdminState.brigades))
+                ? AdminState.brigades : [];
+            brigadeSelect.innerHTML = '<option value="">Не отключать бригаду</option>' +
+                brigades.map((brigade) => {
+                    const id = String(brigade.id ?? '');
+                    const name = String(brigade.name || ('Бригада №' + id));
+                    return `<option value="${id.replace(/[&<>"']/g, '')}">${name.replace(/[&<>"']/g, '')}</option>`;
+                }).join('');
+        }
+
+        document.getElementById('aiScenarioTemplate')?.addEventListener('change', (event) => {
+            const template = this.scenarioTemplates.find((item) => item.name === event.target.value);
+            if (!template) return;
+            const name = document.getElementById('aiScenarioName');
+            const description = document.getElementById('aiScenarioDescription');
+            const operationId = document.getElementById('aiScenarioOperationId');
+            const extraDays = document.getElementById('aiScenarioExtraDays');
+            const multiplier = document.getElementById('aiScenarioDurationMultiplier');
+            if (name) name.value = template.name || '';
+            if (description) description.value = template.description || '';
+            const delay = Object.entries(template.task_delays || {})[0];
+            const durationChange = Object.entries(template.duration_multipliers || {})[0];
+            if (delay) {
+                if (operationId) operationId.value = delay[0];
+                if (extraDays) extraDays.value = delay[1];
+            } else if (extraDays) extraDays.value = '';
+            if (durationChange) {
+                if (operationId) operationId.value = durationChange[0];
+                if (multiplier) multiplier.value = durationChange[1];
+            } else if (multiplier) multiplier.value = '1';
+            if (brigadeSelect && Array.isArray(template.disabled_brigades) && template.disabled_brigades.length) {
+                brigadeSelect.value = String(template.disabled_brigades[0]);
+            } else if (brigadeSelect) {
+                brigadeSelect.value = '';
+            }
+        });
+
+        document.getElementById('aiScenarioAddBtn')?.addEventListener('click', () => this.addScenarioVariant());
+        document.getElementById('aiScenarioRunBtn')?.addEventListener('click', () => this.runScenarioComparison());
+        document.getElementById('aiScenarioQueue')?.addEventListener('click', (event) => {
+            const remove = event.target.closest('[data-ai-scenario-remove]');
+            if (!remove) return;
+            const index = Number(remove.dataset.aiScenarioRemove);
+            if (Number.isInteger(index)) {
+                this.scenarioQueue.splice(index, 1);
+                this.renderScenarioQueue();
+            }
+        });
+
+        this.renderScenarioQueue();
+        await this.loadScenarioTemplates();
+    }
+
+    async loadScenarioTemplates() {
+        const select = document.getElementById('aiScenarioTemplate');
+        const status = document.getElementById('aiScenarioStatus');
+        if (!select) return [];
+        try {
+            const response = await authFetch(`${this.API_BASE}/ai/scenarios/templates`);
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
+            this.scenarioTemplates = Array.isArray(payload.templates) ? payload.templates : [];
+            const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[char]));
+            select.innerHTML = '<option value="">Выберите тип сценария…</option>' +
+                this.scenarioTemplates.map((template) =>
+                    `<option value="${escapeHtml(template.name)}">${escapeHtml(template.name)}</option>`
+                ).join('');
+            if (status) {
+                status.textContent = `Загружено шаблонов: ${this.scenarioTemplates.length}. Сценарии запускаются на копии текущего плана.`;
+                status.dataset.state = 'success';
+            }
+            return this.scenarioTemplates;
+        } catch (error) {
+            if (status) {
+                status.textContent = 'Шаблоны сценариев недоступны: ' + (error.message || error);
+                status.dataset.state = 'error';
+            }
+            return [];
+        }
+    }
+
+    addScenarioVariant() {
+        if (this.scenarioQueue.length >= 4) {
+            if (typeof showNotification === 'function') showNotification('Сценарии', 'Можно сравнить не более четырёх вариантов за один запуск.', 'warning');
+            return false;
+        }
+
+        const templateName = document.getElementById('aiScenarioTemplate')?.value || '';
+        const template = this.scenarioTemplates.find((item) => item.name === templateName) || {};
+        const name = (document.getElementById('aiScenarioName')?.value || template.name || '').trim();
+        const description = (document.getElementById('aiScenarioDescription')?.value || template.description || '').trim();
+        const rawOperationId = (document.getElementById('aiScenarioOperationId')?.value || '').trim();
+        // build_ai_plan_from_db assigns task IDs as T<op_number>.
+        const operationId = rawOperationId
+            ? ('T' + rawOperationId.replace(/^T/i, ''))
+            : '';
+        const extraDays = Number(document.getElementById('aiScenarioExtraDays')?.value || 0);
+        const multiplier = Number(document.getElementById('aiScenarioDurationMultiplier')?.value || 1);
+        const brigadeId = document.getElementById('aiScenarioBrigade')?.value || '';
+
+        if (!name) {
+            if (typeof showNotification === 'function') showNotification('Сценарии', 'Укажите название варианта.', 'warning');
+            return false;
+        }
+        if (operationId && !/^[A-Za-z0-9_-]{1,80}$/.test(operationId)) {
+            if (typeof showNotification === 'function') showNotification('Сценарии', 'Номер операции должен содержать только буквы, цифры, дефис или подчёркивание.', 'warning');
+            return false;
+        }
+        if (extraDays < 0 || !Number.isFinite(extraDays)) {
+            if (typeof showNotification === 'function') showNotification('Сценарии', 'Задержка не может быть отрицательной.', 'warning');
+            return false;
+        }
+        if (!Number.isFinite(multiplier) || multiplier <= 0 || multiplier > 10) {
+            if (typeof showNotification === 'function') showNotification('Сценарии', 'Множитель длительности должен быть больше 0 и не выше 10.', 'warning');
+            return false;
+        }
+        if ((extraDays > 0 || multiplier !== 1) && !operationId) {
+            if (typeof showNotification === 'function') showNotification('Сценарии', 'Для задержки или изменения длительности укажите номер операции.', 'warning');
+            return false;
+        }
+
+        const taskDelays = { ...(template.task_delays || {}) };
+        const durationMultipliers = { ...(template.duration_multipliers || {}) };
+        if (operationId && extraDays > 0) taskDelays[operationId] = extraDays;
+        if (operationId && multiplier !== 1) durationMultipliers[operationId] = multiplier;
+        const disabledBrigades = new Set((template.disabled_brigades || []).map(String));
+        if (brigadeId) disabledBrigades.add(String(brigadeId));
+
+        if (!Object.keys(taskDelays).length && !Object.keys(durationMultipliers).length && !disabledBrigades.size) {
+            if (typeof showNotification === 'function') showNotification('Сценарии', 'Добавьте задержку, множитель длительности или отключённую бригаду.', 'warning');
+            return false;
+        }
+
+        this.scenarioQueue.push({
+            name,
+            description,
+            task_delays: taskDelays,
+            duration_multipliers: durationMultipliers,
+            disabled_brigades: [...disabledBrigades],
+        });
+        this.renderScenarioQueue();
+
+        const extraInput = document.getElementById('aiScenarioExtraDays');
+        const multiplierInput = document.getElementById('aiScenarioDurationMultiplier');
+        const brigadeSelect = document.getElementById('aiScenarioBrigade');
+        if (extraInput) extraInput.value = '';
+        if (multiplierInput) multiplierInput.value = '1';
+        if (brigadeSelect) brigadeSelect.value = '';
+        const status = document.getElementById('aiScenarioStatus');
+        if (status) {
+            status.textContent = `Вариант добавлен. В очереди: ${this.scenarioQueue.length}/4.`;
+            status.dataset.state = 'success';
+        }
+        return true;
+    }
+
+    renderScenarioQueue() {
+        const host = document.getElementById('aiScenarioQueue');
+        const runButton = document.getElementById('aiScenarioRunBtn');
+        if (!host) return;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        if (!this.scenarioQueue.length) {
+            host.innerHTML = '<div class="nevz-ai-scenario-empty">Очередь пуста. Добавьте один или несколько вариантов для сравнения.</div>';
+        } else {
+            host.innerHTML = this.scenarioQueue.map((scenario, index) => {
+                const effects = [];
+                Object.entries(scenario.task_delays || {}).forEach(([id, days]) => effects.push(`Операция #${id}: +${days} дн.`));
+                Object.entries(scenario.duration_multipliers || {}).forEach(([id, value]) => effects.push(`Операция #${id}: ×${value}`));
+                (scenario.disabled_brigades || []).forEach((id) => effects.push(`Бригада #${id}: недоступна`));
+                return `
+                    <article class="nevz-ai-scenario-queue-item">
+                        <div><strong>${escapeHtml(scenario.name)}</strong><span>${escapeHtml(effects.join(' · '))}</span></div>
+                        <button type="button" class="btn btn-ghost btn-sm" data-ai-scenario-remove="${index}" aria-label="Удалить вариант">Удалить</button>
+                    </article>`;
+            }).join('');
+        }
+        if (runButton) runButton.disabled = this.scenarioRunInProgress || !this.scenarioQueue.length;
+    }
+
+    async runScenarioComparison() {
+        if (this.scenarioRunInProgress) return null;
+        if (!this.scenarioQueue.length) {
+            if (typeof showNotification === 'function') showNotification('Сценарии', 'Сначала добавьте хотя бы один вариант.', 'warning');
+            return null;
+        }
+        this.scenarioRunInProgress = true;
+        const runButton = document.getElementById('aiScenarioRunBtn');
+        const status = document.getElementById('aiScenarioStatus');
+        const resultsHost = document.getElementById('aiScenarioResults');
+        if (runButton) runButton.disabled = true;
+        if (resultsHost) resultsHost.innerHTML = '<div class="nevz-ai-scenario-loading" role="status">Строим базовый план и рассчитываем варианты на одинаковом наборе операций…</div>';
+        if (status) {
+            status.textContent = 'Выполняется сценарная симуляция…';
+            status.dataset.state = 'loading';
+        }
+        try {
+            const horizonValue = Number(document.getElementById('aiScenarioHorizonDays')?.value || 30);
+            const horizonDays = Math.min(90, Math.max(1, Number.isFinite(horizonValue) ? Math.round(horizonValue) : 30));
+            const response = await authFetch(`${this.API_BASE}/ai/scenarios/run-multiple-from-db`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ scenarios: this.scenarioQueue, horizon_days: horizonDays })
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok || payload.success === false) {
+                throw new Error(payload.detail || payload.message || `HTTP ${response.status}`);
+            }
+            this.scenarioResults = payload;
+            this.renderScenarioResults(payload);
+            if (status) {
+                const windowInfo = payload.scenario_window || {};
+                const limitedLabel = windowInfo.limited ? ' · выборка ограничена до 600 задач' : '';
+                status.textContent = `Сравнение завершено: ${(payload.results || []).length} вариантов · ${Number(payload.base_plan_task_count) || 0} незавершённых задач · горизонт ${horizonDays} дн.${limitedLabel}.`;
+                status.dataset.state = 'success';
+            }
+            return payload;
+        } catch (error) {
+            if (resultsHost) resultsHost.innerHTML = `<div class="nevz-ai-scenario-empty is-error" role="alert">${String(error.message || error).replace(/[&<>"']/g, '')}</div>`;
+            if (status) {
+                status.textContent = 'Сценарная симуляция не выполнена: ' + (error.message || error);
+                status.dataset.state = 'error';
+            }
+            return { success: false, error: String(error) };
+        } finally {
+            this.scenarioRunInProgress = false;
+            this.renderScenarioQueue();
+        }
+    }
+
+    renderScenarioResults(payload) {
+        const host = document.getElementById('aiScenarioResults');
+        if (!host) return;
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const format = (value) => Number.isFinite(Number(value))
+            ? Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 2 })
+            : '—';
+        const label = {
+            none: 'Нет влияния', low: 'Низкое', medium: 'Среднее',
+            high: 'Высокое', critical: 'Критическое'
+        };
+        const results = Array.isArray(payload.results) ? payload.results : [];
+        if (!results.length) {
+            host.innerHTML = '<div class="nevz-ai-scenario-empty">Модуль не вернул результатов. Проверьте параметры сценариев.</div>';
+            return;
+        }
+        const rows = results.map((item, index) => {
+            const comparison = item.comparison || {};
+            const recommendations = Array.isArray(item.recommendations) ? item.recommendations : [];
+            const affected = Array.isArray(item.affected_tasks) ? item.affected_tasks : [];
+            const reassigned = Array.isArray(item.reassigned_tasks) ? item.reassigned_tasks : [];
+            const details = [
+                ...affected.map((task) => `Операция #${task.task_id}: ${format(task.old_duration)} → ${format(task.new_duration)} дн.`),
+                ...reassigned.map((task) => `Бригада для #${task.task_id}: ${task.from_brigade} → ${task.to_brigade}`)
+            ];
+            const recommendationHtml = recommendations.map((rec) =>
+                `<li><strong>${escapeHtml(rec.severity || 'info')}</strong> · ${escapeHtml(rec.message || '')}<br><span>${escapeHtml(rec.suggestion || '')}</span></li>`
+            ).join('');
+            return `
+                <article class="nevz-ai-scenario-result">
+                    <div class="nevz-ai-scenario-result-head">
+                        <div><span class="nevz-ai-scenario-index">ВАРИАНТ ${index + 1}</span><h4>${escapeHtml(item.name || 'Сценарий')}</h4></div>
+                        <span class="nevz-ai-scenario-impact is-${escapeHtml(item.impact_level || (item.error ? 'error' : 'none'))}">${escapeHtml(label[item.impact_level] || (item.error ? 'Ошибка' : 'Без влияния'))}</span>
+                    </div>
+                    ${item.error ? `<p class="nevz-ai-scenario-error">${escapeHtml(item.error)}</p>` : `
+                        <div class="nevz-ai-scenario-metrics">
+                            <div><span>Было</span><strong>${format(comparison.original_duration_days)} дн.</strong></div>
+                            <div><span>Стало</span><strong>${format(comparison.new_duration_days)} дн.</strong></div>
+                            <div><span>Сдвиг срока</span><strong>${Number(comparison.delay_days) > 0 ? '+' : ''}${format(comparison.delay_days)} дн.</strong></div>
+                            <div><span>Критический путь</span><strong>${comparison.critical_path_changed ? 'Изменился' : 'Без изменений'}</strong></div>
+                        </div>
+                        <p class="nevz-ai-scenario-detail">${escapeHtml(details.join(' · ') || 'Нет отдельных переназначений или изменённых операций.')}</p>
+                        ${recommendationHtml ? `<details class="nevz-ai-scenario-recommendations"><summary>Рекомендации (${recommendations.length})</summary><ul>${recommendationHtml}</ul></details>` : ''}
+                    `}
+                </article>`;
+        }).join('');
+        const successful = results.filter((item) => !item.error);
+        host.innerHTML = `
+            <div class="nevz-ai-scenario-results-summary">
+                <strong>Результаты сценарного анализа</strong>
+                <span>${successful.length} из ${results.length} вариантов рассчитано · ${Number(payload.base_plan_task_count) || 0} незавершённых операций · горизонт ${Number(payload.scenario_window?.horizon_days) || 30} дн.${payload.scenario_window?.limited ? ' · ограничение до 600 задач' : ''}</span>
+            </div>
+            <div class="nevz-ai-scenario-results-grid">${rows}</div>
+            <p class="nevz-ai-scenario-safety">Предварительная симуляция на копии плана. Исходные операции, назначения и производственная БД не изменялись.</p>`;
     }
 
     async loadProductionPostsDraft() {
@@ -1607,17 +2644,20 @@ export class AIPanel {
         const resultEl = document.getElementById('productionPostsValidationResult');
         if (!statusEl || !editor || !resultEl) return;
 
-        statusEl.textContent = 'Загрузка конфигурации…';
+        this.setAiConfigStatus(statusEl, 'Загрузка конфигурации…', 'loading');
         resultEl.textContent = '';
+        resultEl.hidden = true;
         try {
             const response = await authFetch(`${this.API_BASE}/ai/posts`);
             const payload = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
-            editor.value = JSON.stringify(payload.posts || [], null, 2);
-            statusEl.textContent = `Загружено постов: ${(payload.posts || []).length}. Это локальный черновик.`;
+            const posts = Array.isArray(payload.posts) ? payload.posts : [];
+            editor.value = JSON.stringify(posts, null, 2);
+            this.setAiConfigStatus(statusEl, `Загружено постов: ${posts.length}. Это локальный черновик.`, 'success');
         } catch (error) {
-            statusEl.textContent = 'Не удалось загрузить конфигурацию';
+            this.setAiConfigStatus(statusEl, 'Не удалось загрузить конфигурацию', 'error');
             resultEl.textContent = error.message || String(error);
+            resultEl.hidden = false;
         }
     }
 
@@ -1628,20 +2668,22 @@ export class AIPanel {
         if (!statusEl || !editor || !resultEl) return;
 
         resultEl.textContent = '';
+        resultEl.hidden = true;
         let posts;
         try {
             posts = JSON.parse(editor.value);
         } catch (error) {
-            statusEl.textContent = 'Некорректный JSON';
-            resultEl.textContent = error.message;
+            this.setAiConfigStatus(statusEl, 'Некорректный JSON', 'error');
+            resultEl.textContent = error.message || String(error);
+            resultEl.hidden = false;
             return;
         }
         if (!Array.isArray(posts) || posts.length !== 6) {
-            statusEl.textContent = 'Нужно передать ровно шесть постов';
+            this.setAiConfigStatus(statusEl, 'Нужно передать ровно шесть постов', 'warning');
             return;
         }
 
-        statusEl.textContent = 'Проверка конфигурации…';
+        this.setAiConfigStatus(statusEl, 'Проверка конфигурации…', 'loading');
         try {
             const response = await authFetch(`${this.API_BASE}/ai/posts/validate`, {
                 method: 'POST',
@@ -1651,15 +2693,14 @@ export class AIPanel {
             const payload = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
 
-            editor.value = JSON.stringify(payload.posts, null, 2);
-            statusEl.textContent = 'Конфигурация корректна. Изменения не сохранены.';
-            resultEl.textContent = JSON.stringify({
-                count: payload.count,
-                persisted: payload.persisted
-            }, null, 2);
+            if (Array.isArray(payload.posts)) editor.value = JSON.stringify(payload.posts, null, 2);
+            this.setAiConfigStatus(statusEl, 'Конфигурация корректна. Изменения не сохранены.', 'success');
+            resultEl.textContent = JSON.stringify({ count: payload.count, persisted: payload.persisted }, null, 2);
+            resultEl.hidden = false;
         } catch (error) {
-            statusEl.textContent = 'Конфигурация не прошла проверку';
+            this.setAiConfigStatus(statusEl, 'Конфигурация не прошла проверку', 'error');
             resultEl.textContent = error.message || String(error);
+            resultEl.hidden = false;
         }
     }
 
@@ -1669,60 +2710,56 @@ export class AIPanel {
         const intervalsEl = document.getElementById('productionCalendarIntervals');
         const startEl = document.getElementById('productionCalendarStart');
         const durationEl = document.getElementById('productionCalendarDuration');
-
         if (!statusEl || !resultEl || !intervalsEl || !startEl || !durationEl) {
             console.warn('[AI Calendar] Элементы предварительного расчёта не найдены');
             return;
         }
 
         resultEl.textContent = '';
+        resultEl.classList.remove('is-visible', 'is-error');
         let intervals;
         try {
             intervals = JSON.parse(intervalsEl.value);
         } catch (error) {
-            statusEl.textContent = 'Ошибка: проверьте JSON интервалов';
-            resultEl.textContent = error.message;
+            this.setAiConfigStatus(statusEl, 'Ошибка: проверьте JSON интервалов', 'error');
+            resultEl.textContent = error.message || String(error);
+            resultEl.classList.add('is-visible', 'is-error');
             return;
         }
-
         if (!Array.isArray(intervals) || intervals.length === 0) {
-            statusEl.textContent = 'Укажите хотя бы один рабочий интервал';
+            this.setAiConfigStatus(statusEl, 'Укажите хотя бы один рабочий интервал', 'warning');
             return;
         }
 
         const start = startEl.value;
         const durationHours = Number(durationEl.value);
         if (!start || !Number.isFinite(durationHours) || durationHours <= 0) {
-            statusEl.textContent = 'Укажите начало и положительную длительность';
+            this.setAiConfigStatus(statusEl, 'Укажите начало и положительную длительность', 'warning');
             return;
         }
 
-        statusEl.textContent = 'Проверка календаря…';
+        this.setAiConfigStatus(statusEl, 'Проверка календаря…', 'loading');
         try {
             const response = await authFetch(`${this.API_BASE}/ai/calendar/preview`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    intervals,
-                    start,
-                    duration_hours: durationHours
-                })
+                body: JSON.stringify({ intervals, start, duration_hours: durationHours })
             });
             const payload = await response.json().catch(() => ({}));
-            if (!response.ok) {
-                throw new Error(payload.detail || `HTTP ${response.status}`);
-            }
+            if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
 
-            statusEl.textContent = 'Календарь корректен';
+            this.setAiConfigStatus(statusEl, 'Календарь корректен', 'success');
             resultEl.textContent = [
-                `Начало: ${payload.start}`,
-                `Завершение: ${payload.finish}`,
-                `Рабочая длительность: ${payload.working_hours_in_calendar} ч`,
+                `Начало: ${payload.start ?? '—'}`,
+                `Завершение: ${payload.finish ?? '—'}`,
+                `Рабочая длительность: ${payload.working_hours_in_calendar ?? '—'} ч`,
                 'Результат предварительный: календарь не сохранён и не подключён к планировщику.'
             ].join(' · ');
+            resultEl.classList.add('is-visible');
         } catch (error) {
-            statusEl.textContent = 'Проверка не выполнена';
+            this.setAiConfigStatus(statusEl, 'Проверка не выполнена', 'error');
             resultEl.textContent = error.message || 'Не удалось проверить календарь';
+            resultEl.classList.add('is-visible', 'is-error');
         }
     }
 
@@ -1758,48 +2795,53 @@ export class AIPanel {
     renderFeatureImportance(containerId, explanation) {
         const el = document.getElementById(containerId);
         if (!el) {
-            console.warn('[AI] #aiExplainPanel не найден в DOM');
+            console.warn('[AI] feature importance host not found:', containerId);
             return;
         }
-
-        const feats = explanation?.features || explanation?.feature_importances || [];
-        const available = explanation?.available !== false && feats.length > 0;
-
+        const escapeHtml = (value) => String(value ?? '—').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[char]));
+        const features = Array.isArray(explanation?.features)
+            ? explanation.features
+            : Array.isArray(explanation?.feature_importances) ? explanation.feature_importances : [];
+        const available = explanation?.available !== false && features.length > 0;
         if (!available) {
-            el.innerHTML = `<p style="color:#6b7280;font-size:13px;margin:0;">
-                ${explanation?.message
-                    || explanation?.detail
-                    || 'Обучите модель задержек — здесь появится важность признаков (feature_importances_).'}
-            </p>`;
+            el.innerHTML = `<div class="nevz-ai-empty-state">${escapeHtml(
+                explanation?.message || explanation?.detail
+                || 'Обучите модель задержек — здесь появится важность признаков.'
+            )}</div>`;
             return;
         }
-
-        const maxPct = Math.max(...feats.map((f) => Number(f.pct ?? (f.importance || 0) * 100) || 0), 1);
-
-        el.innerHTML = `
-          <div style="margin-bottom:10px;font-size:13px;color:#334155;line-height:1.45;">
-            ${explanation.summary_ru
-                || 'Вклад признаков в прогноз задержки (feature_importances_).'}
-          </div>
-          <div style="font-size:11px;color:#94a3b8;margin-bottom:12px;">
-            R²: <b>${explanation.r2_train ?? '—'}</b>
-            · n=<b>${explanation.samples ?? '—'}</b>
-          </div>
-          ${feats.map((f) => {
-            const pct = Number(f.pct ?? (f.importance || 0) * 100);
+        const normalized = features.map((feature) => {
+            const rawValue = Number(feature.pct ?? (feature.importance || 0) * 100);
+            const percentage = Number.isFinite(rawValue) ? Math.max(0, Math.min(100, rawValue)) : 0;
+            return { label: feature.label || feature.feature || 'Признак', percentage };
+        }).sort((a,b) => b.percentage-a.percentage);
+        const maxPercentage = Math.max(...normalized.map((item) => item.percentage), 1);
+        const rows = normalized.map((item) => {
+            const width = Math.max(0, Math.min(100, item.percentage / maxPercentage * 100));
             return `
-            <div style="margin-bottom:10px;">
-              <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
-                <span style="color:#1e293b;font-weight:500;">${f.label || f.feature}</span>
-                <span style="color:#64748b;">${pct.toFixed(1)}%</span>
-              </div>
-              <div style="height:8px;background:#e2e8f0;border-radius:4px;overflow:hidden;">
-                <div style="height:100%;width:${(pct / maxPct) * 100}%;
-                  background:linear-gradient(90deg,#0961f6,#38bdf8);border-radius:4px;"></div>
-              </div>
+                <div class="nevz-ai-feature-row">
+                    <div class="nevz-ai-feature-label">
+                        <span>${escapeHtml(item.label)}</span>
+                        <b>${item.percentage.toLocaleString('ru-RU', { maximumFractionDigits: 1 })}%</b>
+                    </div>
+                    <div class="nevz-ai-feature-track" role="progressbar" aria-label="${escapeHtml(item.label)}"
+                        aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(item.percentage)}">
+                        <span style="width:${width.toFixed(1)}%"></span>
+                    </div>
+                </div>`;
+        }).join('');
+        el.innerHTML = `
+            <div class="nevz-ai-feature-importance">
+                <div class="nevz-ai-feature-summary">
+                    <span>${escapeHtml(explanation.summary_ru || 'Вклад признаков в прогноз задержки (feature_importances_).')}</span>
+                    <div><span>R²</span><strong>${escapeHtml(explanation.r2_train)}</strong><span>Выборка</span><strong>${escapeHtml(explanation.samples)}</strong></div>
+                </div>
+                <div class="nevz-ai-feature-list">${rows}</div>
+                <p>Проценты показывают глобальную важность признаков модели, а не точный вклад каждого признака в отдельный прогноз.</p>
             </div>`;
-          }).join('')}
-        `;
     }
+
 
 }

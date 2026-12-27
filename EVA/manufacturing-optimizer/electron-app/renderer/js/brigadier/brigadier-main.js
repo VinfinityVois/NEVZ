@@ -1417,35 +1417,75 @@ async function changeBrigPassword() {
 }
 
 async function sendBrigReport() {
-    const subject = (document.getElementById('bgSubject')?.value || '').trim();
-    const text = (document.getElementById('rptBody')?.value || '').trim();
-    const template_key = document.getElementById('reqTemplate')?.value || null;
-    if (!text) return notify('Запрос', 'Напишите текст', 'warning');
-    try {
-      const r = await fetch(API + '/admin-requests', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          worker_id: State.userId,
-          worker_name: State.user?.name,
-          brigade_id: State.brigadeId,
-          template_key,
-          subject: subject || 'Запрос бригадира',
-          body: text,
-        }),
-      });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      notify('Запрос', 'Отправлен администратору', 'success');
-      const s = document.getElementById('bgSubject'); if (s) s.value = '';
-      const b = document.getElementById('rptBody'); if (b) b.value = '';
-    } catch (e) {
-      notify('Ошибка', String(e.message || e), 'error');
-    }
+  const subject = (document.getElementById('bgSubject')?.value || '').trim();
+  const bodyText = (document.getElementById('rptBody')?.value || '').trim();
+  const templateKey = document.getElementById('reqTemplate')?.value || null;
+  if (bodyText.length < 5) {
+    notify('Запрос', 'Опишите причину подробнее', 'warning');
+    document.getElementById('rptBody')?.focus();
+    return;
   }
 
-// document.getElementById('bgQrRefreshBtn')?.addEventListener('click', () => loadPersonalQr(true));
-// document.getElementById('bgChangePassBtn')?.addEventListener('click', changeBrigPassword);
-document.getElementById('bgReportBtn')?.addEventListener('click', sendBrigReport);
+  let auth = null;
+  try {
+    auth = window.electronAPI?.storage?.get('auth') || null;
+  } catch (_) {}
+  const workerId = Number(State.userId || auth?.user?.id);
+  if (!Number.isInteger(workerId) || workerId <= 0) {
+    notify('Запрос', 'Не удалось определить учётную запись бригадира', 'error');
+    return;
+  }
+
+  const button = document.getElementById('bgSendReportBtn');
+  if (button?.dataset.busy === '1') return;
+  if (button) {
+    button.dataset.busy = '1';
+    button.disabled = true;
+  }
+
+  try {
+    const response = await fetch(API + '/admin-requests', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(auth?.token ? { Authorization: 'Bearer ' + auth.token } : {})
+      },
+      body: JSON.stringify({
+        worker_id: workerId,
+        worker_name: State.user?.name || auth?.user?.name || 'Бригадир',
+        brigade_id: State.brigadeId ?? auth?.user?.brigade_id ?? null,
+        template_key: templateKey,
+        subject: subject || 'Запрос бригадира',
+        body: bodyText
+      })
+    });
+    if (!response.ok) {
+      let detail = '';
+      try {
+        const payload = await response.json();
+        detail = payload.detail || payload.message || '';
+      } catch (_) {}
+      throw new Error(detail || ('HTTP ' + response.status));
+    }
+
+    const result = await response.json();
+    notify('Запрос', 'Отправлен администратору · #' + (result.id || 'OK'), 'success');
+    const subjectInput = document.getElementById('bgSubject');
+    const bodyInput = document.getElementById('rptBody');
+    const templateInput = document.getElementById('reqTemplate');
+    if (subjectInput) subjectInput.value = '';
+    if (bodyInput) bodyInput.value = '';
+    if (templateInput) templateInput.value = '';
+  } catch (error) {
+    console.error('[Brigadier request] Не удалось отправить запрос:', error);
+    notify('Ошибка', String(error.message || error), 'error');
+  } finally {
+    if (button) {
+      button.dataset.busy = '0';
+      button.disabled = false;
+    }
+  }
+}
 
 async function checkHealth() {
   const cs = document.getElementById('connectionStatus');

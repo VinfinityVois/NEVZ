@@ -135,5 +135,27 @@ class OperationAuthorizationTests(unittest.TestCase):
         self.assertIn("headers.set('Authorization', 'Bearer ' + token)", brigadier)
 
 
+    def test_bulk_operation_status_route_is_admin_only_and_transactional(self):
+        source, tree = parse_api()
+        routes = route_decorators(tree)
+        route = ("post", "/operations/batch-status")
+        self.assertIn(route, routes)
+        self.assertTrue(has_admin_dependency(routes[route]))
+
+        handler = functions(tree).get("update_operations_batch_status")
+        self.assertIsNotNone(handler)
+        segment = ast.get_source_segment(source, handler)
+        for required in (
+            'conn.execute("BEGIN IMMEDIATE")',
+            "missing_ids",
+            "conn.rollback()",
+            "finally",
+            "conn.close()",
+            '"pending", "in_progress", "completed", "blocked"',
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, segment)
+
+
 if __name__ == "__main__":
     unittest.main()

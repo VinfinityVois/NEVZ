@@ -1,0 +1,804 @@
+﻿========== DATABASE REFERENCES ==========
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api.py:100 _env_db = os.environ.get("NEVZ_DB_PATH", "").strip()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api.py:102 DB_PATH = Path(_env_db)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api.py:103 DATA_DIR = DB_PATH.parent
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api.py:106 DB_PATH = DATA_DIR / "manufacturing.db"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\auth_api.py:184 def get_db_path() -> str:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\auth_api.py:186 # backend subsystem. This is essential when NEVZ_DB_PATH selects the
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\auth_api.py:188 configured_path = os.environ.get("NEVZ_DB_PATH", "").strip()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\auth_api.py:194 here.parent / "data" / "manufacturing.db",  # EVA/.../data/manufacturing.db
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\auth_api.py:195 here / "data" / "manufacturing.db",
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\auth_api.py:196 here / "manufacturing.db",
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\auth_api.py:197 here.parent / "manufacturing.db",
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\auth_api.py:202 return str(here.parent / "data" / "manufacturing.db")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\auth_api.py:205 def get_conn() -> sqlite3.Connection:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\auth_api.py:206 conn = sqlite3.connect(get_db_path())
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_adapter.py:12 _configured_db = os.environ.get("NEVZ_DB_PATH", "").strip()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_adapter.py:15 DB_PATH = Path(_configured_db).expanduser().resolve()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_adapter.py:17 DB_PATH = _ROOT / "data" / "manufacturing.db"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_adapter.py:18 if not DB_PATH.exists():
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_adapter.py:19 alt = _BASE / "data" / "manufacturing.db"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_adapter.py:21 DB_PATH = alt
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_adapter.py:24 conn = sqlite3.connect(str(DB_PATH), check_same_thread=False)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_unified.py:6 Единый скрипт для работы с manufacturing.db.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_unified.py:49 _env_db_path = os.environ.get("NEVZ_DB_PATH", "").strip()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_unified.py:50 if _env_db_path:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_unified.py:51 DB_PATH = Path(_env_db_path).expanduser().resolve()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_unified.py:52 DATA_DIR = DB_PATH.parent
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_unified.py:55 DB_PATH = DATA_DIR / "manufacturing.db"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_unified.py:64 conn = sqlite3.connect(str(DB_PATH), check_same_thread=False)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_unified.py:247 """Создаёт БД с полной схемой (удаляет и пересоздает manufacturing.db)"""
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_unified.py:248 if DB_PATH.exists():
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_unified.py:249 DB_PATH.unlink()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_unified.py:250 print(f"[OK] Удалена старая БД: {DB_PATH}")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\db_unified.py:775 parser = argparse.ArgumentParser(description="Управление manufacturing.db")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:80 # def get_db_path() -> str:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:81 #     """Единый путь к manufacturing.db — тот же, что у api.py / db_unified"""
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:83 #     # api/ → python-backend → manufacturing-optimizer/data/manufacturing.db
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:85 #         os.path.join(here, "..", "..", "data", "manufacturing.db"),  # EVA/.../data/
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:86 #         os.path.join(here, "..", "data", "manufacturing.db"),         # python-backend/data/
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:87 #         os.path.join(here, "..", "manufacturing.db"),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:88 #         os.path.join(here, "manufacturing.db"),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:89 #         "manufacturing.db",
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:97 #     fallback = os.path.normpath(os.path.join(here, "..", "..", "data", "manufacturing.db"))
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:100 def get_db_path() -> str:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:101 """Тот же manufacturing.db, что у API. Явный путь имеет приоритет."""
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:102 configured_path = os.environ.get("NEVZ_DB_PATH", "").strip()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:111 # EVA/manufacturing-optimizer/data/manufacturing.db
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:112 os.path.normpath(os.path.join(here, "..", "..", "data", "manufacturing.db")),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:114 os.path.normpath(os.path.join(here, "..", "data", "manufacturing.db")),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:115 os.path.normpath(os.path.join(here, "data", "manufacturing.db")),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:116 os.path.normpath(os.path.join(here, "..", "manufacturing.db")),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:117 os.path.normpath(os.path.join(here, "manufacturing.db")),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:125 hardcoded = r"C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\data\manufacturing.db"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:359 config = load_calendar_config(default_config_path(get_db_path()))
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:421 save_calendar_config(default_config_path(get_db_path()), payload)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:766 path = get_db_path()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:771 "db_path": path,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:778 return {"status": "ok", "db_path": path, **report}
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:790 path = get_db_path()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:834 path = get_db_path()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:859 path = get_db_path()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:954 db_path = get_db_path()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:956 conn = sqlite3.connect(db_path)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:1228 path = get_db_path()  # ТОЛЬКО модульная функция, без local def
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ai_endpoints.py:1229 conn = sqlite3.connect(path)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\engine.py:62 db_path=self.config.get(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\engine.py:63 "db_path",
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\engine.py:64 "manufacturing.db"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ml_monitoring.py:65 def __init__(self, db_path: str):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ml_monitoring.py:66 self.db_path = str(Path(db_path).expanduser().resolve())
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ml_monitoring.py:67 Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ml_monitoring.py:72 conn = sqlite3.connect(self.db_path, timeout=30)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ml_monitoring.py:219 def compare_model_versions(db_path: str, model_dir: str, limit: int = 20) -> Dict[str, Any]:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ml_monitoring.py:227 with sqlite3.connect(db_path, timeout=30) as conn:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\ml_monitoring.py:235 samples, _ = build_samples_from_rows(load_operations_from_db(db_path))
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\predictor.py:253 db_path = self.config.get("db_path")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\predictor.py:254 if not db_path or not Path(str(db_path)).is_file():
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\predictor.py:263 with sqlite3.connect(str(db_path), timeout=5) as conn:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\predictor.py:274 MLMonitoringStore(str(db_path)).record_prediction({
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\training_data_pipeline.py:273 def load_operations_from_db(db_path: str) -> List[Dict[str, Any]]:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\training_data_pipeline.py:274 conn = sqlite3.connect(db_path)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\training_data_pipeline.py:287 def sync_samples_to_training_table(db_path: str, samples: List[Dict[str, Any]]) -> int:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\training_data_pipeline.py:289 conn = sqlite3.connect(db_path)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\training_data_pipeline.py:348 def load_samples_from_training_table(db_path: str) -> List[Dict[str, Any]]:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\training_data_pipeline.py:349 conn = sqlite3.connect(db_path)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\training_manager.py:90 def __init__(self, db_path: str, model_dir: str, predictor: Optional[Predictor] = None):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\training_manager.py:91 self.db_path = str(Path(db_path).expanduser().resolve())
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\training_manager.py:99 conn = sqlite3.connect(self.db_path, timeout=30)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\training_manager.py:108 normalized = self.db_path.replace("\\", "/").lower()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\training_manager.py:113 rows = load_operations_from_db(self.db_path)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\learning\repository.py:20 def __init__(self, db_path: str):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\learning\repository.py:21 self.db_path = db_path
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\learning\repository.py:26 return sqlite3.connect(self.db_path)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:134 # def get_db_path() -> str:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:135 #     """Единый путь к manufacturing.db — тот же, что у api.py / db_unified"""
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:137 #     # api/ → python-backend → manufacturing-optimizer/data/manufacturing.db
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:139 #         os.path.join(here, "..", "..", "data", "manufacturing.db"),  # EVA/.../data/
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:140 #         os.path.join(here, "..", "data", "manufacturing.db"),         # python-backend/data/
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:141 #         os.path.join(here, "..", "manufacturing.db"),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:142 #         os.path.join(here, "manufacturing.db"),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:143 #         "manufacturing.db",
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:151 #     fallback = os.path.normpath(os.path.join(here, "..", "..", "data", "manufacturing.db"))
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:154 def get_db_path() -> str:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:155 """Тот же manufacturing.db, что у API. Явный путь имеет приоритет."""
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:156 configured_path = os.environ.get("NEVZ_DB_PATH", "").strip()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:164 # EVA/manufacturing-optimizer/data/manufacturing.db
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:165 os.path.normpath(os.path.join(here, "..", "..", "data", "manufacturing.db")),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:167 os.path.normpath(os.path.join(here, "..", "data", "manufacturing.db")),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:168 os.path.normpath(os.path.join(here, "data", "manufacturing.db")),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:169 os.path.normpath(os.path.join(here, "..", "manufacturing.db")),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:170 os.path.normpath(os.path.join(here, "manufacturing.db")),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:178 hardcoded = r"C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\data\manufacturing.db"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:191 "db_path": get_db_path(),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:457 config = load_calendar_config(default_config_path(get_db_path()))
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:507 save_calendar_config(default_config_path(get_db_path()), payload)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:685 snapshot = load_latest_calendar_plan(default_plan_path(get_db_path()))
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:694 snapshots = list_calendar_plan_snapshots(default_plan_path(get_db_path()))
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:703 snapshot = get_calendar_plan_snapshot(default_plan_path(get_db_path()), snapshot_id)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:723 default_plan_path(get_db_path()), plan, req.metadata
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:946 path = get_db_path()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:951 "db_path": path,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:958 return {"status": "ok", "db_path": path, **report}
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:970 path = get_db_path()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1019 path = get_db_path()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1063 path = get_db_path()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1169 db_path = get_db_path()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1171 conn = sqlite3.connect(db_path)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1443 path = get_db_path()  # ТОЛЬКО модульная функция, без local def
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1444 conn = sqlite3.connect(path)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1838 "database_scope": "current NEVZ_DB_PATH database",
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ml_training_api.py:20 db_path = os.environ.get("NEVZ_DB_PATH", "").strip()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ml_training_api.py:21 if not db_path:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ml_training_api.py:22 from ai_endpoints import get_db_path
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ml_training_api.py:23 db_path = get_db_path()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ml_training_api.py:30 normalized_db = Path(db_path).expanduser().resolve().as_posix().lower()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ml_training_api.py:36 return MLTrainingManager(db_path, str(demo_model_dir), predictor=None)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ml_training_api.py:37 return MLTrainingManager(db_path, str(predictor.model_dir), predictor=predictor)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ml_training_api.py:91 return MLMonitoringStore(manager.db_path).analytics(period=period, limit=limit)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ml_training_api.py:104 return MLMonitoringStore(manager.db_path).record_prediction(payload)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ml_training_api.py:115 return MLMonitoringStore(manager.db_path).record_actual(payload)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ml_training_api.py:126 return compare_model_versions(manager.db_path, str(manager.model_dir), limit=limit)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\core\database.py:25 self.db_path = Path(__file__).parent.parent.parent / "data" / "manufacturing.db"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\core\database.py:26 self.db_path.parent.mkdir(parents=True, exist_ok=True)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\core\database.py:31 self._connection = sqlite3.connect(str(self.db_path), check_same_thread=False)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\core\generic.py:2824 con : ADBC connection, sqlalchemy.engine.(Engine or Connection) or sqlite3.Connection
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\core\generic.py:2827 library. Legacy support is provided for sqlite3.Connection objects. The user
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\core\generic.py:2832 the transaction will not be committed.  If passing a sqlite3.Connection,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\core\generic.py:2912 >>> from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\core\generic.py:2913 >>> engine = create_engine('sqlite://', echo=False)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\io\sql.py:484 >>> from sqlalchemy import create_engine  # doctest: +SKIP
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\io\sql.py:485 >>> engine = create_engine("sqlite:///database.db")  # doctest: +SKIP
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\io\sql.py:896 if isinstance(con, sqlite3.Connection) or con is None:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\io\sql.py:1636 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\io\sql.py:1646 con = create_engine(con)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:204 if isinstance(conn, sqlite3.Connection):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:273 if isinstance(conn, sqlite3.Connection):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:388 if isinstance(conn, sqlite3.Connection):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:396 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:401 engine = create_engine(conn)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:513 if isinstance(conn, sqlite3.Connection):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:538 if isinstance(conn, sqlite3.Connection):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:563 conn: sqlite3.Connection | sqlalchemy.engine.Engine | sqlalchemy.engine.Connection,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:565 if isinstance(conn, sqlite3.Connection):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:582 conn: sqlite3.Connection | sqlalchemy.engine.Engine | sqlalchemy.engine.Connection,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:586 if isinstance(conn, sqlite3.Connection):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:607 engine = sqlalchemy.create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:655 engine = sqlalchemy.create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:759 engine = sqlalchemy.create_engine(sqlite_str, poolclass=sqlalchemy.pool.NullPool)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:777 engine = sqlalchemy.create_engine(sqlite_str)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:800 engine = sqlalchemy.create_engine(sqlite_str)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:876 with contextlib.closing(sqlite3.connect(":memory:")) as closing_conn:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:1151 create_engine,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:1156 autoload_con = create_engine(conn) if isinstance(conn, str) else conn
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:2554 # in sqlalchemy.create_engine -> test passing of this error to user
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:2612 with contextlib.closing(sqlite3.connect(temp_file)) as conn:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:2615 with contextlib.closing(sqlite3.connect(temp_file)) as conn:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:2633 self.conn = sqlite3.Connection(*args, **kwargs)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:3911 sqlite3.connect(":memory:", detect_types=sqlite3.PARSE_DECLTYPES)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pandas\tests\io\test_sql.py:4314 with contextlib.closing(sqlite3.connect(":memory:")) as conn:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\__init__.py:19 from .engine import create_engine as create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\base.py:299 :func:`_sa.create_engine`,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\base.py:473 parameter ``supports_comments`` within :func:`_sa.create_engine`::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\base.py:475 e = create_engine("mssql+pyodbc://u:p@dsn", supports_comments=False)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\base.py:487 :paramref:`_sa.create_engine.isolation_level`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\base.py:488 accepted by :func:`_sa.create_engine`,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\base.py:496 To set isolation level using :func:`_sa.create_engine`::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\base.py:498 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\base.py:544 example below. The :paramref:`_sa.create_engine.pool_reset_on_return` parameter
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\base.py:550 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\base.py:553 mssql_engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\base.py:647 is created, typically via :func:`_sa.create_engine`::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\base.py:649 eng = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\base.py:747 >>> eng = create_engine("mssql+pymssql://mydsn", legacy_schema_aliasing=True)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\base.py:755 :func:`_sa.create_engine` as illustrated above.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\provision.py:11 from ... import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\provision.py:100 eng = create_engine(url)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\pyodbc.py:31 engine = create_engine("mssql+pyodbc://scott:tiger@some_dsn")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\pyodbc.py:54 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\pyodbc.py:67 e = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\pyodbc.py:107 engine = create_engine(connection_url)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\pyodbc.py:133 from sqlalchemy import create_engine, event
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\pyodbc.py:143 engine = create_engine(connection_string)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\pyodbc.py:190 the SQL Server dialect via the :func:`_sa.create_engine` function as follows::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\pyodbc.py:192 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\pyodbc.py:224 engine = create_engine(connection_url).execution_options(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\pyodbc.py:269 engine = create_engine("mssql+pyodbc://user:pass@dsn")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\pyodbc.py:314 :func:`_sa.create_engine` , when using the **Microsoft ODBC driver only**::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\pyodbc.py:316 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\pyodbc.py:347 ``use_setinputsizes=False`` to :func:`_sa.create_engine`.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mssql\pyodbc.py:358 :func:`_sa.create_engine`.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mysql\base.py:36 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mysql\base.py:56 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mysql\base.py:100 the :paramref:`_sa.create_engine.pool_recycle` option which ensures that
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mysql\base.py:104 engine = create_engine("mysql+mysqldb://...", pool_recycle=3600)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mysql\base.py:232 dialect-specific parameter :paramref:`_sa.create_engine.isolation_level`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mysql\base.py:234 by :func:`_sa.create_engine`, as well as the
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mysql\base.py:242 To set isolation level using :func:`_sa.create_engine`::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mysql\base.py:244 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mysql\base.py:351 e = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mysql\base.py:372 e = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mysql\base.py:419 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mysql\base.py:424 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mysql\base.py:467 from sqlalchemy import create_engine, event
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mysql\base.py:469 eng = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mysql\base.py:1049 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mysql\base.py:1051 e = create_engine("mysql+mysqldb://scott:tiger@localhost/test", echo=True)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mysql\mysqldb.py:41 :paramref:`_sa.create_engine.connect_args` dictionary::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\mysql\mysqldb.py:43 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\base.py:194 >>> pg_engine = create_engine("postgresql://scott:tiger@localhost/test")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\base.py:202 >>> oracle_engine = create_engine("oracle+oracledb://scott:tiger@oracle18c/xe")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\base.py:264 >>> oracle_engine = create_engine("oracle+oracledb://scott:tiger@oracle18c/xe")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\base.py:306 :paramref:`_sa.create_engine.max_identifier_length` parameter will bypass this
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\base.py:309 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\base.py:314 If :paramref:`_sa.create_engine.max_identifier_length` is not set, the oracledb
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\base.py:382 :paramref:`_sa.create_engine.max_identifier_length` in order to maintain
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\base.py:406 :func:`_sa.create_engine`.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\base.py:409 version by passing ``enable_offset_fetch=False`` to :func:`_sa.create_engine`,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\base.py:434 to :func:`_sa.create_engine`.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\base.py:548 from sqlalchemy import create_engine, inspect
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\base.py:550 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\base.py:585 e = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:35 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:44 :paramref:`_sa.create_engine.connect_args` dictionary::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:48 e = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:80 engine = create_engine("oracle+cx_oracle://scott:tiger@myalias")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:93 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:116 e = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:123 :paramref:`_sa.create_engine.connect_args` parameter also accepts all
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:127 string, use the :paramref:`_sa.create_engine.connect_args` dictionary.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:132 e = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:150 itself.  These options are always passed directly to :func:`_sa.create_engine`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:153 e = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:187 :paramref:`_sa.create_engine.creator` parameter to provide a function that
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:189 :paramref:`_sa.create_engine.pool_class` to ``NullPool`` to disable
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:193 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:208 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:237 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:259 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:294 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:322 ``use_nchar_for_unicode=True`` to :func:`_sa.create_engine`, which will cause
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:329 when :func:`_sa.create_engine` is called.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:386 from sqlalchemy import create_engine, event
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:388 engine = create_engine("oracle+cx_oracle://scott:tiger@host/xe")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:408 from sqlalchemy import create_engine, event
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:411 engine = create_engine("oracle+cx_oracle://scott:tiger@host/xe")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:432 ``auto_convert_lobs=False`` may be passed to :func:`_sa.create_engine`,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:479 ``coerce_to_decimal=False`` to :func:`_sa.create_engine`::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:481 engine = create_engine("oracle+cx_oracle://dsn", coerce_to_decimal=False)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:1097 ":func:`_sa.create_engine`.",
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\cx_oracle.py:1398 "passed to create_engine directly, not within the URL "
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:30 * calling :func:`_sa.create_engine` with ``oracle+oracledb://...`` will
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:33 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:35 sync_engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:70 :func:`_sa.create_engine`. To pass custom arguments to
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:74 engine = sa.create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:100 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:108 value in a :paramref:`_sa.create_engine.connect_args` dictionary.  See
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:119 e = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:143 engine = create_engine("oracle+oracledb://scott:tiger@hostname:port/sid")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:155 e = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:191 engine = create_engine("oracle+oracledb://scott:tiger@myalias")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:198 :paramref:`_sa.create_engine.connect_args` dictionary.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:207 e = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:223 e = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:251 :paramref:`_sa.create_engine.creator` parameter to provide a function that
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:253 :paramref:`_sa.create_engine.pool_class` to ``NullPool`` to disable
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:257 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:273 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:299 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:317 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:331 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:355 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:363 itself.  These options are always passed directly to :func:`_sa.create_engine`,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:366 e = create_engine("oracle+oracledb://user:pass@tnsalias", arraysize=500)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:411 ``use_nchar_for_unicode=True`` to :func:`_sa.create_engine`, which will cause
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:418 when :func:`_sa.create_engine` is called.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:475 from sqlalchemy import create_engine, event
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:477 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:500 from sqlalchemy import create_engine, event
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:503 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:525 ``auto_convert_lobs=False`` may be passed to :func:`_sa.create_engine`.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:574 ``coerce_to_decimal=False`` to :func:`_sa.create_engine`::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\oracledb.py:576 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\provision.py:11 from ... import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\oracle\provision.py:237 eng = create_engine(url)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\asyncpg.py:40 :func:`create_engine` or :func:`create_async_engine`.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\base.py:153 using the :paramref:`_sa.create_engine.isolation_level` parameter
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\base.py:154 at the :func:`_sa.create_engine` level, and at the :class:`_engine.Connection`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\base.py:167 To set isolation level using :func:`_sa.create_engine`::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\base.py:169 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\base.py:258 The :paramref:`_sa.create_engine.pool_reset_on_return` parameter
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\base.py:265 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\base.py:268 postgresql_engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\base.py:312 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\base.py:314 engine = create_engine("postgresql+psycopg2://scott:tiger@host/dbname")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\base.py:479 >>> from sqlalchemy import Table, MetaData, create_engine, text
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\base.py:480 >>> engine = create_engine("postgresql+psycopg2://scott:tiger@localhost/test")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\base.py:897 or :func:`_sa.create_engine` has been invoked using a ``postgresql``
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\base.py:1164 from sqlalchemy import create_engine, inspect
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\base.py:1166 engine = create_engine("postgresql+psycopg2://localhost/test")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\ext.py:386 engine using ``create_engine("postgresql...")``,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\ext.py:408 engine using ``create_engine("postgresql...")``,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\ext.py:430 engine using ``create_engine("postgresql...")``,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\ext.py:452 engine using ``create_engine("postgresql...")``,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\ext.py:474 engine using ``create_engine("postgresql...")``,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\ext.py:496 engine using ``create_engine("postgresql...")``,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\json.py:152 that is using :func:`_sa.create_engine`.  The reason for this is that when
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\json.py:156 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\json.py:276 at the dialect level using :func:`_sa.create_engine`.  When using
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\pg8000.py:40 passed to :func:`_sa.create_engine` using the ``client_encoding`` parameter::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\pg8000.py:42 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\pg8000.py:52 :paramref:`_sa.create_engine.connect_args` dictionary::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\pg8000.py:57 engine = sa.create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\pg8000.py:71 engine = sa.create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg.py:28 * calling :func:`_sa.create_engine` with ``postgresql+psycopg://...`` will
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg.py:31 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg.py:33 sync_engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg.py:76 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg.py:87 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg.py:151 client_side_engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:22 may be passed to :func:`_sa.create_engine()`, and include the following:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:60 that they are passed as explicit keyword arguments to :func:`_sa.create_engine()`::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:62 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:68 are passed as part of the :paramref:`_sa.create_engine.connect_args`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:87 engine = sa.create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:98 create_engine("postgresql+psycopg2://user:password@/dbname")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:105 create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:113 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:143 create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:152 create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:166 create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:196 engine = create_engine("postgresql+psycopg2://")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:266 ``executemany_mode`` flag which may be passed to :func:`_sa.create_engine`::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:268 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:278 :paramref:`_sa.create_engine.use_insertmanyvalues` is left at
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:286 :paramref:`_sa.create_engine.use_insertmanyvalues` is left at its default
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:296 :paramref:`_sa.create_engine.use_insertmanyvalues` engine-level parameter.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:311 :paramref:`_sa.create_engine.insertmanyvalues_page_size` parameter,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:315 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:346 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:351 :paramref:`_sa.create_engine.connect_args` for programmatic establishment with
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:354 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:362 ``client_encoding`` parameter passed to :func:`_sa.create_engine`::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:364 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:370 :paramref:`_sa.create_engine.connect_args` dictionary; the difference
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:399 both via the ``isolation_level`` parameter passed to :func:`_sa.create_engine`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\postgresql\psycopg2.py:478 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\aiosqlite.py:77 :paramref:`_sa.create_engine.poolclass` parameter.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\base.py:213 :func:`._sa.create_engine` parameter, or if on an older version of Python where
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\base.py:221 of ``False`` at the connect level using :paramref:`_sa.create_engine.connect_args``::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\base.py:223 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\base.py:225 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\base.py:241 from sqlalchemy import create_engine, event
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\base.py:243 engine = create_engine("sqlite:///myfile.db")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\base.py:261 from sqlalchemy import create_engine, event
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\base.py:263 engine = create_engine("sqlite:///myfile.db")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\base.py:280 from sqlalchemy import create_engine, event
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\base.py:311 create an engine setting the :paramref:`_sa.create_engine.isolation_level`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\base.py:314 eng = create_engine("sqlite:///myfile.db", isolation_level="AUTOCOMMIT")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\base.py:840 conn = sqlite3.connect(":memory:")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\base.py:877 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\base.py:879 eng = create_engine("sqlite://")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\base.py:928 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlcipher.py:25 * If the :paramref:`_sa.create_engine.module` parameter supplies a DBAPI module,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlcipher.py:38 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlcipher.py:40 e = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlcipher.py:58 e = create_engine("sqlite+pysqlcipher://:testing@/foo.db")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlcipher.py:63 e = create_engine("sqlite+pysqlcipher://:testing@//path/to/foo.db")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlcipher.py:71 e = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlcipher.py:92 :paramref:`_sa.create_engine.poolclass` parameter; the :class:`.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:41 e = create_engine("sqlite:///path/to/database.db")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:47 e = create_engine("sqlite:////path/to/database.db")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:53 e = create_engine("sqlite:///C:\\path\\to\\database.db")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:60 e = create_engine("sqlite:///:memory:")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:62 e2 = create_engine("sqlite://")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:77 e = create_engine("sqlite:///file:path/to/database?mode=ro&uri=true")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:81 present in the :paramref:`_sa.create_engine.connect_args`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:93 e = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:100 sqlite3.connect(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:111 :paramref:`_sa.create_engine.connect_args` dictionary,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:119 can be bypassed in :func:`_sa.create_engine` through the use of the
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:120 :paramref:`_sa.create_engine.creator`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:166 .. _create_function: https://docs.python.org/3/library/sqlite3.html#sqlite3.Connection.create_function
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:193 can be forced if one configures "native_datetime=True" on create_engine()::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:195 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:245 :paramref:`_sa.create_engine.poolclass` parameter.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:251 :class:`.NullPool` implementation for the :func:`_sa.create_engine.poolclass`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:256 engine = create_engine("sqlite:///myfile.db", poolclass=NullPool)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:302 engine = create_engine("sqlite:///file::memory:?cache=shared&uri=true")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:325 engine_a = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:328 engine_b = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:343 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:377 engine = create_engine("sqlite:///mydb.db", poolclass=SingletonThreadPool)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:383 engine = create_engine("sqlite:///mydb.db", poolclass=StaticPool)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:443 pysqlite supports a `create_function() <https://docs.python.org/3/library/sqlite3.html#sqlite3.Connection.create_function>`_
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:450 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:459 engine = create_engine("sqlite:///./db_file")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:613 # https://docs.python.org/3/library/sqlite3.html#sqlite3.Connection.create_function
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:785 class SQLiteFix99953Connection(sqlite3.Connection):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\dialects\sqlite\pysqlite.py:791 Callable[[sqlite3.Connection], _CursorT]
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\base.py:305 either via the :paramref:`_sa.create_engine.echo` flag or via the
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\base.py:316 :paramref:`_sa.create_engine.logging_name` - adds a name to the
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\base.py:325 values accepted by the :paramref:`_sa.create_engine.isolation_level`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\base.py:326 parameter passed to :func:`_sa.create_engine`.  These levels are
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\base.py:466 :paramref:`_sa.create_engine.insertmanyvalues_page_size` parameter.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\base.py:620 :paramref:`_sa.create_engine.isolation_level`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\base.py:654 :paramref:`_sa.create_engine.isolation_level`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\base.py:2526 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\base.py:2528 engine = create_engine("postgresql+psycopg2://scott:tiger@localhost/test")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\base.py:2935 :func:`~sqlalchemy.create_engine` function.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\base.py:3014 via the :paramref:`_engine.create_engine.query_cache_size` parameter.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\base.py:3032 to :func:`_sa.create_engine`.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\base.py:3099 primary_engine = create_engine("mysql+mysqldb://")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:49 def create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:89 def create_engine(url: Union[str, URL], **kwargs: Any) -> Engine: ...
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:95 "The :paramref:`_sa.create_engine.strategy` keyword is deprecated, "
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:98 "customization of create_engine which may have been accomplished "
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:103 "The :paramref:`_sa.create_engine.empty_in_strategy` keyword is "
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:112 "The :paramref:`_sa.create_engine.implicit_returning` parameter "
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:116 def create_engine(url: Union[str, _url.URL], **kwargs: Any) -> Engine:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:119 The standard calling form is to send the :ref:`URL <database_urls>` as the
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:123 engine = create_engine("postgresql+psycopg2://scott:tiger@localhost/test")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:127 Please review :ref:`database_urls` for general guidelines in composing
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:136 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:155 that are common to most :func:`_sa.create_engine()` usage.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:163 is received.   The :func:`_sa.create_engine` call itself does **not**
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:248 The :paramref:`_sa.create_engine.future` parameter will be
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:303 The :paramref:`_sa.create_engine.isolation_level` parameter is
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:313 :paramref:`_sa.create_engine.isolation_level`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:345 :paramref:`_sa.create_engine.max_identifier_length` parameter,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:347 :paramref:`_sa.create_engine.label_length`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:349 :paramref:`_sa.create_engine.max_identfier_length`.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:353 :paramref:`_sa.create_engine.max_identifier_length`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:380 :paramref:`_sa.create_engine.label_length`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:705 "create_engine() may only be set to True."
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:722 "Invalid argument(s) %s sent to create_engine(), "
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:813 argument to a :func:`_sa.create_engine` call.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:816 which provides the :ref:`database URL <database_urls>`.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:825 :func:`_sa.create_engine`.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:844 return create_engine(url, **options)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:874 identical to the pool argument passed to the :func:`_sa.create_engine`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\create.py:884 engine = create_engine(url, **kwargs, _initialize=False)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\default.py:280 "The :paramref:`_sa.create_engine.empty_in_strategy` keyword is "
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\default.py:289 "The :paramref:`_sa.create_engine.server_side_cursors` parameter "
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\events.py:55 from sqlalchemy import event, create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\events.py:64 engine = create_engine("postgresql+psycopg2://scott:tiger@localhost/test")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\events.py:701 :paramref:`_sa.create_engine.pool_pre_ping` parameter. The event
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\events.py:742 :paramref:`_sa.create_engine.pool_pre_ping` parameter will also
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\events.py:848 e = create_engine("postgresql+psycopg2://user@host/dbname")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\events.py:858 e = create_engine("postgresql+psycopg2://user@host/dbname")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\events.py:952 create_engine("mssql+pyodbc://...", use_setinputsizes=True)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:687 :class:`.Engine` is constructed using :func:`.create_engine` does the
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:783 """Whether or not the :paramref:`.create_engine.skip_autocommit_rollback`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:790 # create_engine()  -> isolation_level  currently goes here
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:2423 :paramref:`_sa.create_engine.isolation_level` -
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:2457 :paramref:`_sa.create_engine.isolation_level` -
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:2491 :paramref:`_sa.create_engine.isolation_level` -
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:2792 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:2794 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:2803 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:2808 The plugin names may also be passed directly to :func:`_sa.create_engine`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:2809 using the :paramref:`_sa.create_engine.plugins` argument::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:2811 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:2816 to :func:`_sa.create_engine` as a list
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:2820 the dictionary of arguments passed to the :func:`_sa.create_engine`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:2845 :func:`_sa.create_engine` call such as::
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:2847 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:2849 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:2905 to :func:`_sa.create_engine`.  A single :class:`_engine.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:2923 :func:`_sa.create_engine`.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:3380 :paramref:`_sa.create_engine.pool_pre_ping` parameter does **not**
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\interfaces.py:3409 performed when :paramref:`_sa.create_engine.pool_pre_ping` is set to
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\mock.py:111 :func:`_sa.create_engine`.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\reflection.py:196 from sqlalchemy import inspect, create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\reflection.py:198 engine = create_engine("...")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\reflection.py:1494 from sqlalchemy import create_engine, MetaData, Table
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\reflection.py:1497 engine = create_engine("...")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\url.py:12 :func:`~sqlalchemy.engine.create_engine` is called with a string
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\url.py:14 be used directly and is also accepted directly by ``create_engine()``.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\url.py:52 :func:`_sa.create_engine` function in order to parse the URL string into
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\url.py:63 :func:`_sa.create_engine` in place of a string argument, which will bypass
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\url.py:79 :ref:`database_urls`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\url.py:167 :ref:`database_urls`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\url.py:191 :paramref:`_sa.create_engine.connect_args` parameter to
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\url.py:192 :func:`_sa.create_engine`.   See also
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\url.py:851 :ref:`database_urls`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\__init__.py:14 constructor ``create_engine()``.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\engine\__init__.py:26 from .create import create_engine as create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\automap.py:43 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\automap.py:48 engine = create_engine("sqlite:///mydatabase.db")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\automap.py:102 from sqlalchemy import create_engine, MetaData, Table, Column, ForeignKey
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\automap.py:105 engine = create_engine("sqlite:///mydatabase.db")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\automap.py:150 e = create_engine("postgresql://scott:tiger@localhost/test")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\automap.py:180 e = create_engine("postgresql://scott:tiger@localhost/test")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\automap.py:258 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\automap.py:279 engine = create_engine("sqlite:///mydatabase.db")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\automap.py:355 engine = create_engine("sqlite:///mydatabase.db")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\automap.py:467 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\automap.py:472 engine = create_engine("sqlite:///mydatabase.db")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\asyncio\engine.py:37 from ...engine import create_engine as _create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\asyncio\engine.py:74 identical to those passed to the :func:`_sa.create_engine` function.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\asyncio\engine.py:89 :paramref:`_sa.create_engine.creator` parameter of the
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\asyncio\engine.py:90 :func:`_sa.create_engine` function.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\asyncio\engine.py:120 sync_engine = _create_engine(url, **kw)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\asyncio\engine.py:972 :paramref:`_sa.create_engine.isolation_level`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\asyncio\engine.py:1166 via the :paramref:`_engine.create_engine.query_cache_size` parameter.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\asyncio\engine.py:1190 to :func:`_sa.create_engine`.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\ext\declarative\extensions.py:391 engine = create_engine("someengine://...")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\future\engine.py:14 from ..engine import create_engine as create_engine  # noqa: F401
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\future\__init__.py:15 from .engine import create_engine as create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\orm\session.py:1577 SomeMappedClass: create_engine("postgresql+psycopg2://engine1"),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\orm\session.py:1578 SomeDeclarativeBase: create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\orm\session.py:1581 some_mapper: create_engine("postgresql+psycopg2://engine3"),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\orm\session.py:1582 some_table: create_engine("postgresql+psycopg2://engine4"),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\orm\session.py:4943 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\orm\session.py:4948 engine = create_engine("postgresql+psycopg2://scott:tiger@localhost/")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\orm\session.py:5016 engine = create_engine("sqlite:///foo.db")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\orm\session.py:5154 Session.configure(bind=create_engine("sqlite://"))
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\pool\base.py:204 :func:`_sa.create_engine` call by using the
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\pool\base.py:205 :paramref:`_sa.create_engine.echo_pool` parameter.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\pool\base.py:215 Available from :func:`_sa.create_engine` via the
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\pool\base.py:216 :paramref:`_sa.create_engine.pool_reset_on_return` parameter.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\pool\base.py:256 can be assigned via :func:`_sa.create_engine` before dialect-level
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\pool\base.py:262 make use of :func:`_sa.create_engine` should not use this parameter
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\pool\events.py:34 When using an :class:`.Engine` object created via :func:`_sa.create_engine`
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\pool\events.py:39 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\pool\events.py:42 engine = create_engine("postgresql+psycopg2://scott:tiger@localhost/test")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\sql\base.py:1381 "argument to create_engine()."
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\sql\elements.py:5273 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\sql\elements.py:5277 engine = create_engine("oracle+oracledb://some_dsn")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\sql\events.py:61 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\sql\events.py:76 some_engine = create_engine("postgresql://scott:tiger@host/test")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\sql\operators.py:954 :paramref:`_sa.create_engine.empty_in_strategy` may be used to
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\sql\schema.py:1900 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\sql\schema.py:1904 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\sql\sqltypes.py:2412 configurable at the :func:`_sa.create_engine` level via the
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\sql\sqltypes.py:2413 :paramref:`_sa.create_engine.json_serializer` and
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\sql\sqltypes.py:2414 :paramref:`_sa.create_engine.json_deserializer` parameters.  For example,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\sql\sqltypes.py:2417 engine = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\testing\engines.py:331 create_async_engine as create_engine,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\testing\engines.py:334 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\testing\engines.py:356 engine = create_engine(url, **use_options)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\testing\requirements.py:28 from .. import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\testing\requirements.py:1133 e = create_engine(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\testing\requirements.py:1731 from sqlalchemy import create_engine
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\testing\requirements.py:1734 create_engine("sqlite://")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\sqlalchemy\testing\suite\test_results.py:287 "The create_engine.server_side_cursors parameter is "
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\scripts\apply_daily_scenario.py:14 DB = Path(__file__).resolve().parents[1].parent / "data" / "manufacturing.db"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\scripts\apply_daily_scenario.py:15 # подправь путь под свой get_db_path
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\scripts\apply_daily_scenario.py:27 conn = sqlite3.connect(str(DB))
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\scripts\create_demo_database.py:5 Рабочая manufacturing.db не открывается и не изменяется.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\scripts\create_demo_database.py:116 conn = sqlite3.connect(str(DEMO_DB))
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\scripts\create_demo_database.py:251 # NEVZ_DB_PATH переключаются одновременно SQLite и календарные профили.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\scripts\create_demo_database.py:276 print("     Рабочая manufacturing.db не затрагивалась.")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_brigade_capacity_safety.py:14 self.conn = sqlite3.connect(":memory:")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_database.py:68 conn = sqlite3.connect(path)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_ml_monitoring.py:33 store = MLMonitoringStore(str(tmp_path / "manufacturing.db"))
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_ml_monitoring.py:54 store = MLMonitoringStore(str(tmp_path / "manufacturing.db"))
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_ml_monitoring.py:63 store = MLMonitoringStore(str(tmp_path / "manufacturing.db"))
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_ml_monitoring.py:73 store = MLMonitoringStore(str(tmp_path / "manufacturing.db"))
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_ml_monitoring.py:91 db = tmp_path / "manufacturing.db"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_ml_monitoring.py:94 with sqlite3.connect(db) as conn:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_ml_monitoring.py:146 db = tmp_path / "manufacturing.db"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_ml_monitoring.py:147 sqlite3.connect(db).close()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_ml_monitoring.py:150 "db_path": str(db),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_ml_monitoring.py:162 with sqlite3.connect(db) as conn:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_ml_training_manager.py:7 db = tmp_path / "manufacturing.db"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_ml_training_manager.py:13 with sqlite3.connect(db) as conn:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_ml_training_manager.py:21 db = tmp_path / "manufacturing.db"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_ml_training_manager.py:41 db = tmp_path / "manufacturing.db"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_ml_training_manager.py:49 db = tmp_path / "manufacturing.db"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_ml_training_manager.py:51 with sqlite3.connect(db) as conn:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_ml_training_manager.py:109 db = tmp_path / "manufacturing.db"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_ml_training_manager.py:136 with sqlite3.connect(db) as conn:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_operation_import_safety.py:24 conn = sqlite3.connect(":memory:")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_operation_write_safety.py:237 conn = sqlite3.connect(":memory:")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_operation_write_safety.py:255 conn = sqlite3.connect(":memory:")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_password_authentication.py:58 self.db_path = Path(self.temp_dir.name) / "auth-test.sqlite"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_password_authentication.py:59 conn = sqlite3.connect(self.db_path)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_password_authentication.py:87 conn = sqlite3.connect(self.db_path)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_password_authentication.py:211 def test_auth_database_path_honors_nevz_db_path(self):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_password_authentication.py:212 configured = str(self.db_path.resolve())
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_password_authentication.py:213 with patch.dict(os.environ, {"NEVZ_DB_PATH": configured}):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_password_authentication.py:214 self.assertEqual(configured, str(Path(auth_api.get_db_path()).resolve()))
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_production_calendar_api_contract.py:30 self.assertIn("default_config_path(get_db_path())", self.api)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_production_calendar_api_contract.py:39 self.assertIn("default_plan_path(get_db_path())", self.api)
+
+========== QWEN / OLLAMA IMPLEMENTATION ==========
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api.py:212 def _ai_models_fb():
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api.py:244 # КОНФИГУРАЦИЯ OLLAMA
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api.py:247 OLLAMA_URL = "http://localhost:11434/api/generate"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api.py:248 OLLAMA_MODEL = "llama3"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api.py:250 class OllamaAssistant:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api.py:255 "model": OLLAMA_MODEL,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api.py:262 response = await client.post(OLLAMA_URL, json=payload)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api.py:266 return f"Ошибка Ollama: {response.status_code} - {response.text}"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api.py:268 return "Ollama не отвечает. Проверьте, запущена ли Ollama (ollama serve)"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api.py:270 return "Ollama не доступна. Убедитесь, что Ollama запущена локально: 'ollama serve'"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api.py:272 return f"Ошибка при обращении к Ollama: {str(e)}"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api.py:3442 response = await OllamaAssistant.get_recommendation(full_prompt)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api.py:3498 # Опционально: красивый текст через Ollama
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api.py:3503 ai_text = await OllamaAssistant.get_recommendation(prompt)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:1 """OpenAI-compatible Qwen gateway (Ollama local or Alibaba Model Studio)."""
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:10 def get_qwen_config() -> dict[str, Any]:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:11 provider = os.getenv("NEVZ_QWEN_PROVIDER", "ollama").strip().lower()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:12 if provider not in {"ollama", "dashscope", "openai_compatible"}:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:13 provider = "openai_compatible"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:14 default_base = "http://127.0.0.1:11434/v1" if provider == "ollama" else ""
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:15 base_url = os.getenv("NEVZ_QWEN_BASE_URL", default_base).strip().rstrip("/")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:16 default_model = "qwen3.5:4b" if provider == "ollama" else "qwen3.5-flash"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:17 model = os.getenv("NEVZ_QWEN_MODEL", default_model).strip()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:18 api_key = os.getenv("NEVZ_QWEN_API_KEY", "").strip()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:19 configured = bool(base_url and model and (provider == "ollama" or api_key))
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:30 config = get_qwen_config()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:33 "Qwen не настроен. Для локального режима запустите Ollama; "
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:34 "для облачного задайте NEVZ_QWEN_BASE_URL и NEVZ_QWEN_API_KEY."
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:36 token = config["api_key"] or "ollama"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:46 config["base_url"] + "/chat/completions",
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:54 raise RuntimeError("Qwen вернул пустой ответ")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:57 raise RuntimeError("Qwen не вернул текстовый ответ")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:67 config = get_qwen_config()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:70 headers = {"Authorization": f"Bearer {config['api_key'] or 'ollama'}"}
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:81 model_names = [
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\ai\qwen_gateway.py:85 if model_names and config["model"] not in model_names:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:33 from ai.qwen_gateway import get_qwen_config, complete_chat, check_connection
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1725 # ====================== Live production simulator + Qwen ======================
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1803 @router.get("/qwen/status")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1804 async def qwen_status():
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1805 config = get_qwen_config()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1813 "base_url": config["base_url"] if config["provider"] == "ollama" else None,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1815 "Локально: установите Ollama, выполните ollama pull qwen3.5:4b и запустите Ollama."
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1816 if config["provider"] == "ollama"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1817 else "Задайте NEVZ_QWEN_BASE_URL и NEVZ_QWEN_API_KEY для выбранного региона Alibaba Model Studio."
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1822 @router.post("/qwen/chat")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1823 async def qwen_chat(payload: dict = Body(...)):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1903 logger.exception("Qwen request failed")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\api\ai_endpoints.py:1904 raise HTTPException(status_code=503, detail="Qwen недоступен или не настроен: " + str(exc))
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\catboost\eval\_fold_models_handler.py:134 FoldModelsHandler._create_model_name(case, fold_id))
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\catboost\eval\_fold_models_handler.py:203 def _create_model_name(model_case, fold):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\catboost\eval\_fold_models_handler.py:206 model_name = "model_{_name}_fold_{_fold}_{_uuid}.bin".format(_name=model_case.get_label(),
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\catboost\eval\_fold_models_handler.py:209 return model_name
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\catboost\widget\ipythonwidget.py:11 _model_name = Unicode('CatboostWidgetModel').tag(sync=True)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\dependencies\utils.py:1019 model_name = "Body_" + name
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\dependencies\utils.py:1020 BodyModel = create_body_model(fields=body_params, model_name=model_name)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\openapi\utils.py:14 get_model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\openapi\utils.py:162 model_name_map: ModelNameMap,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\openapi\utils.py:194 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\openapi\utils.py:234 model_name_map: ModelNameMap,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\openapi\utils.py:245 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\openapi\utils.py:315 model_name_map: ModelNameMap,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\openapi\utils.py:359 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\openapi\utils.py:380 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\openapi\utils.py:397 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\openapi\utils.py:426 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\openapi\utils.py:442 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\openapi\utils.py:462 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\openapi\utils.py:495 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\openapi\utils.py:622 model_name_map = get_model_name_map(flat_models)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\openapi\utils.py:625 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\openapi\utils.py:634 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\openapi\utils.py:654 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\_compat\v2.py:257 model_name_map: ModelNameMap,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\_compat\v2.py:288 model_name_map: ModelNameMap,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\_compat\v2.py:388 *, fields: Sequence[ModelField], model_name: str
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\_compat\v2.py:391 BodyModel: type[BaseModel] = create_model(model_name, **field_params)  # type: ignore[call-overload]  # ty: ignore[no-matching-overload]
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\_compat\v2.py:429 def get_model_name_map(unique_models: TypeModelSet) -> dict[TypeModelOrEnum, str]:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\_compat\v2.py:432 model_name = normalize_name(model.__name__)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\_compat\v2.py:433 name_model_map[model_name] = model
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\fastapi\_compat\__init__.py:34 from .v2 import get_model_name_map as get_model_name_map
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\ortools\math_opt\python\from_model.py:36 f" model named: '{e1.elemental.model_name!r}', and {e2} from model"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\ortools\math_opt\python\from_model.py:37 f" named: '{e2.elemental.model_name!r}'."
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\ortools\math_opt\python\model.py:150 name: str = "",  # TODO(b/371236599): rename to model_name
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\ortools\math_opt\python\model.py:154 model_name=name, primary_objective_name=primary_objective_name
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\ortools\math_opt\python\model.py:159 return self._elemental.model_name
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\ortools\math_opt\python\model.py:960 f"Expected element from model named: '{self._elemental.model_name}',"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\ortools\math_opt\python\model.py:962 f" '{e.elemental.model_name}'."
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\ortools\math_opt\python\elemental\elemental.py:53 self, *, model_name: str = "", primary_objective_name: str = ""
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\ortools\math_opt\python\elemental\elemental.py:58 model_name: The name of the model, used for logging and export only.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\ortools\math_opt\python\elemental\elemental.py:67 def clone(self, *, new_model_name: Optional[str] = None) -> Self:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\ortools\math_opt\python\elemental\elemental.py:71 def model_name(self) -> str:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\config.py:752 for fields like `model_id`, `model_name` to be used.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\main.py:938 model_name = origin.model_parametrized_name(args)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\main.py:965 submodel = _generics.create_generic_submodel(model_name, origin, args, params)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\main.py:1705 model_name: str,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\main.py:1721 model_name: str,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\main.py:1736 model_name: str,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\main.py:1761 model_name: The name of the newly created model.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\main.py:1823 meta, ns, kwds = types.prepare_class(model_name, resolved_bases, kwds=__cls_kwargs__)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\main.py:1829 model_name,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\mypy.py:1267 def error_from_attributes(model_name: str, api: CheckerPluginInterface, context: Context) -> None:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\mypy.py:1269 api.fail(f'"{model_name}" does not have from_attributes=True', context, code=ERROR_ORM)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\generics.py:113 model_name = cls.__concrete_name__(params)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\generics.py:125 model_name,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\generics.py:139 reference_name = model_name
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\main.py:947 __model_name: str,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\main.py:961 __model_name: str,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\main.py:974 __model_name: str,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\main.py:986 :param __model_name: name of the created model
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\main.py:1043 meta, ns, kwds = prepare_class(__model_name, resolved_bases, kwds=__cls_kwargs__)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\main.py:1047 return meta(__model_name, resolved_bases, namespace, **kwds)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\mypy.py:794 def error_from_orm(model_name: str, api: CheckerPluginInterface, context: Context) -> None:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\mypy.py:795 api.fail(f'"{model_name}" does not have orm_mode=True', context, code=ERROR_ORM)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:139 model_name_map = get_model_name_map(flat_models)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:150 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:155 model_name = model_name_map[model]
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:156 definitions[model_name] = m_schema
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:186 model_name_map = get_model_name_map(flat_models)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:187 model_name = model_name_map[model]
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:189 model, by_alias=by_alias, model_name_map=model_name_map, ref_prefix=ref_prefix, ref_template=ref_template
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:191 if model_name in nested_models:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:192 # model_name is in Nested models, it has circular references
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:193 m_definitions[model_name] = m_schema
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:194 m_schema = get_schema_ref(model_name, ref_prefix, ref_template, False)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:226 model_name_map: Dict[TypeModelOrEnum, str],
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:239 :param model_name_map: used to generate the JSON Schema references to other models included in the definitions
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:258 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:322 def get_model_name_map(unique_models: TypeModelSet) -> Dict[TypeModelOrEnum, str]:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:335 model_name = normalize_name(model.__name__)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:336 if model_name in conflicting_names:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:337 model_name = get_long_model_name(model)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:338 name_model_map[model_name] = model
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:339 elif model_name in name_model_map:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:340 conflicting_names.add(model_name)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:341 conflicting_model = name_model_map.pop(model_name)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:342 name_model_map[get_long_model_name(conflicting_model)] = conflicting_model
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:343 name_model_map[get_long_model_name(model)] = model
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:345 name_model_map[model_name] = model
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:428 def get_long_model_name(model: TypeModelOrEnum) -> str:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:436 model_name_map: Dict[TypeModelOrEnum, str],
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:465 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:483 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:504 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:530 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:555 model_name_map: Dict[TypeModelOrEnum, str],
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:584 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:605 model_name_map: Dict[TypeModelOrEnum, str],
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:625 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:685 model_name_map: Dict[TypeModelOrEnum, str],
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:704 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:726 model_name_map[sub_model]: get_schema_ref(
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:727 model_name_map[sub_model], ref_prefix, ref_template, False
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:736 discriminator_model_name = model_name_map[sub_field_type]
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:737 discriminator_model_ref = get_schema_ref(discriminator_model_name, ref_prefix, ref_template, False)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:750 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:830 model_name_map: Dict[TypeModelOrEnum, str],
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:855 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:878 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:889 enum_name = model_name_map[field_type]
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:897 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:927 model_name = model_name_map[field_type]
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:932 model_name_map=model_name_map,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:939 definitions[model_name] = sub_schema
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:942 nested_models.add(model_name)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\v1\schema.py:943 schema_ref = get_schema_ref(model_name, ref_prefix, ref_template, schema_overrides)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\_internal\_discriminated_union.py:309 `model_name` is accepted for the purpose of producing useful error messages.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\_internal\_generate_schema.py:875 model_name=cls.__name__,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\_internal\_generics.py:106 model_name: str, origin: type[BaseModel], args: tuple[Any, ...], params: tuple[Any, ...]
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\_internal\_generics.py:115 model_name: The name of the newly created model.
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\_internal\_generics.py:125 meta, ns, kwds = prepare_class(model_name, bases)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\_internal\_generics.py:128 model_name,
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\pydantic\_internal\_generics.py:143 reference_name = model_name
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\shap\benchmark\experiments.py:217 dataset_name, model_name, method_name, metric_name = experiment
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\shap\benchmark\experiments.py:232 score = getattr(metrics, metric_name)(X, y, getattr(models, dataset_name + "__" + model_name), method_name)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\shap\benchmark\experiments.py:390 dataset_name, model_name, method_name, metric_name = experiment
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\shap\benchmark\experiments.py:404 func = f"shap.benchmark.run_experiment(['{dataset_name}', '{model_name}', '{method_name}', '{metric_name}'], cache_dir='{cache_dir}')"
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\shap\benchmark\experiments.py:427 dataset_name, model_name, method_name, metric_name = experiment
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\shap\benchmark\experiments.py:428 return "v" + "__".join([__version__, dataset_name, model_name, method_name, metric_name])
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\shap\benchmark\plots.py:446 def plot_grids(dataset, model_names, out_dir=None):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\shap\benchmark\plots.py:451 for model in model_names:
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\shap\benchmark\plots.py:463 for ind, model in enumerate(model_names):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\dist\nevz-api\_internal\shap\benchmark\plots.py:510 #                 out += "<td rowspan='%d' style='background: #fff; text-align: center; white-space: nowrap; vertical-align: middle; '><div style='font-weight: bold; transform: rotate(-90deg); transform-origin: left top 0; width: 1.5em; margin-top: 8em'>%s</div></td>" % (data.shape[0], model_name)
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_qwen_gateway.py:5 from ai.qwen_gateway import get_qwen_config
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_qwen_gateway.py:8 class QwenGatewayConfigTests(unittest.TestCase):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_qwen_gateway.py:9 def test_local_ollama_defaults_are_configured_without_api_key(self):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_qwen_gateway.py:10 with patch.dict(os.environ, {"NEVZ_QWEN_PROVIDER": "ollama"}, clear=True):
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_qwen_gateway.py:11 config = get_qwen_config()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_qwen_gateway.py:14 self.assertEqual(config["model"], "qwen3.5:4b")
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_qwen_gateway.py:19 "NEVZ_QWEN_PROVIDER": "dashscope",
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_qwen_gateway.py:20 "NEVZ_QWEN_BASE_URL": "https://workspace.example/compatible-mode/v1",
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_qwen_gateway.py:22 config = get_qwen_config()
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_qwen_gateway.py:25 "NEVZ_QWEN_PROVIDER": "dashscope",
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_qwen_gateway.py:26 "NEVZ_QWEN_BASE_URL": "https://workspace.example/compatible-mode/v1",
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_qwen_gateway.py:27 "NEVZ_QWEN_API_KEY": "test-key",
+C:\MYDESK\code\NEVZ\EVA\manufacturing-optimizer\python-backend\tests\test_qwen_gateway.py:29 config = get_qwen_config()

@@ -76,28 +76,39 @@ class ScenarioSimulator:
         task_delays = scenario.get("task_delays", {})
         duration_multipliers = scenario.get("duration_multipliers", {})
 
-        for task_id, extra_days in task_delays.items():
+        affected_task_ids = set(task_delays) | set(duration_multipliers)
+        for task_id in affected_task_ids:
             if task_id not in task_map:
                 continue
-            task = task_map[task_id]
-            old_duration = task.get("duration", task.get("duration_days", 1))
-            
-            # Увеличиваем длительность
-            new_duration = old_duration + extra_days
-            if task_id in duration_multipliers:
-                new_duration = old_duration * duration_multipliers[task_id]
 
+            task = task_map[task_id]
+            old_duration = float(task.get("duration", task.get("duration_days", 1)) or 1)
+            raw_extra_days = task_delays.get(task_id, 0)
+            extra_days = float(0 if raw_extra_days is None else raw_extra_days)
+            if extra_days < 0:
+                raise ValueError(f"Дополнительная задержка для {task_id} не может быть отрицательной")
+
+            raw_multiplier = duration_multipliers.get(task_id, 1)
+            multiplier = float(1 if raw_multiplier is None else raw_multiplier)
+            if multiplier <= 0:
+                raise ValueError(f"Множитель длительности для {task_id} должен быть больше нуля")
+
+            # Дополнительная задержка и множитель независимы:
+            # multiplier-only сценарии тоже обязаны менять длительность.
+            new_duration = (old_duration + extra_days) * multiplier
             task["duration"] = new_duration
             task["duration_days"] = new_duration
             task["status"] = "simulated_delay"
             task["simulation_extra_days"] = extra_days
-            
+            task["simulation_duration_multiplier"] = multiplier
+
             affected.append({
                 "task_id": task_id,
                 "name": task.get("name"),
                 "old_duration": old_duration,
                 "new_duration": new_duration,
-                "extra_days": extra_days
+                "extra_days": extra_days,
+                "duration_multiplier": multiplier,
             })
 
         # 3. Отключаем бригады (переназначаем их задачи)
@@ -109,12 +120,16 @@ class ScenarioSimulator:
                 b for b in brigades if str(b["id"]) not in disabled_brigades
             ]
             
+            available_brigades = sorted(
+                available_brigades,
+                key=lambda brigade: float(brigade.get("current_load") or 0),
+            )
+
             for task in original_tasks:
                 b_id = str(task.get("brigade_id", ""))
                 if b_id in disabled_brigades:
-                    # Переназначаем на наименее загруженную доступную бригаду
+                    # Переназначаем наименее загруженную доступную бригаду.
                     if available_brigades:
-                        # Простое переназначение
                         new_brigade = available_brigades[0]
                         old_brigade = task.get("brigade_id")
                         task["brigade_id"] = new_brigade["id"]

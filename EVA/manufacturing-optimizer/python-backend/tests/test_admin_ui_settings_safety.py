@@ -1,4 +1,4 @@
-"""Static regression checks for administrator UI preference persistence.
+""""Static regression checks for administrator UI preference persistence.
 
 These checks protect the renderer's local preference boundary. They do not
 claim that preferences are server-side production configuration.
@@ -28,10 +28,9 @@ class AdminUiSettingsSafetyTests(unittest.TestCase):
         end = self.source.index(next_marker, start)
         return self.source[start:end]
 
-
     def test_avatar_upload_has_type_and_size_limits_and_handles_storage_errors(self):
         start = self.source.index("document.getElementById('avatarFileInput')")
-        end = self.source.index("document.getElementById('admChangePassBtn')", start)
+        end = self.source.index("// Admin password is configured through NEVZ_ADMIN_PASSWORD_HASH", start)
         init = self.source[start:end]
         self.assertIn("image/png", init)
         self.assertIn("image/jpeg", init)
@@ -42,12 +41,18 @@ class AdminUiSettingsSafetyTests(unittest.TestCase):
         self.assertIn("catch (error)", init)
         self.assertIn("localStorage.removeItem('adminAvatarDataUrl')", init)
 
+    def test_admin_password_is_documented_as_backend_environment_configuration(self):
+        html = (RENDERER.parents[2] / "admin.html").read_text(encoding="utf-8")
+        self.assertIn("NEVZ_ADMIN_PASSWORD_HASH", html)
+        self.assertNotIn('id="admChangePassBtn"', html)
+        self.assertNotIn("document.getElementById('admChangePassBtn')", self.source)
+
     def test_select_settings_have_explicit_allowlists(self):
         for expected in (
             "admin_lang: ['ru', 'en']",
             "sidebarMode: ['click', 'hover', 'both']",
             "admin_dash_density: ['comfortable', 'compact']",
-            "admin_theme: ['light', 'dark']",
+            "admin_theme: ['dark', 'light']",
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, self.source)
@@ -83,14 +88,23 @@ class AdminUiSettingsSafetyTests(unittest.TestCase):
         apply_theme = self.function("applyAdminTheme", "const ADMIN_UI_SETTING_OPTIONS")
         self.assertIn("document.documentElement", apply_theme)
         self.assertIn("setAttribute('data-theme', normalizedTheme)", apply_theme)
-        self.assertIn("css/themes/dark.css", apply_theme)
-        self.assertIn("css/themes/light.css", apply_theme)
+        self.assertIn("theme === 'light' ? 'light' : 'dark'", apply_theme)
+        self.assertIn("'css/themes/' + normalizedTheme + '.css'", apply_theme)
+        self.assertIn("root.style.colorScheme = normalizedTheme", apply_theme)
 
         init = self.function("initAdmin", "async function loadChatPeerOptionsAdmin")
-        self.assertIn("applyAdminTheme(readAdminUiSetting('admin_theme', 'light'))", init)
+        self.assertIn("applyAdminTheme()", init)
 
         save = self.function("saveAdminUiSettings", "function applyAvatarFromStorageAdmin")
-        self.assertIn("applyAdminTheme(entries.admin_theme)", save)
+        self.assertIn("applyAdminTheme()", save)
+
+    def test_administrator_theme_selector_defaults_to_light_and_keeps_dark_available(self):
+        html = (RENDERER.parents[2] / "admin.html").read_text(encoding="utf-8")
+        self.assertRegex(html, r'<option value="light"\s+selected>Светлая</option>')
+        self.assertIn('<option value="dark">Тёмная</option>', html)
+        self.assertIn('data-theme="light"', html)
+        self.assertIn('id="theme-stylesheet"', html)
+        self.assertIn("nevz_light_reference_default_v1", self.source)
 
     def test_dashboard_density_is_applied_on_startup_and_after_saving(self):
         apply_density = self.function("applyAdminDashboardDensity", "function applyAdminTheme")

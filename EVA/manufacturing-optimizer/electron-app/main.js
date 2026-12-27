@@ -1,6 +1,6 @@
 const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const http = require('http');
 const fs = require('fs');
 const net = require('net');
@@ -12,6 +12,7 @@ app.commandLine.appendSwitch('high-dpi-support', '1');
 app.commandLine.appendSwitch('force-device-scale-factor', '1'); // опционально: жёстко 100%
 
 const APP_VERSION = '2.0.0';
+const UI_QA_MODE = process.env.NEVZ_UI_QA === '1';
 Menu.setApplicationMenu(null);   // убирает File Edit View…
 const PYTHON_API_URL = 'http://127.0.0.1:8000';
 const APP_ICON = path.join(__dirname, 'renderer', 'assets', 'icons', 'app-icon.ico');
@@ -54,7 +55,6 @@ function broadcastBootstrapProgress(payload) {
   }
 }
 
-const stepPause = (ms = 700) => new Promise((r) => setTimeout(r, ms));
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -74,14 +74,21 @@ function log(level, ...args) {
 }
 
 function isPortInUse(port) {
+    // Probe the same IPv4 loopback address used by Uvicorn and the renderer.
+    // Binding an unspecified IPv6/dual-stack address can miss a listener bound
+    // specifically to 127.0.0.1 on Windows.
     return new Promise((resolve) => {
-        const server = net.createServer();
-        server.once('error', () => resolve(true));
-        server.once('listening', () => {
-            server.close();
-            resolve(false);
-        });
-        server.listen(port);
+        const socket = net.createConnection({ host: '127.0.0.1', port });
+        let settled = false;
+        const finish = (inUse) => {
+            if (settled) return;
+            settled = true;
+            socket.destroy();
+            resolve(inUse);
+        };
+        socket.setTimeout(900, () => finish(false));
+        socket.once('connect', () => finish(true));
+        socket.once('error', () => finish(false));
     });
 }
 
@@ -255,6 +262,70 @@ function isPackaged() {
   return app.isPackaged;
 }
 
+function pythonCandidates() {
+  const backendRoot = path.join(__dirname, '..', 'python-backend');
+  const appRoot = path.join(__dirname, '..');
+  const platformBin = process.platform === 'win32' ? 'Scripts' : 'bin';
+  const pythonName = process.platform === 'win32' ? 'python.exe' : 'python';
+  return [
+    process.env.NEVZ_PYTHON_EXECUTABLE,
+    path.join(backendRoot, '.venv311', platformBin, pythonName),
+    path.join(backendRoot, '.venv', platformBin, pythonName),
+    path.join(backendRoot, '.venv-build', platformBin, pythonName),
+    path.join(appRoot, '.venv', platformBin, pythonName)
+  ].filter(Boolean);
+}
+
+function resolvePythonExecutable() {
+  for (const candidate of pythonCandidates()) {
+    const resolved = path.resolve(candidate);
+    if (!fs.existsSync(resolved)) continue;
+    const isVenvPython = /[\\/](Scripts|bin)[\\/]python(\.exe)?$/i.test(resolved);
+    const venvRoot = path.dirname(path.dirname(resolved));
+    if (isVenvPython && !fs.existsSync(path.join(venvRoot, 'pyvenv.cfg'))) {
+      log('WARN', 'Ignoring broken Python environment (pyvenv.cfg missing):', resolved);
+      continue;
+    }
+    return resolved;
+  }
+  return process.platform === 'win32' ? 'python' : 'python3';
+}
+
+function isDemoDataMode() {
+  const mode = String(process.env.NEVZ_DATA_MODE || '').trim().toLowerCase();
+  return mode === 'demo' || mode === 'test' || process.env.NEVZ_USE_DEMO_DATA === '1';
+}
+
+function ensureDemoDatabase() {
+  const backendRoot = path.join(__dirname, '..', 'python-backend');
+  const demoDb = path.join(backendRoot, 'data', 'demo', 'manufacturing_demo.db');
+  const generator = path.join(backendRoot, 'scripts', 'create_demo_database.py');
+  if (fs.existsSync(demoDb)) return demoDb;
+
+  if (!fs.existsSync(generator)) {
+    const packagedDemo = resourcePath('data', 'demo', 'manufacturing_demo.db');
+    if (fs.existsSync(packagedDemo)) return packagedDemo;
+    throw new Error('Не найдена демо-БД и генератор тестовых данных. Запустите scripts/create_demo_database.py.');
+  }
+
+  const python = resolvePythonExecutable();
+  log('INFO', 'Creating isolated synthetic demo database:', demoDb);
+  const generated = spawnSync(python, [generator], {
+    cwd: backendRoot,
+    env: { ...process.env, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' },
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 120000
+  });
+  if (generated.stdout) log('INFO', generated.stdout.trim());
+  if (generated.stderr) log(generated.status === 0 ? 'INFO' : 'ERROR', generated.stderr.trim());
+  if (generated.error || generated.status !== 0 || !fs.existsSync(demoDb)) {
+    const reason = generated.error ? generated.error.message : (generated.stderr || ('exit ' + generated.status));
+    throw new Error('Не удалось создать демо-БД: ' + reason);
+  }
+  return demoDb;
+}
+
 function resourcePath(...parts) {
   return path.join(process.resourcesPath, ...parts);
 }
@@ -288,12 +359,66 @@ function ensureUserDatabase() {
 
 
 async function startPythonBackend() {
-    if (await isPortInUse(8000)) {
-        log('INFO', 'Port 8000 already in use, using existing Python API');
-        return;
+    // A healthy API is authoritative. Check it before probing the port or
+    // attempting to spawn another backend process.
+    if (await checkPythonApi()) {
+        if (UI_QA_MODE) {
+            const message = 'Порт 8000 уже обслуживается другим API. Для UI QA требуется отдельный свободный порт.';
+            log('ERROR', message);
+            dialog.showErrorBox('NEVZ · UI QA', message);
+            app.quit();
+            return false;
+        }
+        log('INFO', process.env.NEVZ_EXTERNAL_API === '1'
+            ? 'Using externally managed Python API (NEVZ_EXTERNAL_API=1)'
+            : 'Python API already healthy, reusing existing backend');
+        return true;
     }
 
-    const dbPath = ensureUserDatabase();
+    if (process.env.NEVZ_EXTERNAL_API === '1') {
+        const message = 'NEVZ_EXTERNAL_API=1, но http://127.0.0.1:8000/health не отвечает. Внешний backend не запущен; второй процесс не будет стартовать.';
+        log('ERROR', message);
+        dialog.showErrorBox('NEVZ · Backend', message);
+        app.quit();
+        return false;
+    }
+
+    if (await isPortInUse(8000)) {
+        const message = 'Порт 127.0.0.1:8000 занят, но NEVZ API не отвечает на /health. Закройте неизвестный процесс или проверьте его журналы.';
+        log('ERROR', message);
+        dialog.showErrorBox('NEVZ · Backend', message);
+        app.quit();
+        return false;
+    }
+
+    let dbPath;
+    if (UI_QA_MODE) {
+        const qaDbPath = (process.env.NEVZ_UI_QA_DB_PATH || '').trim();
+        if (!qaDbPath || !fs.existsSync(path.resolve(qaDbPath))) {
+            const message = 'Для UI QA требуется существующая изолированная БД. Задайте NEVZ_UI_QA_DB_PATH.';
+            log('ERROR', message);
+            dialog.showErrorBox('NEVZ · UI QA', message);
+            app.quit();
+            return false;
+        }
+        dbPath = path.resolve(qaDbPath);
+    } else {
+        const configuredPath = String(process.env.NEVZ_DB_PATH || '').trim();
+        if (configuredPath) {
+            dbPath = path.resolve(configuredPath);
+            if (!fs.existsSync(dbPath)) {
+                const message = 'NEVZ_DB_PATH указывает на отсутствующую БД: ' + dbPath;
+                log('ERROR', message);
+                dialog.showErrorBox('NEVZ · Database', message);
+                app.quit();
+                return false;
+            }
+        } else if (isDemoDataMode()) {
+            dbPath = ensureDemoDatabase();
+        } else {
+            dbPath = ensureUserDatabase();
+        }
+    }
     const env = {
         ...process.env,
         PYTHONUNBUFFERED: '1',
@@ -317,7 +442,7 @@ async function startPythonBackend() {
             windowsHide: true,
         });
     } else {
-        const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
+        const pythonCmd = resolvePythonExecutable();
         const apiScript = path.join(__dirname, '..', 'python-backend', 'api.py');
         if (!fs.existsSync(apiScript)) {
             log('ERROR', 'api.py not found:', apiScript);
@@ -332,6 +457,10 @@ async function startPythonBackend() {
 
     if (!pythonProcess) return;
 
+    pythonProcess.on('error', (error) => {
+        log('ERROR', 'Could not start Python backend:', error.message);
+        pythonProcess = null;
+    });
     pythonProcess.stdout.on('data', d => {
         const text = d.toString().trim();
         if (text) console.log('[Python]', text);
@@ -344,6 +473,7 @@ async function startPythonBackend() {
         log('INFO', 'Python process exited with code ' + code);
         pythonProcess = null;
     });
+    return true;
 }
 
 
@@ -493,35 +623,44 @@ function registerIpcHandlers() {
 
 app.whenReady().then(async () => {
     log('INFO', 'Starting Manufacturing Optimizer v' + APP_VERSION);
-  
-    await startPythonBackend();
-    const apiOk = await waitForPythonApi();
-  
+
+    // Показываем splash до холодного старта Python, а не после него.
     registerIpcHandlers();
+    const splash = createSplashWindow();
 
     ipcMain.once('splash-done', () => {
       if (splash && !splash.isDestroyed()) splash.close();
       createLoginWindow();
     });
 
-    // СНАЧАЛА splash (чтобы ловил progress)
-    const splash = createSplashWindow();
-    await new Promise((r) => setTimeout(r, 500));
-
-    // ПОТОМ пошаговая загрузка
-    if (apiOk) {
-      log('INFO', 'Bootstrap after splash visible...');
-      await bootstrapAppData();
-      log('INFO', 'Bootstrap finished');
-    }
-
-    setTimeout(() => {
-      if (splash && !splash.isDestroyed() && !loginWindow) {
-        log('WARN', 'Splash fallback timeout');
+    const backendStartAllowed = await startPythonBackend();
+    if (backendStartAllowed === false) {
+      broadcastBootstrapProgress({ stage: 'error', message: 'Не удалось запустить backend', pct: 100 });
+      if (splash && !splash.isDestroyed()) {
         splash.close();
         createLoginWindow();
       }
-    }, 30000);
+      return;
+    }
+
+    const apiOk = await waitForPythonApi();
+    broadcastBootstrapProgress({
+      stage: apiOk ? 'ready' : 'offline',
+      message: apiOk ? 'Сервер готов. Ожидание входа…' : 'API не ответил. Проверьте журнал backend.',
+      pct: 100
+    });
+
+    // Не загружаем защищённые API-данные до входа администратора.
+    // Данные загружаются авторизованным renderer после login.
+    if (!apiOk) {
+      log('ERROR', 'Python API did not become ready before login window timeout');
+      setTimeout(() => {
+        if (splash && !splash.isDestroyed() && !loginWindow) {
+          splash.close();
+          createLoginWindow();
+        }
+      }, 1200);
+    }
   });
 
 app.on('window-all-closed', () => {
@@ -537,10 +676,13 @@ app.on('before-quit', () => {
 });
 
 function blockDevShortcuts(win) {
-  if (!win || !win.webContents) return;
+  if (!win || !win.webContents || UI_QA_MODE) return;
   win.webContents.on('before-input-event', (event, input) => {
-    if (input.key === 'F12') {
+    if (input.type === 'keyDown' && input.key === 'F12') {
       event.preventDefault();
+      if (!win.webContents.isDevToolsOpened()) {
+        win.webContents.openDevTools({ mode: 'detach' });
+      }
       return;
     }
     const key = (input.key || '').toUpperCase();
@@ -557,12 +699,15 @@ function blockDevShortcuts(win) {
 // 1.0 = как системные 100%; 1.1 = чуть крупнее (как нужно)
 const UI_ZOOM = 1.1;
 const UI_ZOOM_ADMIN = 0.95; // меньше = мельче; попробуйте 0.9 … 1.0
+const UI_QA_WINDOW_OPTIONS = UI_QA_MODE
+  ? { fullscreen: false, frame: true, width: 1366, height: 900, minWidth: 390, minHeight: 640, resizable: true }
+  : { fullscreen: true };
 
 function applyWindowScale(win, factor = UI_ZOOM) {
   if (!win || !win.webContents) return;
   const apply = () => {
     try {
-      win.webContents.setZoomFactor(factor);
+      win.webContents.setZoomFactor(UI_QA_MODE ? 1 : factor);
       win.webContents.setVisualZoomLevelLimits(1, 1);
     } catch (_) {}
   };
@@ -572,15 +717,15 @@ function applyWindowScale(win, factor = UI_ZOOM) {
 
   function createSplashWindow() {
     const splash = new BrowserWindow({
-      fullscreen: true,
-      frame: false,
+      ...UI_QA_WINDOW_OPTIONS,
+      frame: UI_QA_MODE,
       autoHideMenuBar: true,
       icon: APP_ICON,
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
         contextIsolation: true,
         nodeIntegration: false,
-        devTools: false
+        devTools: UI_QA_MODE
       }
     });
     splash.loadFile(path.join(__dirname, 'renderer', 'splash.html'));
@@ -592,17 +737,17 @@ function applyWindowScale(win, factor = UI_ZOOM) {
   
   function createLoginWindow() {
     loginWindow = new BrowserWindow({
-      width: 1280,
-      height: 800,
-      fullscreen: true,
-      frame: false,
+      ...UI_QA_WINDOW_OPTIONS,
+      width: UI_QA_MODE ? 1366 : 1280,
+      height: UI_QA_MODE ? 900 : 800,
+      frame: UI_QA_MODE,
       autoHideMenuBar: true,
       icon: APP_ICON,
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
         preload: path.join(__dirname, 'preload.js'),
-        devTools: false
+        devTools: UI_QA_MODE
       }
     });
     loginWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
@@ -612,23 +757,103 @@ function applyWindowScale(win, factor = UI_ZOOM) {
     loginWindow.on('closed', () => { loginWindow = null; });
   }
   
+function attachAdminDiagnostics(win) {
+  const logPath = path.join(app.getPath('temp'), 'nevz-renderer-debug.log');
+
+  const write = (eventName, details = {}) => {
+    try {
+      const entry = {
+        timestamp: new Date().toISOString(),
+        event: eventName,
+        ...details
+      };
+
+      fs.appendFileSync(logPath, JSON.stringify(entry) + '\n', 'utf8');
+    } catch (error) {
+      console.error('[ADMIN-DIAGNOSTICS] Log write failed:', error);
+    }
+  };
+
+  write('SESSION_START', {
+    pid: process.pid,
+    platform: process.platform,
+    url: 'renderer/admin.html'
+  });
+
+  win.webContents.on('console-message', (_event, level, message, line, sourceId) => {
+    write('CONSOLE_MESSAGE', {
+      level,
+      message: String(message),
+      line,
+      source: String(sourceId || '')
+    });
+  });
+
+  win.webContents.on('did-start-loading', () => write('DID_START_LOADING'));
+  win.webContents.on('dom-ready', () => write('DOM_READY'));
+
+  win.webContents.on('did-finish-load', () => {
+    write('DID_FINISH_LOAD', { url: win.webContents.getURL() });
+  });
+
+  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    write('DID_FAIL_LOAD', {
+      errorCode,
+      errorDescription,
+      validatedURL,
+      isMainFrame
+    });
+  });
+
+  win.webContents.on('render-process-gone', (_event, details) => {
+    write('RENDER_PROCESS_GONE', details || {});
+  });
+
+  win.on('unresponsive', () => write('WINDOW_UNRESPONSIVE'));
+  win.on('responsive', () => write('WINDOW_RESPONSIVE'));
+
+  return logPath;
+}
   function createAdminWindow() {
     if (adminWindow) {
       adminWindow.focus();
       return;
     }
     adminWindow = new BrowserWindow({
-      fullscreen: true,
+      ...UI_QA_WINDOW_OPTIONS,
       autoHideMenuBar: true,
       icon: APP_ICON,
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
         preload: path.join(__dirname, 'preload.js'),
-        devTools: false,
+        devTools: true,
       },
     });
-    adminWindow.loadFile(path.join(__dirname, 'renderer', 'admin.html'));
+    const diagnosticLog = attachAdminDiagnostics(adminWindow);
+    log('INFO', 'Admin renderer diagnostics:', diagnosticLog);
+
+    if (UI_QA_MODE) {
+      // Open DevTools before renderer startup so F12 is not required for diagnosis.
+      adminWindow.webContents.openDevTools({ mode: 'detach' });
+      adminWindow.webContents.on('before-input-event', (event, input) => {
+        const key = String(input.key || '').toLowerCase();
+        if (
+          input.type === 'keyDown' &&
+          (key === 'f12' || (input.control && input.shift && key === 'i'))
+        ) {
+          event.preventDefault();
+          adminWindow.webContents.openDevTools({ mode: 'detach' });
+        }
+      });
+      log('INFO', 'Admin DevTools forced open (UI_QA_MODE=1)');
+    }
+
+    adminWindow.loadFile(
+      path.join(__dirname, 'renderer', 'admin.html')
+    ).catch((error) => {
+      log('ERROR', 'Admin HTML load failed:', error);
+    });
     blockDevShortcuts(adminWindow);
     applyWindowScale(adminWindow, UI_ZOOM_ADMIN);
     adminWindow.on('closed', () => {
@@ -643,14 +868,14 @@ function applyWindowScale(win, factor = UI_ZOOM) {
       return;
     }
     workerWindow = new BrowserWindow({
-      fullscreen: true,
+      ...UI_QA_WINDOW_OPTIONS,
       autoHideMenuBar: true,
       icon: APP_ICON,
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
         preload: path.join(__dirname, 'preload.js'),
-        devTools: false
+        devTools: UI_QA_MODE
       }
     });
     const q = new URLSearchParams({
@@ -680,14 +905,14 @@ function applyWindowScale(win, factor = UI_ZOOM) {
     }
   
     brigadierWindow = new BrowserWindow({
-      fullscreen: true,
+      ...UI_QA_WINDOW_OPTIONS,
       autoHideMenuBar: true,
       icon: APP_ICON,
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
         preload: path.join(__dirname, 'preload.js'),
-        devTools: false,
+        devTools: UI_QA_MODE,
       },
     });
   

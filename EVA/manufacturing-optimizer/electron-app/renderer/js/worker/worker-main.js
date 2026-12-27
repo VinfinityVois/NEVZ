@@ -326,27 +326,22 @@ function setupEventListeners() {
 }
 
 function setupSettings() {
-  document.getElementById('refreshQrBtn')?.addEventListener('click', () => loadPersonalQr(true));
-  document.getElementById('settingsSaveBtn')?.addEventListener('click', saveSettingsLocal);
-  document.getElementById('settingsCancelBtn')?.addEventListener('click', fillSettingsForm);
-  document.getElementById('changePasswordBtn')?.addEventListener('click', changePassword);
-  document.getElementById('settingsSidebarMode')?.addEventListener('change', (e) => {
-    localStorage.setItem('workerSidebarMode', e.target.value);
-  });
-  document.querySelectorAll('.theme-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.theme-btn').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      localStorage.setItem('workerTheme', btn.dataset.theme);
-      showNotification('Тема', btn.dataset.theme === 'dark' ? 'Тёмная (флаг сохранён)' : 'Светлая', 'info');
-    });
+  document.getElementById('bgQrRefreshBtn')?.addEventListener('click', () => loadPersonalQr(true));
+  document.getElementById('saveUiPrefsBtn')?.addEventListener('click', saveSettingsLocal);
+  document.getElementById('wChangePassBtn')?.addEventListener('click', changePassword);
+  document.getElementById('settingsSidebarMode')?.addEventListener('change', (event) => {
+    try {
+      localStorage.setItem('workerSidebarMode', event.target.value);
+    } catch (error) {
+      console.warn('[Settings] Не удалось сохранить режим бокового меню:', error);
+    }
   });
   document.getElementById('avatarChangeBtn')?.addEventListener('click', () => {
     document.getElementById('avatarFileInput')?.click();
   });
   document.getElementById('avatarFileInput')?.addEventListener('change', onAvatarSelected);
   document.getElementById('avatarDeleteBtn')?.addEventListener('click', deleteAvatar);
-  document.getElementById('sendReportBtn')?.addEventListener('click', sendAdminReport);
+  document.getElementById('wSendReportBtn')?.addEventListener('click', sendAdminReport);
 }
 
 function fillSettingsForm() {
@@ -377,7 +372,18 @@ function fillSettingsForm() {
   if (av) av.textContent = letter;
   applyAvatarFromStorage();
   const mode = document.getElementById('settingsSidebarMode');
+  const density = localStorage.getItem('workerDensity') || 'normal';
+  const densityControl = document.getElementById('settingsDensity');
+  const lang = document.getElementById('settingsLang');
   if (mode) mode.value = localStorage.getItem('workerSidebarMode') || 'click';
+  if (densityControl) densityControl.value = density;
+  if (lang) lang.value = localStorage.getItem('workerLang') || 'ru';
+  const layout = document.querySelector('.hub-layout');
+  if (layout) layout.setAttribute('data-density', density === 'compact' ? 'compact' : 'normal');
+  const notifApp = document.getElementById('notifApp');
+  const notifCritical = document.getElementById('notifCritical');
+  if (notifApp) notifApp.checked = localStorage.getItem('workerNotifApp') !== '0';
+  if (notifCritical) notifCritical.checked = localStorage.getItem('workerNotifCritical') !== '0';
   renderReportList();
 }
 
@@ -555,42 +561,97 @@ function drawPseudoQr(ctx, text, size) {
 }
 
 function saveSettingsLocal() {
-  const lang = document.getElementById('settingsLang')?.value;
-  const mode = document.getElementById('settingsSidebarMode')?.value;
-  if (lang) localStorage.setItem('workerLang', lang);
-  if (mode) localStorage.setItem('workerSidebarMode', mode);
-  localStorage.setItem('workerNotifApp', document.getElementById('notifApp')?.checked ? '1' : '0');
-  localStorage.setItem('workerNotifCritical', document.getElementById('notifCritical')?.checked ? '1' : '0');
-  showNotification('Сохранено', 'Настройки интерфейса записаны локально', 'success');
+  const lang = document.getElementById('settingsLang')?.value || 'ru';
+  const mode = document.getElementById('settingsSidebarMode')?.value || 'click';
+  const density = document.getElementById('settingsDensity')?.value === 'compact' ? 'compact' : 'normal';
+  const layout = document.querySelector('.hub-layout');
+
+  try {
+    localStorage.setItem('workerLang', lang);
+    localStorage.setItem('workerSidebarMode', mode);
+    localStorage.setItem('workerDensity', density);
+    localStorage.setItem('workerNotifApp', document.getElementById('notifApp')?.checked === false ? '0' : '1');
+    localStorage.setItem('workerNotifCritical', document.getElementById('notifCritical')?.checked === false ? '0' : '1');
+    if (layout) layout.setAttribute('data-density', density);
+    showNotification('Сохранено', 'Настройки интерфейса записаны локально', 'success');
+  } catch (error) {
+    console.error('[Settings] Не удалось сохранить настройки интерфейса:', error);
+    showNotification('Ошибка настроек', 'Не удалось сохранить параметры интерфейса', 'error');
+  }
 }
 
 async function changePassword() {
-  const p1 = document.getElementById('newPassword')?.value || '';
-  const p2 = document.getElementById('newPassword2')?.value || '';
-  if (p1.length < 8) {
-    showNotification('Ошибка', 'Пароль не короче 8 символов', 'error');
+  const oldPasswordInput = document.getElementById('wOldPass');
+  const newPasswordInput = document.getElementById('wNewPass');
+  const repeatPasswordInput = document.getElementById('wNewPass2');
+  const oldPassword = oldPasswordInput?.value || '';
+  const newPassword = newPasswordInput?.value || '';
+  const repeatedPassword = repeatPasswordInput?.value || '';
+
+  if (!oldPassword) {
+    showNotification('Ошибка', 'Введите текущий пароль', 'warning');
+    oldPasswordInput?.focus();
     return;
   }
-  if (p1 !== p2) {
-    showNotification('Ошибка', 'Пароли не совпадают', 'error');
+  if (newPassword.length < 8) {
+    showNotification('Ошибка', 'Новый пароль должен содержать не менее 8 символов', 'warning');
+    newPasswordInput?.focus();
     return;
   }
-  const oldPassword = window.prompt('Введите текущий пароль');
-  if (!oldPassword) return;
+  if (newPassword !== repeatedPassword) {
+    showNotification('Ошибка', 'Новые пароли не совпадают', 'warning');
+    repeatPasswordInput?.focus();
+    return;
+  }
+  if (newPassword === oldPassword) {
+    showNotification('Ошибка', 'Новый пароль должен отличаться от текущего', 'warning');
+    newPasswordInput?.focus();
+    return;
+  }
+
+  const button = document.getElementById('wChangePassBtn');
+  if (button?.dataset.busy === '1') return;
+  if (button) {
+    button.dataset.busy = '1';
+    button.disabled = true;
+  }
+
   const auth = window.electronAPI?.storage?.get('auth');
   const workerId = auth?.user?.id || WorkerState.userId;
   try {
-    const res = await fetch(API + '/auth/password', {
+    const response = await fetch(API + '/auth/password', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ worker_id: workerId, old_password: oldPassword, new_password: p1 })
+      headers: {
+        'Content-Type': 'application/json',
+        ...(auth?.token ? { Authorization: 'Bearer ' + auth.token } : {})
+      },
+      body: JSON.stringify({
+        worker_id: workerId,
+        old_password: oldPassword,
+        new_password: newPassword
+      })
     });
-    if (!res.ok) throw new Error('HTTP ' + res.status + ' — эндпоинт может быть ещё не подключён');
-    showNotification('Готово', 'Пароль изменён', 'success');
-    document.getElementById('newPassword').value = '';
-    document.getElementById('newPassword2').value = '';
-  } catch (e) {
-    showNotification('Пароль', String(e.message || e), 'warning');
+    if (!response.ok) {
+      let detail = '';
+      try {
+        const payload = await response.json();
+        detail = payload.detail || payload.message || '';
+      } catch (_) {}
+      throw new Error(detail || ('HTTP ' + response.status));
+    }
+
+    if (oldPasswordInput) oldPasswordInput.value = '';
+    if (newPasswordInput) newPasswordInput.value = '';
+    if (repeatPasswordInput) repeatPasswordInput.value = '';
+    showNotification('Готово', 'Пароль успешно изменён', 'success');
+  } catch (error) {
+    console.error('[Settings] Не удалось изменить пароль:', error);
+    showNotification('Пароль', String(error.message || error), 'error');
+  } finally {
+    if (button) {
+      button.dataset.busy = '0';
+      button.disabled = false;
+    }
   }
 }
 
@@ -1092,42 +1153,103 @@ function renderReportList() {
 }
 
 async function sendAdminReport() {
-  const ta = document.getElementById('reportText');
-  const text = (ta?.value || '').trim();
-  if (text.length < 5) {
-    showNotification('Репорт', 'Опишите причину подробнее', 'warning');
+  const ta = document.getElementById('rptBody') || document.getElementById('reportText');
+  const subjectInput = document.getElementById('bgSubject');
+  const templateInput = document.getElementById('reqTemplate');
+  const reason = (ta?.value || '').trim();
+  const subject = (subjectInput?.value || '').trim();
+  const template = templateInput?.value || 'other';
+  const templateLabel = templateInput?.selectedOptions?.[0]?.textContent?.trim() || 'Свой текст';
+
+  if (reason.length < 5) {
+    showNotification('Запрос администратору', 'Опишите причину подробнее', 'warning');
+    ta?.focus();
     return;
   }
-  const auth = window.electronAPI?.storage?.get('auth');
-  const workerId = auth?.user?.id || WorkerState.userId;
+
+  let auth = null;
+  try {
+    auth = window.electronAPI?.storage?.get('auth') || null;
+  } catch (_) {}
+  const workerId = Number(auth?.user?.id || WorkerState.userId);
+  if (!Number.isInteger(workerId) || workerId <= 0) {
+    showNotification('Запрос администратору', 'Не удалось определить учётную запись сотрудника', 'error');
+    return;
+  }
+
+  const button = document.getElementById('wSendReportBtn');
+  if (button?.dataset.busy === '1') return;
+  if (button) {
+    button.dataset.busy = '1';
+    button.disabled = true;
+  }
+
+  const historyText = [
+    subject ? 'Тема: ' + subject : '',
+    'Тип обращения: ' + templateLabel,
+    reason
+  ].filter(Boolean).join('\n\n');
+
   const payload = {
     worker_id: workerId,
-    text,
-    fields_requested: 'profile_change',
-    at: new Date().toISOString()
+    worker_name: WorkerState.user?.name || auth?.user?.name || 'Сотрудник',
+    brigade_id: WorkerState.brigadeId ?? auth?.user?.brigade_id ?? null,
+    template_key: template === 'other' ? null : template,
+    subject: subject || 'Запрос сотрудника',
+    body: reason
   };
-  let status = 'локально (API нет)';
+
+  let status = 'локально (API не подтвердил отправку)';
   try {
-    const res = await fetch(API + '/auth/worker/report', {
+    const response = await fetch(API + '/admin-requests', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(auth?.token ? { Authorization: 'Bearer ' + auth.token } : {})
+      },
       body: JSON.stringify(payload)
     });
-    if (res.ok) status = 'отправлено админу';
-    else status = 'локально (HTTP ' + res.status + ')';
-  } catch (_) {
-    status = 'локально (нет связи)';
+    if (!response.ok) {
+      let detail = '';
+      try {
+        const responseBody = await response.json();
+        detail = responseBody.detail || responseBody.message || '';
+      } catch (_) {}
+      throw new Error(detail || ('HTTP ' + response.status));
+    }
+    const result = await response.json();
+    status = 'отправлено админу · #' + (result.id || 'OK');
+  } catch (error) {
+    console.warn('[Worker report] Не удалось отправить запрос:', error);
+    status = 'локально (' + String(error.message || error) + ')';
   }
+
   let list = [];
-  try { list = JSON.parse(localStorage.getItem(reportStorageKey()) || '[]'); } catch (_) {}
-  list.unshift({ text, at: new Date().toLocaleString('ru-RU'), status });
-  localStorage.setItem(reportStorageKey(), JSON.stringify(list.slice(0, 20)));
+  try {
+    list = JSON.parse(localStorage.getItem(reportStorageKey()) || '[]');
+  } catch (_) {}
+  list.unshift({
+    text: historyText,
+    at: new Date().toLocaleString('ru-RU'),
+    status
+  });
+  try {
+    localStorage.setItem(reportStorageKey(), JSON.stringify(list.slice(0, 20)));
+  } catch (error) {
+    console.warn('[Worker report] Не удалось сохранить локальную историю:', error);
+  }
+
   if (ta) ta.value = '';
+  if (subjectInput) subjectInput.value = '';
+  if (templateInput) templateInput.value = '';
   renderReportList();
-  showNotification('Репорт', status, status.startsWith('отправлено') ? 'success' : 'warning');
+  showNotification('Запрос администратору', status, status.startsWith('отправлено') ? 'success' : 'warning');
+
+  if (button) {
+    button.dataset.busy = '0';
+    button.disabled = false;
+  }
 }
-
-
 
 function updateOnlineStatusField() {
   const el = document.getElementById('settingsOnlineStatus');
