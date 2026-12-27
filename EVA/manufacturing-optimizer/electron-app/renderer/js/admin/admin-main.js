@@ -6665,9 +6665,24 @@ function applyGraphFilters() {
   /** Путь от корней до node + от node до листьев (все предки и потомки по dependency) */
   function collectPathThrough(node) {
     if (!cy || !node || node.empty()) return cy.collection();
-    const pred = node.predecessors('node.operation, edge.dependency');
-    const succ = node.successors('node.operation, edge.dependency');
-    return pred.union(node).union(succ);
+    // Идём только по настоящим зависимостям. Служебные линии путей (path-virtual)
+    // соединяют разные цепочки, и по ним выделялся весь граф.
+    const walk = (incoming) => {
+      const found = []; // collection строим один раз: union на каждом шаге переполняет память
+      const seen = new Set([node.id()]);
+      const queue = [node];
+      while (queue.length) {
+        const current = queue.pop();
+        const edges = (incoming ? current.incomers('edge') : current.outgoers('edge')).not('.path-virtual');
+        edges.forEach(edge => {
+          const next = incoming ? edge.source() : edge.target();
+          found.push(edge);
+          if (!seen.has(next.id())) { seen.add(next.id()); found.push(next); queue.push(next); }
+        });
+      }
+      return found;
+    };
+    return cy.collection([node, ...walk(true), ...walk(false)]);
   }
   
   function highlightPathForNode(node) {
@@ -7015,7 +7030,7 @@ async function changeGraphLayout(layoutValue) {
         const nodes = graph.nodes().toArray();
         const next = new Map(nodes.map(n => [n.id(), []]));
         const prev = new Map(nodes.map(n => [n.id(), []]));
-        graph.edges().forEach(edge => {
+        graph.edges().not('.path-virtual').forEach(edge => {
             const from = edge.source().id(), to = edge.target().id();
             if (from !== to) { next.get(from)?.push(to); prev.get(to)?.push(from); }
         });
@@ -10363,8 +10378,8 @@ async function loadAdminRequestsAdmin() {
 
     if (!items.length) {
       list.innerHTML = status === 'all'
-        ? '<p class="muted">Заявок пока нет.</p>'
-        : '<p class="muted">Открытых заявок нет.</p>';
+        ? '<div class="admin-request-empty"><strong>Заявок пока нет</strong><span>Когда сотрудник отправит заявку, она появится здесь.</span></div>'
+        : '<div class="admin-request-empty"><strong>Открытых заявок нет</strong><span>Все обращения обработаны.</span></div>';
       return;
     }
 
@@ -10381,7 +10396,9 @@ async function loadAdminRequestsAdmin() {
       const reply = item.admin_reply
         ? '<div class="admin-request-reply"><strong>Ответ администратора:</strong><p>' + escapeHtml(item.admin_reply) + '</p></div>'
         : '';
-      return '<article class="admin-request-item" data-request-id="' + Number(item.id || 0) + '">' +
+      const initials = worker.split(/\s+/).slice(0, 2).map(function (part) { return part.charAt(0); }).join('').toUpperCase();
+      return '<article class="admin-request-item ' + (itemStatus === 'open' ? 'is-open' : 'is-closed') + '" data-request-id="' + Number(item.id || 0) + '">' +
+        '<div class="admin-request-avatar" aria-hidden="true">' + escapeHtml(initials) + '</div>' +
         '<div class="admin-request-item-head">' +
           '<div class="admin-request-subject">' + escapeHtml(subject) + '</div>' +
           '<span class="admin-request-status ' + (itemStatus === 'open' ? 'is-open' : 'is-closed') + '">' + escapeHtml(statusLabel) + '</span>' +

@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const PAGE_SIZE = 10;
+  const PAGE_SIZE = 20;
   const state = { week: null, page: 1, search: '', brigade: '' };
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -112,20 +112,24 @@
     const focused = document.activeElement?.id === 'workerSchedSearch';
     root.innerHTML =
       '<div class="nv-sched-banner">Показаны работы бригады сотрудника по сохранённому плану. Личные смены и отпуска не учитываются.</div>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;align-items:center">' +
+      '<div class="nv-sched-bar">' +
         '<input id="workerSchedSearch" class="input" placeholder="Поиск сотрудника" value="' + esc(state.search) + '">' +
         '<select id="workerSchedBrigade" class="input"><option value="">Все бригады</option>' + brigades.map((b) =>
           '<option value="' + esc(b.id) + '"' + (String(b.id) === state.brigade ? ' selected' : '') + '>' + esc(b.name) + '</option>').join('') + '</select>' +
+        '<div class="nv-sched-pages">' +
+          '<button type="button" class="btn btn-outline" data-page="-1" aria-label="Предыдущая страница">←</button>' +
+          '<span>Страница ' + state.page + ' из ' + pages + '</span>' +
+          '<button type="button" class="btn btn-outline" data-page="1" aria-label="Следующая страница">→</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="nv-sched-bar">' +
         '<button type="button" class="btn btn-outline" data-week="-7">‹ Неделя</button>' +
         '<strong>' + label(days[0]) + ' — ' + label(days[6]) + '</strong>' +
         '<button type="button" class="btn btn-outline" data-week="7">Неделя ›</button>' +
       '</div>' +
       '<div class="nv-sched-card"><div class="nv-sched-table-wrap" style="overflow-x:auto"><table class="nv-sched-table"><thead><tr><th>Сотрудник</th><th>Бригада</th>' +
         days.map((d) => '<th>' + label(d) + '</th>').join('') + '<th>Итого</th></tr></thead><tbody>' +
-        (rows || '<tr><td colspan="10">Сотрудники не найдены</td></tr>') + '</tbody></table></div></div>' +
-      '<div style="display:flex;gap:8px;align-items:center;margin-top:12px">' +
-        '<button type="button" class="btn btn-outline" data-page="-1">←</button><span>Страница ' + state.page + ' из ' + pages +
-        '</span><button type="button" class="btn btn-outline" data-page="1">→</button></div>';
+        (rows || '<tr><td colspan="10">Сотрудники не найдены</td></tr>') + '</tbody></table></div></div>';
 
     const search = root.querySelector('#workerSchedSearch');
     search.addEventListener('input', () => { state.search = search.value; state.page = 1; render(); });

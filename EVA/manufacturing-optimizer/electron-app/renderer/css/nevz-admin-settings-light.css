@@ -215,3 +215,36 @@ html[data-theme="light"] #settings-tab .settings-save-row .btn-primary {
   width: 100%;
   min-height: 42px !important;
 }
+
+/* Настройки: карточки по макету */
+#settings-tab .settings-top { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
+#settings-tab .settings-mid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 16px; align-items: start; }
+#settings-tab .settings-personal { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 24px; }
+#settings-tab .avatar-block { display: flex; flex-direction: column; align-items: center; gap: 10px; border-right: 1px solid #e2e8f0; padding-right: 20px; }
+#settings-tab .settings-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+#settings-tab .nv-facts { margin: 14px 0 0; border-top: 1px solid #e2e8f0; }
+#settings-tab .nv-facts div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid #f1f5f9; }
+#settings-tab .nv-facts dt { color: #64748b; }
+#settings-tab .nv-facts dd { margin: 0; font-weight: 700; color: #0f172a; text-align: right; }
+#settings-tab .check-row input[type="checkbox"][id^="notif"] { appearance: none; -webkit-appearance: none; flex: none; width: 36px; height: 20px; border-radius: 999px; background: #cbd5e1; position: relative; cursor: pointer; margin-right: 10px; vertical-align: middle; }
+#settings-tab .check-row input[type="checkbox"][id^="notif"]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+#settings-tab .check-row input[type="checkbox"][id^="notif"]:checked { background: #2563eb; }
+#settings-tab .check-row input[type="checkbox"][id^="notif"]:checked::after { transform: translateX(16px); }
+#settings-tab .nv-ui-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
+#settings-tab .nv-theme-cards { display: flex; gap: 10px; margin-top: 8px; }
+#settings-tab .nv-theme-cards button { width: 110px; padding: 8px; border: 2px solid #e2e8f0; border-radius: 12px; background: #fff; color: #334155; font-weight: 600; cursor: pointer; }
+#settings-tab .nv-theme-cards button i { display: block; height: 44px; margin-bottom: 6px; border-radius: 8px; border: 1px solid #e2e8f0; background: #f1f5f9; }
+#settings-tab .nv-theme-cards button[data-theme-value="dark"] i { background: #1e293b; }
+#settings-tab .nv-theme-cards button[aria-pressed="true"] { border-color: #2563eb; background: #eff6ff; }
+#settings-tab .nv-preview { display: grid; grid-template-columns: 56px 1fr; height: 150px; overflow: hidden; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; }
+#settings-tab .nv-preview aside { background: #fff; border-right: 1px solid #e2e8f0; }
+#settings-tab .nv-preview main { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-auto-rows: 42px; gap: 8px; padding: 10px; }
+#settings-tab .nv-preview main i { border-radius: 6px; background: #fff; border: 1px solid #e2e8f0; }
+#settings-tab .nv-preview.is-dark, #settings-tab .nv-preview.is-dark aside, #settings-tab .nv-preview.is-dark main i { background: #1e293b; border-color: #334155; }
+#settings-tab .nv-preview.is-dark main { background: #0f172a; }
+#settings-tab .nv-preview.is-compact main { gap: 4px; grid-auto-rows: 30px; padding: 6px; }
+#settings-tab .nv-preview.is-collapsed { grid-template-columns: 18px 1fr; }
+@media (max-width: 1100px) { #settings-tab .settings-top, #settings-tab .settings-mid, #settings-tab .nv-ui-layout, #settings-tab .settings-personal { grid-template-columns: 1fr; } }
+/* Старые подсказки противоречат проверке «минимум 6 символов» */
+#settings-tab #newAdminPasswordHint ~ small:not([id]),
+#settings-tab #confirmAdminPasswordHint ~ small:not([id]) { display: none; }

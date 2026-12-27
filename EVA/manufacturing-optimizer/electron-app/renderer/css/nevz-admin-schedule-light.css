@@ -375,3 +375,12 @@ html[data-theme="light"] #workers-schedule .btn-primary {
   border-radius: 10px !important;
   font-weight: 650 !important;
 }
+
+/* График сотрудников на всю высоту окна */
+#workers-schedule .nv-sched-bar { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+#workers-schedule .nv-sched-bar #workerSchedSearch { flex: 1 1 260px; width: auto; min-width: 180px; }
+#workers-schedule .nv-sched-bar #workerSchedBrigade { flex: 0 1 300px; width: auto; }
+#workers-schedule .nv-sched-pages { display: flex; align-items: center; gap: 8px; margin-left: auto; white-space: nowrap; }
+#workers-schedule .nv-sched-table-wrap { height: calc(100vh - 360px); min-height: 360px; overflow: auto; }
+#workers-schedule .nv-sched-table thead th { position: sticky; top: 0; z-index: 2; background: #f8fafc; }
+@media (max-width: 900px) { #workers-schedule .nv-sched-bar { flex-wrap: wrap; } }
